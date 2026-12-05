@@ -1,0 +1,5020 @@
+// Copyright (c) 2026 Dré Van Wyk - All Rights Reserved.
+// SIM WORTH - Proprietary Software.
+// Unauthorized copying, forking, or redistribution is prohibited.
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key", {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  }
+});
+// SAFE ERROR HELPER ONLY - no monkey-patching, no window at build time
+// RLS in Supabase already protects profiles, so we don't strip select() here.
+const showSafeError = (friendlyMsg: string, error?: any) => {
+  if (error) console.log("[SIM-WORTH-ERROR]", error);
+  if (typeof window !== "undefined") window.alert(friendlyMsg);
+};
+
+type Product = { id: string; img: string; price: number; oldPrice: number; owner_email?: string; title?: string; status?: string; views?: number; likes?: number; city?: string; city_display?: string; };
+// ===== POLICY PLANS - SINGLE SOURCE OF TRUTH =====
+const POLICY_PLANS = {
+  GOLD: { label:"Gold Plan", signup:600, monthly:100, payout:10000, maxMembers:30, status:"LIVE" },
+  SILVER: { label:"$ilver Plan", signup:300, monthly:50, payout:5000, maxMembers:60, status:"LIVE", upgradeFee:400 },
+  BRONZE: { label:"Brons Plan", signup:120, monthly:20, payout:0, maxMembers:90, status:"LIVE", covers:"Funeral tent, chairs and pots only" },
+} as const;
+// ===== No.3 AD TIMER =====
+type AdMap = { [id: string]: string };
+const readAdMap = (): AdMap => { try { if(typeof window==="undefined") return {}; return JSON.parse(localStorage.getItem("sim_ad_expiry") || "{}"); } catch { return {}; } };
+const saveAdMap = (m: AdMap) => { try { if(typeof window==="undefined") return; localStorage.setItem("sim_ad_expiry", JSON.stringify(m)); } catch {} };
+
+type HeaderProps = {
+  avatarPreview: string; totalWorth: number; onAvatarClick: () => void; myUserId: string; myHandle: string; displayName?: string;
+  userLocation?: string; userLat?: string; userLng?: string; streetAddress?: string; suburb?: string; city?: string;
+  payLink?: string; payHandle?: string; payMethod?: string; profileStatus?: string;
+  skills?: string[];
+  onSettingsClick: () => void;
+  onCountClick?: () => void;
+  onNotesClick?: () => void;
+  onAddressBookClick?: () => void;
+};
+
+// ===== TOP ONLY — logos / avatar / 4 buttons — NO name in here =====
+function HeaderTop({ avatarPreview, totalWorth, onAvatarClick, myHandle, displayName, userLocation, userLat, userLng, streetAddress, suburb, city, payLink, payHandle, payMethod, profileStatus, skills, onSettingsClick, onCountClick, onNotesClick, onBancClick, onAddressBookClick, isMyProfile }: HeaderProps & { onBancClick?: () => void; onAddressBookClick?: () => void; isMyProfile?: boolean }) {
+  const handlePayMe = () => {
+    // MY profile: $IM Banc logo + button = open 4-button $IM Banc room
+    if (isMyProfile && onBancClick) { onBancClick(); return; }
+    // OTHER people's profile: still Pay Me to pay them
+    if (payLink && payLink.startsWith("http")) { window.open(payLink, '_blank'); return; }
+    if (payHandle) { window.open(`https://pay.capitecbank.co.za/${payHandle}`, '_blank'); return; }
+    alert("Go to Edit Profile > Setup Pay Me!");
+  };
+  const handleVisitMe = () => {
+  const finalAddress = streetAddress && suburb ? `${streetAddress}, ${suburb}, ${city}` : userLocation;
+  if (!finalAddress) {
+    return alert("No address saved for this profile.\n\n Add your address in $ettings");
+  }
+  // FORCE $IM Maps only - send STREET NAME straight, no lat/lng, no converting, no Google
+  const SIM_MAPS_PACKAGE = "app.organicmaps.web.debug";
+  const q = encodeURIComponent(finalAddress);
+  // geo:0,0?q=address = tell $IM Maps: open THIS address
+  const intentUrl = `intent://maps?q=${q}#Intent;action=android.intent.action.VIEW;package=${SIM_MAPS_PACKAGE};scheme=geo;end`;
+  let opened = false;
+  const onHide = () => { opened = true; };
+  document.addEventListener("visibilitychange", onHide, { once: true });
+  window.addEventListener("blur", onHide, { once: true });
+  window.location.href = intentUrl;
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", onHide);
+    window.removeEventListener("blur", onHide);
+    if (!opened) alert("Please install $IM Maps first.\n\n$IM Maps is needed for offline Visit Me.");
+  }, 1500);
+};
+  const getProfileBadge = (status?: string) => {
+    if (status === "searching" || status === "sold") return { text: "$earching ♥️", color: "white", bg: "#ff4444" };
+    if (status === "taken" || status === "not_for_sale") return { text: "Taken 💍", color: "white", bg: "#555" };
+    return { text: "FREE! 💚", color: "black", bg: "#00ff88" };
+  };
+  const badge = getProfileBadge(profileStatus);
+  return (
+    <div style={{background:"black", padding:"10px"}}>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"flex-start"}}>
+        <div style={{textAlign:"center"}}>
+          <img src="/sim_banc.png" onClick={handlePayMe} style={{width:"85px", height:"85px", objectFit:"contain", cursor:"pointer"}} alt="banc"/>
+          <div onClick={handlePayMe} style={{marginTop:"5px", border:"1px solid gold", color:"gold", padding:"4px 10px", borderRadius:"20px", fontSize:"10px", cursor:"pointer", background: payHandle || payLink ? "#1a1a00" : "black"}}>{isMyProfile ? "$IM ₿anc" : "Pay Me"}</div>
+          <div style={{marginTop:"14px"}}>
+            <button onClick={onCountClick} style={{background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer"}}>🧮 Count</button>
+          </div>
+        </div>
+        <div style={{textAlign:"center", display:"flex", flexDirection:"column", alignItems:"center", position:"relative"}}>
+          <div onClick={onSettingsClick} style={{background:"black", border:"1px solid gold", color:"gold", fontSize:"8px", padding:"3px 8px", borderRadius:"20px", fontWeight:"900", marginBottom:"6px", cursor:"pointer"}}>$IM Worth ⚙️</div>
+          <div style={{position:"relative"}}>
+  <img src={avatarPreview} onClick={onAvatarClick} style={{width:"95px", height:"95px", borderRadius:"50%", border:"3px solid gold", objectFit:"cover", cursor:"pointer", filter: profileStatus==="sold" ? "grayscale(60%)" : "none"}} alt="avatar"/>
+  <div style={{position:"absolute", bottom:"-8px", left:"50%", transform:"translateX(-50%)", background: badge.bg, color: badge.color, fontSize:"7px", fontWeight:"900", padding:"3px 8px", borderRadius:"12px", whiteSpace:"nowrap", border:"1px solid #222"}}>{badge.text}</div>
+  
+</div>
+        </div>
+        <div style={{textAlign:"center"}}>
+          <img src="/sim_maps.png" onClick={()=>{ if(onAddressBookClick) onAddressBookClick(); }} style={{width:"85px", height:"85px", objectFit:"contain", cursor:"pointer"}} alt="maps"/>
+<div onClick={()=>{ if(onAddressBookClick) onAddressBookClick(); }} style={{marginTop:"5px", border:"1px solid gold", color:"gold", padding:"4px 10px", borderRadius:"20px", fontSize:"10px", cursor:"pointer", background: "#1a1a00"}}>Addre$$</div>
+          <div style={{marginTop:"14px"}}>
+            <button onClick={onNotesClick} style={{background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer"}}>📝 Notes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== NAME ONLY — the anchor — never moves in the swap =====
+function HeaderName({ displayName, myHandle, skills }: { displayName?: string; myHandle: string; skills?: string[] }) {
+  return (
+    <div style={{textAlign:"center", marginTop:"4px", background:"black", padding:"0 10px 6px"}}>
+      <div style={{color:"gold", fontWeight:"900", fontSize:"16px"}}>{displayName || "@"+myHandle}</div>
+      <div style={{color:"#888", fontSize:"12px"}}>@{myHandle}</div>
+      {skills && skills.length > 0 && <div style={{display:"flex", gap:"5px", justifyContent:"center", flexWrap:"wrap", marginTop:"5px"}}>{skills.map((s,i)=>(<span key={i} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"9px", fontWeight:"700", padding:"3px 8px", borderRadius:"12px"}}>{s}</span>))}</div>}
+    </div>
+  );
+}
+
+// ===== OLD NAME — keeps everything else working exactly as before =====
+function WatermarkHeader({ avatarPreview, totalWorth, onAvatarClick, myHandle, displayName, userLocation, userLat, userLng, streetAddress, suburb, city, payLink, payHandle, payMethod, profileStatus, skills, onSettingsClick, onCountClick, onNotesClick, onBancClick, onAddressBookClick, isMyProfile }: HeaderProps & { onBancClick?: () => void; onAddressBookClick?: () => void; isMyProfile?: boolean }) {
+  return (
+    <>
+      <HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} onAvatarClick={onAvatarClick} myHandle={myHandle} displayName={displayName} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} skills={skills} onSettingsClick={onSettingsClick} onCountClick={onCountClick} onNotesClick={onNotesClick} onBancClick={onBancClick} onAddressBookClick={onAddressBookClick} isMyProfile={isMyProfile} />
+      <HeaderName displayName={displayName} myHandle={myHandle} skills={skills} />
+    </>
+  );
+}
+
+function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => void }) {
+  const [notes, setNotes] = useState<any[]>([]);
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [activeId, setActiveId] = useState<any>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
+  const [search, setSearch] = useState("");
+  const recognitionRef = useRef<any>(null);
+  const baseRef = useRef("");
+
+  useEffect(() => { loadNotes(); }, []);
+  // APK: preload voices, Android loads them late
+  useEffect(() => {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+  }, []);
+
+  async function loadNotes() {
+    const { data } = await supabase.from("worth_notes").select("*").eq("user_id", myUserId).order("updated_at", { ascending: false });
+    if (data && data.length > 0) { setNotes(data); localStorage.setItem("worth_notes_offline", JSON.stringify(data)); }
+    else { setNotes(JSON.parse(localStorage.getItem("worth_notes_offline") || "[]")); }
+  }
+
+  async function saveNote() {
+    if (!content.trim() && !title.trim()) return;
+    const payload: any = { title: title || "Untitled Note", content, user_id: myUserId, updated_at: new Date().toISOString() };
+    let newNotes: any[] = notes;
+    if (activeId && !String(activeId).startsWith("local_")) {
+      newNotes = notes.map(n => n.id === activeId ? { ...n, ...payload } : n);
+      await supabase.from("worth_notes").update(payload).eq("id", activeId);
+    } else {
+      const { data } = await supabase.from("worth_notes").insert(payload).select().single();
+      if (data) { newNotes = [data, ...notes]; setActiveId(data.id); }
+      else { const tempId = "local_" + Date.now(); newNotes = [{ id: tempId, ...payload }, ...notes]; setActiveId(tempId); }
+    }
+    setNotes(newNotes); localStorage.setItem("worth_notes_offline", JSON.stringify(newNotes));
+    alert("💾 Saved to Worth Cloud + Offline");
+  }
+
+  async function deleteNote(id: any) {
+    setNotes(notes.filter(n => n.id !== id)); localStorage.setItem("worth_notes_offline", JSON.stringify(notes.filter(n => n.id !== id)));
+    if (!String(id).startsWith("local_")) await supabase.from("worth_notes").delete().eq("id", id);
+    if (activeId === id) { setActiveId(null); setTitle(""); setContent(""); }
+  }
+  // ===== No.8 - RECEIPT TEMPLATE + SHARE + PDF + IMAGE =====
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [rSeller, setRSeller] = useState("");
+  const [rBuyer, setRBuyer] = useState("");
+  const [rItem, setRItem] = useState("");
+  const [rPrice, setRPrice] = useState("");
+  const [rMethod, setRMethod] = useState("Cash");
+  const [rDate, setRDate] = useState(new Date().toISOString().slice(0,10));
+
+  const buildReceiptText = () => {
+    const line = "----------------------------------------";
+    return `🧾 $IM WORTH - RECEIPT\n${line}\nDate: ${rDate || new Date().toLocaleDateString()}\nSeller: ${rSeller || "________________"}\nBuyer: ${rBuyer || "________________"}\nItem: ${rItem || "________________"}\nPrice: R${rPrice || "0.00"}\nPayment: ${rMethod}\n${line}\nSeller Signature: ________________\nBuyer Signature: ________________\n\nThank you for shopping on $IM Worth! 🏆`;
+  };
+
+  const insertReceipt = () => {
+    const txt = buildReceiptText();
+    setContent((prev:any)=> (prev ? prev + "\n\n" + txt : txt));
+    setTitle((prev:any)=> prev || `Receipt - ${rItem || "Item"}`);
+    setShowReceipt(false);
+  };
+
+  const getShareText = (t:string, c:string) => `📝 ${t || "Worth Note"}\n\n${c || ""}\n\n— Sent from $IM Worth`;
+
+  const shareNote = async (t:string, c:string) => {
+    const text = getShareText(t, c);
+    try {
+      if ((navigator as any).share) { await (navigator as any).share({ title: t || "Worth Note", text }); return; }
+    } catch {}
+    try { await navigator.clipboard.writeText(text); alert("📋 Copied! Paste it anywhere to share"); }
+    catch { window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank"); }
+  };
+
+  const saveAsPDF = (t:string, c:string) => {
+    const w = window.open("", "_blank");
+    if (!w) return alert("Allow popups bro, then try PDF again");
+    w.document.write(`<html><head><title>${t || "Worth Note"}</title></head><body style="font-family:Arial;padding:40px;color:#111"><h1 style="color:#B8860B">📝 ${t || "Worth Note"}</h1><hr/><pre style="white-space:pre-wrap;font-family:Arial;font-size:16px;line-height:1.6">${c.replace(/</g,"&lt;")}</pre><hr/><p style="color:#888">Sent from $IM Worth • ${new Date().toLocaleString()}</p></body></html>`);
+    w.document.close(); setTimeout(()=> w.print(), 300);
+  };
+
+    const saveAsImage = async (t:string, c:string) => {
+    const full = `${t || "Worth Note"}\n\n${c || ""}\n\n— $IM Worth • ${new Date().toLocaleString()}`;
+    const W = 900, pad = 60, lineH = 30;
+    const words = full.split("\n");
+    const lines: string[] = [];
+    words.forEach((para:any)=>{
+      let cur = "";
+      para.split(" ").forEach((wd:any)=>{
+        if ((cur + " " + wd).length > 52) { lines.push(cur); cur = wd; } else cur = cur ? cur + " " + wd : wd;
+      });
+      lines.push(cur);
+    });
+    const H = pad*2 + lines.length * lineH + 40;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const ctx:any = cv.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = "#B8860B"; ctx.fillRect(0,0,W,10);
+    ctx.fillStyle = "#111"; ctx.font = "bold 32px Arial";
+    lines.forEach((ln:string, i:number)=>{
+      ctx.fillStyle = i===0 ? "#B8860B" : "#111";
+      ctx.font = i===0 ? "bold 32px Arial" : "22px Arial";
+      ctx.fillText(ln, pad, pad + 30 + i*lineH);
+    });
+        const fileName = `Worth_Note_${Date.now()}.png`;
+    const blob = await new Promise<Blob|null>((res)=> cv.toBlob((b:any)=> res(b), "image/png"));
+    if (blob) { await saveFileToPhone(blob, fileName); alert("🖼️ Image saved! Long note = long image ✅"); }
+  };
+    // ===== No.9 - SAVE TO PHONE STORAGE (APK + WEB) =====
+  const saveFileToPhone = async (blob:Blob, fileName:string) => {
+    try {
+      const Cap:any = (window as any).Capacitor;
+      const FS = Cap?.Plugins?.Filesystem;
+if (Cap?.isNativePlatform?.() && FS) {
+  const base64 = await new Promise<string>((res, rej)=>{
+    const r = new FileReader(); r.onload = ()=> res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob);
+  });
+  // DIRECT SAVE — no Share sheet, no browser
+  // PDFs / txt go to Documents, images go to Pictures so Gallery sees them
+  const isImage = /\.(png|jpg|jpeg|webp)$/i.test(fileName);
+  const dir = isImage ? "PICTURES" : "DOCUMENTS";
+  await FS.writeFile({ path: fileName, data: base64, directory: dir, recursive: true });
+  alert("✅ Saved straight to phone!\n\n" + (isImage ? "Gallery > Pictures" : "Files > Documents") + " > " + fileName);
+  return true;
+}
+    } catch(e){ console.log("phone save failed, web fallback", e); }
+    // WEB FALLBACK
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 1000);
+    return false;
+  };
+  // ===== READ ALOUD - APK + WEB =====
+  async function speak() {
+    if (isSpeaking) {
+      try { (window as any).Capacitor?.Plugins?.TextToSpeech?.stop(); } catch {}
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setIsSpeaking(false); return;
+    }
+    const text = `${title}. ${content}`.trim();
+    if (!text || text === ".") return alert("Type something first bro, nothing to read!");
+    setIsSpeaking(true);
+
+    // 1) APK NATIVE - Capacitor TextToSpeech
+    try {
+      const TTS = (window as any).Capacitor?.Plugins?.TextToSpeech;
+      if (TTS) { await TTS.speak({ text, lang: "en-US", rate: 1.0, pitch: 1.0, volume: 1.0 }); setIsSpeaking(false); return; }
+    } catch {}
+
+    // 2) WEB FALLBACK - never block on voices
+    if (!("speechSynthesis" in window)) { setIsSpeaking(false); return alert("Read Aloud needs Capacitor TTS in APK - see step 2 below"); }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-US"; utter.rate = 1; utter.pitch = 1; utter.volume = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const english = voices.find(v => v.lang.startsWith("en")) || voices[0];
+    if (english) utter.voice = english;
+    utter.onend = () => setIsSpeaking(false);
+    utter.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utter);
+  }
+
+  // ===== SPEAK TO TEXT - APK + WEB =====
+    async function toggleListen() {
+    // STOP
+    if (isListening) {
+      try { await (window as any).Capacitor?.Plugins?.SpeechRecognition?.stopListening(); } catch {}
+      try { recognitionRef.current?.stop(); } catch {}
+      try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {}
+      setIsListening(false); return;
+    }
+
+    // 1) APK NATIVE - Capacitor SpeechRecognition (this is the ONLY one that works in APK)
+    try {
+      const SR = (window as any).Capacitor?.Plugins?.SpeechRecognition;
+      if (SR) {
+        // Check first, then ASK - don't assume
+        let perm:any = null;
+        try { perm = await SR.checkPermissions(); } catch {}
+        if (perm?.speechRecognition !== "granted") {
+          try { perm = await SR.requestPermissions(); } catch (e:any) { console.log("STT perm request failed", e); }
+        }
+        if (perm?.speechRecognition !== "granted") {
+          return alert("Mic blocked.\n\nGo to: Settings > Apps > SIM Worth > Permissions > Microphone = Allow\n\nThen come back and tap SPEAK again.\n\nIf Microphone is not listed there, the APK was built without the SpeechRecognition plugin - see below.");
+        }
+        try { await SR.removeAllListeners(); } catch {}
+        baseRef.current = content;
+        SR.addListener("partialResults", (d: any) => {
+          const heard = (d.matches || []).join(" ");
+          setContent(baseRef.current + (baseRef.current && !baseRef.current.endsWith(" ") ? " " : "") + heard);
+        });
+        await SR.startListening({ language: "en-US", maxResults: 5, prompt: "Speak your idea...", partialResults: true, popup: false });
+        setIsListening(true); return;
+      }
+    } catch (e: any) {
+      alert("SpeechRecognition plugin failed: " + (e?.message || e) + "\n\nIt is probably not installed in the APK build. See plugin step below.");
+      return;
+    }
+
+    // 2) WEB FALLBACK - Chrome browser only, NOT APK WebView
+    const WebSR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!WebSR) return alert("SPEAK needs the APK plugin.\n\nWeb speech does not work inside the APK WebView.\n\nRebuild APK with: npm i @capacitor-community/speech-recognition + npx cap sync android");
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        (window as any).__micStream = stream; // KEEP stream alive, don't stop it yet
+      }
+    } catch { return alert("Allow Mic permission bro, then try again.\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); }
+
+    const rec = new WebSR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+    const base = content;
+    rec.onresult = (e: any) => {
+      let full = "";
+      for (let i = 0; i < e.results.length; i++) full += e.results[i][0].transcript;
+      setContent(base + (base && !base.endsWith(" ") ? " " : "") + full);
+    };
+    rec.onend = () => { setIsListening(false); try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {} };
+    rec.onerror = (e:any) => { setIsListening(false); alert("Mic error: " + (e?.error || "not-allowed") + "\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); };
+    recognitionRef.current = rec; rec.start(); setIsListening(true);
+  }
+
+  const filtered = notes.filter((n: any) =>
+    (n.title || "").toLowerCase().includes(search.toLowerCase()) ||
+    (n.content || "").toLowerCase().includes(search.toLowerCase())
+  );
+
+  // ===== SAVED NOTES PAGE - OWN PAGE, STICKY SEARCH =====
+  if (showSaved) {
+    return (
+      <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:9999, display:"flex", flexDirection:"column"}}>
+        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", padding:"15px", flexShrink:0}}>
+          <h2 style={{color:"#D4AF37", margin:0}}>📝 SAVED NOTES</h2>
+          <button onClick={()=>setShowSaved(false)} style={{background:"#222", color:"#fff", border:"1px solid #D4AF37", padding:"8px 14px", borderRadius:"20px"}}>← Back</button>
+        </div>
+        {/* STICKY SEARCH - never scrolls away */}
+        <div style={{position:"sticky", top:0, zIndex:10, background:"black", padding:"0 15px 10px 15px", flexShrink:0}}>
+          <input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="🔍 Search note by name..." style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#111", border:"1px solid #D4AF37", color:"#fff", fontSize:"16px"}} />
+          <div style={{color:"#888", fontSize:"12px", marginTop:"6px"}}>{filtered.length} note(s)</div>
+        </div>
+        <div style={{flex:1, overflowY:"auto", padding:"0 15px 20px 15px"}}>
+          {filtered.map((n:any)=>(
+            <div key={n.id} onClick={()=>{setActiveId(n.id); setTitle(n.title); setContent(n.content); setShowSaved(false);}} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"8px", background:"#111", cursor:"pointer"}}>
+                            <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><b style={{color:"#fff"}}>{n.title}</b><div style={{display:"flex", gap:"6px"}}><span onClick={(e)=>{e.stopPropagation(); shareNote(n.title, n.content);}} style={{background:"#25D366", padding:"4px 8px", borderRadius:"10px", fontSize:"11px"}}>📤 Share</span><span onClick={(e)=>{e.stopPropagation(); saveAsPDF(n.title, n.content);}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>📄 PDF</span><span onClick={(e)=>{e.stopPropagation(); saveAsImage(n.title, n.content);}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>🖼️ Image</span><span onClick={(e)=>{e.stopPropagation(); deleteNote(n.id);}}>🗑️</span></div></div>
+              <div style={{color:"#888", fontSize:"13px"}}>{n.content?.slice(0,80)}...</div>
+            </div>
+          ))}
+          {filtered.length===0 && <div style={{color:"#888", textAlign:"center", marginTop:"40px"}}>No notes found bro</div>}
+        </div>
+      </div>
+    );
+  }
+
+  // ===== EDITOR - FULL SCREEN =====
+  return (
+    <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:9999, display:"flex", flexDirection:"column", padding:"15px", paddingBottom:"90px", boxSizing:"border-box"}}>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexShrink:0}}>
+        <button onClick={()=>setShowSaved(true)} style={{background:"#D4AF37", color:"#000", fontWeight:"900", border:"none", padding:"8px 12px", borderRadius:"20px"}}>☰ Saved</button>
+        <h2 style={{color:"#D4AF37", margin:0, fontSize:"18px", flex:1, textAlign:"center"}}>📝 WORTH NOTEPAD</h2>
+        <button onClick={onClose} style={{background:"#222", color:"#fff", border:"1px solid #D4AF37", padding:"8px 14px", borderRadius:"20px"}}>❌ Close</button>
+      </div>
+      <input value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="Title..." style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#111", border:"1px solid #333", color:"#fff", margin:"12px 0 8px 0", boxSizing:"border-box"}} />
+      <textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Speak or type your idea..." style={{width:"100%", flex:1, minHeight:"200px", padding:"12px", borderRadius:"12px", background:"#111", border:"1px solid #333", color:"#fff", fontSize:"16px", boxSizing:"border-box", resize:"none"}} />
+      <div style={{display:"flex", gap:"8px", marginTop:"10px", flexShrink:0}}>
+        <button onClick={toggleListen} style={{flex:1, padding:"12px", borderRadius:"10px", background: isListening ? "#ff0000" : "#D4AF37", color:"#000", fontWeight:"900", border:"none"}}>{isListening ? "⏹️ STOP - Listening..." : "🎤 SPEAK"}</button>
+        <button onClick={speak} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#222", color:"#fff", fontWeight:"900", border:"1px solid #D4AF37"}}>{isSpeaking ? "⏹️ STOP" : "🔊 READ ALOUD"}</button>
+      </div>
+            {showReceipt && (
+        <div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"12px", padding:"12px", marginTop:"10px", display:"flex", flexDirection:"column", gap:"8px"}}>
+          <div style={{color:"#D4AF37", fontWeight:"900"}}>🧾 Receipt — Fill In</div>
+          <input value={rSeller} onChange={(e)=>setRSeller(e.target.value)} placeholder="Seller name / @handle" style={{padding:"10px", borderRadius:"8px", background:"#222", border:"1px solid #333", color:"#fff"}} />
+          <input value={rBuyer} onChange={(e)=>setRBuyer(e.target.value)} placeholder="Buyer name / @handle" style={{padding:"10px", borderRadius:"8px", background:"#222", border:"1px solid #333", color:"#fff"}} />
+          <input value={rItem} onChange={(e)=>setRItem(e.target.value)} placeholder="Item sold" style={{padding:"10px", borderRadius:"8px", background:"#222", border:"1px solid #333", color:"#fff"}} />
+          <input value={rPrice} onChange={(e)=>setRPrice(e.target.value)} placeholder="Price R" inputMode="numeric" style={{padding:"10px", borderRadius:"8px", background:"#222", border:"1px solid #333", color:"#fff"}} />
+          <div style={{display:"flex", gap:"8px"}}>
+            <select value={rMethod} onChange={(e)=>setRMethod(e.target.value)} style={{flex:1, padding:"10px", borderRadius:"8px", background:"#222", color:"#fff", border:"1px solid #333"}}><option>Cash</option><option>Capitec Pay</option><option>Bank Transfer</option><option>Other</option></select>
+            <input type="date" value={rDate} onChange={(e)=>setRDate(e.target.value)} style={{flex:1, padding:"10px", borderRadius:"8px", background:"#222", color:"#fff", border:"1px solid #333"}} />
+          </div>
+          <div style={{display:"flex", gap:"8px"}}>
+            <button onClick={insertReceipt} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#D4AF37", color:"#000", fontWeight:"900", border:"none"}}>✅ INSERT RECEIPT INTO NOTE</button>
+            <button onClick={()=>setShowReceipt(false)} style={{padding:"12px", borderRadius:"10px", background:"#222", color:"#fff", border:"1px solid #333"}}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <div style={{display:"flex", gap:"8px", marginTop:"8px", flexShrink:0, flexWrap:"wrap"}}>
+        <button onClick={()=>setShowReceipt(!showReceipt)} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#1a1a00", color:"#D4AF37", fontWeight:"900", border:"1px solid #D4AF37"}}>🧾 RECEIPT</button>
+        <button onClick={()=>shareNote(title, content)} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none"}}>📤 SHARE</button>
+        <button onClick={()=>saveAsPDF(title, content)} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#222", color:"#fff", fontWeight:"900", border:"1px solid #D4AF37"}}>📄 PDF</button>
+        <button onClick={()=>saveAsImage(title, content)} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#222", color:"#fff", fontWeight:"900", border:"1px solid #D4AF37"}}>🖼️ IMAGE</button>
+      </div>
+      <div style={{display:"flex", gap:"8px", marginTop:"8px", flexShrink:0}}>
+        <button onClick={saveNote} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#D4AF37", color:"#000", fontWeight:"900", border:"none"}}>💾 SAVE TO SUPABASE</button>
+        <button onClick={()=>{setActiveId(null); setTitle(""); setContent("");}} style={{padding:"12px", borderRadius:"10px", background:"#111", color:"#fff", border:"1px solid #333"}}>+ NEW</button>
+      </div>
+    </div>
+  );
+}
+
+export default function FullApp(){
+const [showSplash, setShowSplash] = useState(true);
+const [authReady, setAuthReady] = useState(false);
+const [loggedIn, setLoggedIn] = useState(false);
+const [view, setView] = useState("accounts");
+const [showNotes, setShowNotes] = useState(false);
+const [email, setEmail] = useState("");
+const [password, setPassword] = useState("");
+const [worthPin, setWorthPin] = useState("");
+const [worthPinConfirm, setWorthPinConfirm] = useState("");
+const [worthPinInput, setWorthPinInput] = useState("");
+const [confirmPinInput, setConfirmPinInput] = useState("");
+const [kickPinInput, setKickPinInput] = useState("");
+const [idNumberInput, setIdNumberInput] = useState("");
+
+// ===== HOUSE LOCKS - FULL SET =====
+const [phoneNumberInput, setPhoneNumberInput] = useState("");
+const [lockSim, setLockSim] = useState(() => { try { return localStorage.getItem("sim_lock_sim") !== "0"; } catch { return true; } });
+const [lockWorth, setLockWorth] = useState(() => { try { return localStorage.getItem("sim_lock_worth") === "1"; } catch { return false; } });
+const [lockShop, setLockShop] = useState(() => { try { return localStorage.getItem("sim_lock_shop") === "1"; } catch { return false; } });
+const [lockBanc, setLockBanc] = useState(() => { try { return localStorage.getItem("sim_lock_banc") !== "0"; } catch { return true; } });
+const [lockSettings, setLockSettings] = useState(true); // ALWAYS TRUE - NEVER TURNS OFF
+const [pinFails, setPinFails] = useState(0); // Strike counter 0,1,2,3 = OUT
+const [unlockedRooms, setUnlockedRooms] = useState<string[]>([]); // Which rooms you already unlocked with PIN this session
+const [showPinPrompt, setShowPinPrompt] = useState(false);
+const [pinPromptRoom, setPinPromptRoom] = useState("");
+  // ===== No.9 - SAVE TO PHONE STORAGE (APK + WEB) - FullApp copy =====
+  const saveFileToPhone = async (blob:Blob, fileName:string) => {
+    try {
+      const Cap:any = (window as any).Capacitor;
+      const FS = Cap?.Plugins?.Filesystem;
+if (Cap?.isNativePlatform?.() && FS) {
+  const base64 = await new Promise<string>((res, rej)=>{
+    const r = new FileReader(); r.onload = ()=> res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob);
+  });
+  // DIRECT SAVE — no Share sheet, no browser
+  // PDFs / txt go to Documents, images go to Pictures so Gallery sees them
+  const isImage = /\.(png|jpg|jpeg|webp)$/i.test(fileName);
+  const dir = isImage ? "PICTURES" : "DOCUMENTS";
+  await FS.writeFile({ path: fileName, data: base64, directory: dir, recursive: true });
+  alert("✅ Saved straight to phone!\n\n" + (isImage ? "Gallery > Pictures" : "Files > Documents") + " > " + fileName);
+  return true;
+}
+    } catch(e){ console.log("phone save failed, web fallback", e); }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 1000);
+    return false;
+  };
+const [pinInput, setPinInput] = useState("");
+// ===== KEYS FOR EVERY DOOR - STEP 1 =====
+const askPinForRoom = (room: string, isLocked: boolean) => {
+  if (!isLocked) return true; // Door is OPEN, no key needed
+  if (unlockedRooms.includes(room)) return true; // Already unlocked this session, no need to ask again
+  setPinPromptRoom(room);
+  setPinInput("");
+  setShowPinPrompt(true);
+  return false; // Stop - need key first
+};
+const hashPin = async (pin: string) => {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sim-worth-" + pin));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+};
+const checkPinAndUnlock = async () => {
+  const { data: pinOk } = await supabase.rpc("verify_worth_pin", { p_pin_hash: await hashPin(pinInput) });
+  if (pinOk) {
+    setPinFails(0);
+    setUnlockedRooms([...unlockedRooms, pinPromptRoom]);
+    setShowPinPrompt(false);
+    setPinInput("");
+    // Now open the room you were trying to open
+    if (pinPromptRoom === "privacy") setView("privacy");
+if (pinPromptRoom === "$IM") setView("offers");
+if (pinPromptRoom === "Worth") setView("feed");
+if (pinPromptRoom === "$tore") setView("accounts");
+if (pinPromptRoom === "Banc") setView("profile");
+setPinPromptRoom("");
+    return;
+  }
+  const newFails = pinFails + 1;
+  setPinFails(newFails);
+  if (newFails >= 3) {
+    alert("❌ STRIKE 3! YOU OUT! Log in again with email + password.");
+    setShowPinPrompt(false);
+    setPinFails(0);
+    setUnlockedRooms([]);
+        await supabase.auth.signOut();
+    setLoggedIn(false);
+    return;
+  }
+  alert(`❌ Wrong PIN! Strike ${newFails}/3`);
+};
+const lockAllRoomsAgain = () => {
+  setUnlockedRooms([]);
+};
+// ===== END KEYS =====
+// ===== END HOUSE LOCKS =====
+const [err, setErr] = useState("");
+const [authMode, setAuthMode] = useState("login");
+// FORGOT PASSWORD STATES
+const [showForgot, setShowForgot] = useState(false);
+const [forgotEmail, setForgotEmail] = useState("");
+const [forgotWorthPin, setForgotWorthPin] = useState("");
+const [forgotSent, setForgotSent] = useState(false);
+const [forgotLoading, setForgotLoading] = useState(false);
+const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+const [showSoldConfirm, setShowSoldConfirm] = useState(false);
+const [products, setProducts] = useState<Product[]>([]);
+const [profiles, setProfiles] = useState<any[]>([]);
+const [feedProducts, setFeedProducts] = useState<Product[]>([]);
+const [search, setSearch] = useState("");
+const [imageZoom, setImageZoom] = useState(1);
+const [imageCollapsed, setImageCollapsed] = useState(true);
+const [imageRotate, setImageRotate] = useState(0);
+const [worthSearch, setWorthSearch] = useState("");
+const [supaStatus, setSupaStatus] = useState("—");
+const [r2Files, setR2Files] = useState<any[]>([]);
+const [r2Total, setR2Total] = useState(0);
+const [r2Loading, setR2Loading] = useState(false);
+const [globalR2, setGlobalR2] = useState(0);
+const [globalSupa, setGlobalSupa] = useState(0);
+const [globalCloudUsers, setGlobalCloudUsers] = useState(0);
+const [wizardStep, setWizardStep] = useState(0);
+ const loadGlobalStorage = async ()=>{
+  // 1. Supabase truth: sum of all R2 users
+  const { data: profs } = await supabase.from("profiles").select("storage_used_bytes,storage_provider");
+  const r2Used = (profs||[]).filter((p:any)=>p.storage_provider!=="cloudinary").reduce((s:any,p:any)=>s+Number(p.storage_used_bytes||0),0);
+  const cloudUsers = (profs||[]).filter((p:any)=>p.storage_provider==="cloudinary").length;
+  // 2. Supabase files truth
+  const { data: prods } = await supabase.from("products").select("file_size,storage_provider").eq("storage_provider","r2");
+  const { data: proofs } = await supabase.from("worth_proof").select("file_size,storage_provider").eq("storage_provider","r2");
+  const supaTotal = (prods||[]).reduce((s:any,x:any)=>s+Number(x.file_size||0),0) + (proofs||[]).reduce((s:any,x:any)=>s+Number(x.file_size||0),0);
+  setGlobalR2(r2Used); setGlobalSupa(supaTotal); setGlobalCloudUsers(cloudUsers);
+  await loadR2Files(); // 3. R2 truth: r2Total from clever-endpoint
+}; 
+const myHandle = "@" + email.split("@")[0].toLowerCase().trim();
+  // ===== BYO SSD - STATE - FIX SETTINGS WHITE SCREEN =====
+const [myCloudName, setMyCloudName] = useState("");
+const [myCloudPreset, setMyCloudPreset] = useState("im_upload");
+const [myCloudSaving, setMyCloudSaving] = useState(false);
+const [myStorageUsed, setMyStorageUsed] = useState(0);
+const [mySSDLoaded, setMySSDLoaded] = useState(false);
+
+const loadMySSD = async () => {
+  if (!myHandle) return;
+  try {
+    const { data } = await supabase.from("profiles").select("cloudinary_cloud_name,cloudinary_preset,storage_used_bytes").eq("handle", myHandle).maybeSingle();
+    if (data) {
+      setMyCloudName(data.cloudinary_cloud_name || "");
+      setMyCloudPreset(data.cloudinary_preset || "im_upload");
+      setMyStorageUsed(Number(data.storage_used_bytes || 0));
+    }
+  } catch {}
+  setMySSDLoaded(true);
+};
+useEffect(() => { if (myHandle) loadMySSD(); }, [myHandle]);
+
+const saveMySSD = async () => {
+  const cloud = myCloudName.trim().toLowerCase();
+  const preset = myCloudPreset.trim() || "im_upload";
+  if (!cloud) {
+    const { error } = await supabase.from("profiles").update({ cloudinary_cloud_name: null, cloudinary_preset: "im_upload", storage_provider: "r2" }).eq("handle", myHandle);
+    if (error) return alert("Save failed: " + error.message);
+    alert("✅ SSD removed — back on 100MB default R2");
+    return;
+  }
+  setMyCloudSaving(true);
+  const { error } = await supabase.from("profiles").update({ cloudinary_cloud_name: cloud, cloudinary_preset: preset, storage_provider: "cloudinary" }).eq("handle", myHandle);
+  setMyCloudSaving(false);
+  if (error) return alert("Save failed: " + error.message);
+  alert("✅ Your SSD plugged in: " + cloud);
+};
+const SUPABASE_PROJECT = "gmhtgfbfczgggcsldoky"; // from your clever-endpoint URL
+const pingSupabase = async ()=>{
+  if(!isAdmin){ alert("Admin only"); return; }
+  setSupaStatus("Pinging...");
+  const { error } = await supabase.from("products").select("id").limit(1);
+  setSupaStatus(error ? "❌ PAUSED / DOWN — tap Resume below" : "✅ AWAKE — Supabase answered");
+  if(error) alert("Supabase is paused bro — tap OPEN SUPABASE → Resume project");
+};
+const loadR2Files = async ()=>{
+  if(!isAdmin){ alert("Admin only"); return; }
+  setR2Loading(true);
+  try{
+    const { data:{session} } = await supabase.auth.getSession();
+    const r = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"list"})});
+    const j = await r.json();
+    if(j.files){ setR2Files(j.files); setR2Total(j.totalBytes || 0); }
+    else alert("R2 list failed: "+(j.error||"check Edge Function logs"));
+  }catch(e:any){ alert("R2 list failed: "+e.message); }
+  setR2Loading(false);
+};
+const deleteR2FileOnly = async (key:string)=>{
+  if(!isAdmin){ alert("Admin only"); return; }
+  if(!confirm("Delete this file from R2 forever?\n"+key)) return;
+  const { data:{session} } = await supabase.auth.getSession();
+  await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+  setR2Files(prev=>prev.filter((f:any)=>f.key!==key));
+  alert("Deleted from R2 ✅ — if it was a product, delete the product in Banc too");
+};
+const [pendingFile, setPendingFile] = useState<any>(null);
+const [pendingStatus, setPendingStatus] = useState("for_sale");
+const confirmPostDraft = async ()=>{
+  if(!modalInfo) return;
+  const newStatusEarly = pendingStatus || "for_sale";
+if(newStatusEarly==="not_for_sale" && !isAlreadyAsset && assetsCount >= 12){ alert("Assets full (12/12) — delete one or move one to For Sale"); return; }
+  let publicUrl = modalInfo.img, key = modalInfo.drive_file_id;
+  if(pendingFile){ const up = await uploadToR2(pendingFile); publicUrl = up.publicUrl; key = up.key; }
+  const finalCity = cityDisplay || city || signupCity || "Sandton, Gauteng";
+  const newStatus = pendingStatus || "for_sale";
+  const newPrice = Number(modalInfo.price) || 0;
+  if(String(modalInfo.id).startsWith("local_")){
+    const { data, error } = await supabase.from("products").insert({ owner_email: email, img: publicUrl, price: newPrice, title: modalInfo.title, status: newStatus, drive_file_id: key, city: finalCity.split(",")[0].trim(), city_display: finalCity }).select().single();
+    if(error){ alert("POST failed: " + error.message); return; }
+    if(data) setProducts((prev:any)=>prev.map((p:any)=>p.id===modalInfo.id ? data : p));
+  } else {
+    const { error } = await supabase.from("products").update({ img: publicUrl, drive_file_id: key, status: newStatus, price: newPrice, title: modalInfo.title }).eq("id", modalInfo.id);
+    if(error){ alert("POST failed: " + error.message); return; }
+    setProducts((prev:any)=>prev.map((p:any)=>p.id===modalInfo.id ? {...p, img: publicUrl, status: newStatus, price: newPrice, title: modalInfo.title} : p));
+  }
+  setModalInfo((prev:any)=>prev ? {...prev, img: publicUrl, status: newStatus, price: newPrice, title: modalInfo.title} : prev);
+  setPendingFile(null); setShowImageModal(false); loadFeed();
+  if(newStatus==="not_for_sale") alert("Saved! In A$$ET$ 📦");
+else if(newStatus==="pending") alert("Posted! Pending ⏳ — in $hop + For Sale");
+else alert("Posted! In $hop + For Sale 💰");
+};
+  const confirmProfilePost = async () => {
+  if(!modalInfo) return;
+  const price = tempPrice ? parseFloat(tempPrice) : 0;
+  const title = tempTitle || (modalInfo?.is_cover_post ? "Cover Photo" : (bio || "Profile Photo"));
+  try {
+    let finalUrl = modalImage;
+    if(pendingFile){ const up = await uploadToR2(pendingFile); finalUrl = up.publicUrl; }
+    const { data, error } = await supabase.from("products").insert({ img: finalUrl, price: price, title: title, owner_email: email, status: profileStatus === "searching" ? "searching" : profileStatus === "taken" ? "taken" : "free", is_profile_post: !!modalInfo?.is_profile_post, is_cover_post: !!modalInfo?.is_cover_post }).select().single();
+    if(error) throw error;
+    // ALSO to Page — Page only reads page_posts, not products
+    try{ await supabase.from("page_posts").insert({ owner_handle: myHandle, author_handle: myHandle, text: title, image_url: finalUrl, status: "approved" }); }catch(e){ console.log("page_posts insert failed", e); }
+    if(modalInfo?.is_cover_post){ setProfileCover(finalUrl); try { localStorage.setItem("sim_profile_cover", finalUrl); } catch {} await supabase.from("profiles").update({ cover_url: finalUrl }).eq("handle", myHandle); }
+    else { setAvatarPreview(finalUrl); setBio(title); await syncProfile(email, totalWorth, finalUrl); }
+    setPendingFile(null); setProfileDraftPic(""); setCoverDraftPic(""); setShowImageModal(false); loadFeed(); loadMyPage();
+    alert("Posted ✓ — to Page");
+  } catch(err:any){ alert("Post failed: " + err.message); }
+};
+const [worthAssetsOpen, setWorthAssetsOpen] = useState<string|null>(null);
+const [marketSearch, setMarketSearch] = useState("");
+const [searchTab, setSearchTab] = useState("");
+const [storePage, setStorePage] = useState<string|null>(null);
+const [marketView, setMarketView] = useState("new"); // new or trending
+const [bancTab, setBancTab] = useState("forSale"); // "forSale" | "worthhub"
+
+    // ===== $IM BANC - 4 BLOCKS - REAL SUPABASE =====
+  const [simBancBlock, setSimBancBlock] = useState<"hub"|"gold"|"silver"|"bronze"|"will"|"memory"|"assets"|"policy"|"shop"|"balance"|"statement">("hub");
+  const [bancOrder, setBancOrder] = useState<string[]>(["gold","silver","bronze","will","memory","assets","balance","statement"]);
+const [circleOrder, setCircleOrder] = useState<string[]>(["family","friends","leaders","leading","myquads","joinedquads","supporters","page"]);
+  const [storeOrder, setStoreOrder] = useState<string[]>(["buyers","sellers","shop","statement","forsale","worthhub"]);
+const [spinKey, setSpinKey] = useState(0);
+const rotateTimerRef = useRef<any>(null);
+const rotateOnce = (which:"banc"|"circle"|"store", dir:1|-1)=>{ if(which==="banc") setBancOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="store") setStoreOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else setCircleOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); setSpinKey(k=>k+1); };
+const startRotateHold = (which:"banc"|"circle"|"store", dir:1|-1)=>{ rotateOnce(which, dir); rotateTimerRef.current=setTimeout(()=>{ rotateTimerRef.current=setInterval(()=>rotateOnce(which, dir), 320); }, 450); };
+const stopRotateHold = ()=>{ if(rotateTimerRef.current){ clearTimeout(rotateTimerRef.current); clearInterval(rotateTimerRef.current); rotateTimerRef.current=null; } };
+const rotateBtnStyle:any = {width:"60px", height:"60px", borderRadius:"50%", fontSize:"26px", fontWeight:"900", cursor:"pointer", touchAction:"none", userSelect:"none", WebkitUserSelect:"none"};
+const smoothGridStyle:any = {transition:"all 0.35s ease"};
+  const [policyPlan, setPolicyPlan] = useState<"GOLD"|"SILVER"|"BRONZE">("GOLD");
+  const [policyMembers, setPolicyMembers] = useState<any[]>([]);
+  const [policyPayments, setPolicyPayments] = useState<any[]>([]);
+  const [myPolicy, setMyPolicy] = useState<any>(null);
+  const [shopRows, setShopRows] = useState<any[]>([]);
+  const [willRows, setWillRows] = useState<any[]>([]);
+  const [beneRows, setBeneRows] = useState<any[]>([]);
+  const [policyName, setPolicyName] = useState("");
+  const [policyId, setPolicyId] = useState("");
+  const [policyPhone, setPolicyPhone] = useState("");
+  const [policyAddress, setPolicyAddress] = useState("");
+  const [correctionNote, setCorrectionNote] = useState("");
+  const [willAsset, setWillAsset] = useState("");
+  const [willToHandle, setWillToHandle] = useState("");
+  const [willMessage, setWillMessage] = useState("");
+  const [beneHandle, setBeneHandle] = useState("");
+  const [beneName, setBeneName] = useState("");
+  const [beneId, setBeneId] = useState("");
+  const getLowestFreedNumber = (taken:number[], max:number) => { for(let i=1;i<=max;i++){ if(!taken.includes(i)) return i; } return null; };
+  const loadBanc = async ()=>{
+    const {data:m} = await supabase.from("sim_policy_members").select("*").order("member_number",{ascending:true});
+    if(m) setPolicyMembers(m);
+    const {data:p} = await supabase.from("sim_policy_payments").select("*").order("created_at",{ascending:false});
+    if(p) setPolicyPayments(p);
+    const {data:mine} = await supabase.from("sim_policy_members").select("*").eq("handle",myHandle).maybeSingle();
+    if(mine) setMyPolicy(mine); else setMyPolicy(null);
+    const {data:s} = await supabase.from("shop_statement").select("*").eq("handle",myHandle).order("created_at",{ascending:false});
+    if(s) setShopRows(s);
+    const {data:w} = await supabase.from("will_items").select("*").eq("owner_handle",myHandle).order("created_at",{ascending:false});
+    if(w) setWillRows(w);
+    const {data:b} = await supabase.from("sim_beneficiaries").select("*").eq("owner_handle",myHandle).order("sort_order",{ascending:true});
+    if(b) setBeneRows(b);
+  };
+  useEffect(()=>{ if(myHandle) loadBanc(); },[myHandle]);
+  const goldCount = policyMembers.filter((x:any)=>x.plan==="GOLD" && x.status==="active").length;
+  const silverCount = policyMembers.filter((x:any)=>x.plan==="SILVER" && x.status==="active").length;
+  const myApproved = policyPayments.filter((x:any)=>x.handle===myHandle && x.status==="approved");
+  const policyBalance = myApproved.reduce((s:any,x:any)=>s + (x.amount||0), 0);
+  const policyNumber = myPolicy ? myPolicy.member_number : 0;
+  const goldSignupPay = policyPayments.find((x:any)=>x.handle===myHandle && x.plan==="GOLD" && x.payment_type==="signup");
+const goldStatus = !goldSignupPay ? "none" : goldSignupPay.status==="approved" ? "approved" : goldSignupPay.status==="rejected" ? "rejected" : "pending";
+const goldApproved = goldStatus==="approved";
+const goldPending = goldStatus==="pending";
+const bronzeCount = policyMembers.filter((x:any)=>x.plan==="BRONZE" && x.status==="active").length;
+const silverSignupPay = policyPayments.find((x:any)=>x.handle===myHandle && x.plan==="SILVER" && x.payment_type==="signup");
+const silverStatus = !silverSignupPay ? "none" : silverSignupPay.status==="approved" ? "approved" : silverSignupPay.status==="rejected" ? "rejected" : "pending";
+const silverApproved = silverStatus==="approved";
+const silverPending = silverStatus==="pending";
+const bronzeSignupPay = policyPayments.find((x:any)=>x.handle===myHandle && x.plan==="BRONZE" && x.payment_type==="signup");
+const bronzeStatus = !bronzeSignupPay ? "none" : bronzeSignupPay.status==="approved" ? "approved" : bronzeSignupPay.status==="rejected" ? "rejected" : "pending";
+const bronzeApproved = bronzeStatus==="approved";
+const bronzePending = bronzeStatus==="pending";
+  const isAdmin = myHandle === "@drevanwyk1";
+  // ===== V1 WORTH HUB — DRIVES + WALLET + SUBS =====
+const [worthDrives, setWorthDrives] = useState<any[]>([]);
+  const getDriveToken = (slot:number) => {
+  const d = worthDrives.find((x:any)=>x.slot===slot) || worthDrives[0];
+  return { drive: d, token: d?.provider_token || null };
+};
+// NEW: Get a FRESH Google token from the live Supabase session, not the stale DB token
+const getFreshDriveToken = async (slot:number) => {
+  const { data:{session} } = await supabase.auth.getSession();
+  const fresh = session?.provider_token || null;
+  const d = worthDrives.find((x:any)=>x.slot===slot) || worthDrives[0];
+  if(fresh && d && fresh !== d.provider_token){
+    await supabase.from("worth_drives").update({ provider_token: fresh }).eq("id", d.id);
+    setWorthDrives((prev:any)=>prev.map((x:any)=>x.id===d.id ? {...x, provider_token: fresh} : x));
+    return { drive: d, token: fresh };
+  }
+  return { drive: d, token: fresh || d?.provider_token || null };
+};
+// NEW: Any Drive call that gets 401 = token dead -> auto reconnect, don't make user figure it out
+const driveFetch = async (url:string, opts:any, slot:number=1) => {
+  let { drive, token } = await getFreshDriveToken(slot);
+  let res = await fetch(url, { ...opts, headers:{ ...(opts?.headers||{}), Authorization:"Bearer "+token } });
+  if(res.status===401){
+    alert("Drive session expired — tap Allow once to reconnect, then try again");
+    await connectDriveAuto(slot, email);
+  }
+  return res;
+};
+const [worthPages, setWorthPages] = useState<any[]>([]);
+const [worthProof, setWorthProof] = useState<any[]>([]);
+const [proofTitle, setProofTitle] = useState("");
+const [proofFile, setProofFile] = useState<any>(null);
+const [proofCat, setProofCat] = useState("Music");
+const [proofType, setProofType] = useState("music");
+const [storeWorthFolder, setStoreWorthFolder] = useState("All");
+const [proofFree, setProofFree] = useState(false);
+const [worthCounts, setWorthCounts] = useState<any>({});
+const [productViewCount, setProductViewCount] = useState(0);
+const [realNameInput, setRealNameInput] = useState("");
+const [realNameHint, setRealNameHint] = useState("");
+const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+const [voiceSecs, setVoiceSecs] = useState(0);
+const voiceRecorderRef = useRef<any>(null); const voiceChunksRef = useRef<any[]>([]); const voiceTargetRef = useRef<string>(""); const voiceTimerRef = useRef<any>(null); const voiceSecsRef = useRef(0);
+const uploadVoiceToR2 = async (blob:Blob)=>{
+  const file = new File([blob], "voice_"+Date.now()+".webm", {type:"audio/webm"});
+  const { publicUrl, key } = await uploadToR2(file);
+  return { id:key, url:publicUrl };
+};
+  const displayNameOf = (handle:string)=>{ const p=profiles.find((x:any)=>x.handle===handle); return p?.display_name || p?.name || handle; };
+const addWorthView = async (worthId:string)=>{ if(!worthId || !myHandle) return; await supabase.from("worth_proof_views").upsert({ worth_id: worthId, viewer_handle: myHandle, viewer_email: email }, { onConflict:"worth_id,viewer_handle" }); };
+const saveRealName = async ()=>{ const name=realNameInput.trim(); if(!name) return alert("Type your display name bro"); if(name.length<2 || name.length>40) return alert("Display name must be 2-40 characters"); if(!/^[A-Za-zÀ-ÿ0-9 $._'&-]+$/.test(name)) return alert("No emojis bro — letters, numbers, spaces, $ . _ ' & - only"); const {data:me}=await supabase.from("profiles").select("display_name_changed_at").eq("email", email).maybeSingle(); if(me?.display_name_changed_at){ const left=Math.ceil((7*24*60*60*1000-(Date.now()-new Date(me.display_name_changed_at).getTime()))/(24*60*60*1000)); if(left>0) return alert("You can change your display name again in "+left+" day(s)"); } const {error}=await supabase.from("profiles").update({ display_name:name, display_name_changed_at:new Date().toISOString() }).eq("email", email); if(error) return alert(error.message); setRealNameHint("Saved ✓ Next change in 7 days"); loadFeed(); };
+const [walletTx, setWalletTx] = useState<any[]>([]);
+const [bankName, setBankName] = useState(""); const [bankAccount, setBankAccount] = useState(""); const [bankHolder, setBankHolder] = useState(""); const [bankBranch, setBankBranch] = useState("");
+const [stmtSearch, setStmtSearch] = useState(""); const [stmtFilter, setStmtFilter] = useState("all");
+const [checkoutPage, setCheckoutPage] = useState<any>(null);
+const loadWorthHub = async ()=>{
+  const {data:d} = await supabase.from("worth_drives").select("*").eq("owner_handle", myHandle).order("slot",{ascending:true}); if(d) setWorthDrives(d);
+  const {data:p} = await supabase.from("worth_pages").select("*").eq("owner_handle", myHandle).order("category",{ascending:true}); if(p) setWorthPages(p);
+  // GLOBAL FEED: all public worth_proof + my own, newest first — feels like Supabase Storage
+  const {data:pr} = await supabase.from("worth_proof").select("*").or(`is_public.eq.true,owner_handle.eq.${myHandle}`).order("created_at",{ascending:false}).limit(200); if(pr) setWorthProof(pr);
+  const {data:w} = await supabase.from("wallet_transactions").select("*").eq("owner_handle", myHandle).order("created_at",{ascending:false}); if(w) setWalletTx(w);
+  const {data:b} = await supabase.from("user_bank_accounts").select("*").eq("owner_handle", myHandle).maybeSingle(); if(b){ setBankName(b.bank_name||""); setBankAccount(b.account_number||""); setBankHolder(b.account_name||""); setBankBranch(b.branch_code||""); }
+};
+useEffect(()=>{ if(myHandle) loadWorthHub(); },[myHandle]);
+  // LIVE FOR ALL USERS — worth_proof INSERT / UPDATE / DELETE pushes to every phone instantly
+useEffect(()=>{
+  const ch = supabase.channel("worth-live")
+    .on("postgres_changes", {event:"INSERT", schema:"public", table:"worth_proof"}, (pl:any)=>{
+      if(!pl.new) return;
+      if(pl.new.is_public || pl.new.owner_handle===myHandle){
+        setWorthProof((prev:any)=>[pl.new, ...prev.filter((x:any)=>x.id!==pl.new.id)]);
+      }
+    })
+    .on("postgres_changes", {event:"UPDATE", schema:"public", table:"worth_proof"}, (pl:any)=>{
+      if(!pl.new) return;
+      setWorthProof((prev:any)=>prev.map((x:any)=>x.id===pl.new.id ? pl.new : x));
+    })
+    .on("postgres_changes", {event:"DELETE", schema:"public", table:"worth_proof"}, (pl:any)=>{
+      if(!pl.old) return;
+      setWorthProof((prev:any)=>prev.filter((x:any)=>x.id!==pl.old.id));
+      if(nowPlaying?.id===pl.old.id) setNowPlaying(null);
+    })
+    .subscribe();
+  return ()=>{ supabase.removeChannel(ch); };
+},[myHandle]);
+// WALLET MATH — auto, from ledger only
+const walletBalance = walletTx.filter((t:any)=>t.type!=="platform_share").reduce((s:any,t:any)=> s + (t.type==="withdraw" ? -Number(t.amount_creator||0) : Number(t.amount_creator||0)), 0);
+const walletLifetime = walletTx.filter((t:any)=>t.type!=="withdraw").reduce((s:any,t:any)=> s + Number(t.amount_creator||0), 0);
+const walletMonth = walletTx.filter((t:any)=>{ const d=new Date(t.created_at); const n=new Date(); return t.type!=="withdraw" && d.getMonth()===n.getMonth() && d.getFullYear()===n.getFullYear(); }).reduce((s:any,t:any)=> s + Number(t.amount_creator||0), 0);
+const [adminPlatformBalance, setAdminPlatformBalance] = useState(0);
+useEffect(()=>{ if(!isAdmin) return; (async()=>{ const {data} = await supabase.from("wallet_transactions").select("amount_platform").eq("type","platform_share"); if(data) setAdminPlatformBalance(data.reduce((s:any,x:any)=>s+Number(x.amount_platform||0),0)); })(); },[isAdmin, walletTx]);
+const filteredWallet = walletTx.filter((t:any)=>{ if(stmtFilter==="in" && t.type==="withdraw") return false; if(stmtFilter==="out" && t.type!=="withdraw") return false; if(stmtSearch && !((t.from_handle||"")+" "+(t.category||"")).toLowerCase().includes(stmtSearch.toLowerCase())) return false; return true; });
+    // Step 9: Runs when Google sends user back after Allow
+  const finishDriveConnect = async ()=>{
+    const params = new URLSearchParams(window.location.search);
+    const slot = Number(params.get("drive_slot"));
+    if(!slot) return;
+    if((window as any).__driveDone) return; (window as any).__driveDone = true;
+    const { data:{session} } = await supabase.auth.getSession();
+    const token = session?.provider_token;
+    const refresh = (session as any)?.provider_refresh_token || null;
+    if(!token){ alert("Google did not give Drive permission bro — tap Connect again and tap Allow"); return; }
+    const handle = "@" + (session?.user?.email||"").split("@")[0].toLowerCase().trim();
+    const myEmail = session?.user?.email || email;
+    window.history.replaceState({}, "", window.location.pathname);
+    // FIX: Reuse existing Worth Hub folder, don't create a new one every reconnect
+    let folder:any = null;
+    try {
+      const search = await fetch("https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent("name='Worth Hub' and mimeType='application/vnd.google-apps.folder' and trashed=false") + "&fields=files(id,name)", { headers:{ Authorization:"Bearer "+token } });
+      const found = await search.json();
+      folder = found.files?.[0] || null;
+    } catch(e) { folder = null; }
+    if(!folder){
+      const fr = await fetch("https://www.googleapis.com/drive/v3/files", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ name:"Worth Hub", mimeType:"application/vnd.google-apps.folder" }) });
+      folder = await fr.json();
+    }
+    if(!folder.id){ alert("Folder failed: "+JSON.stringify(folder)); return; }
+    const qr = await fetch("https://www.googleapis.com/drive/v3/about?fields=storageQuota", { headers:{ Authorization:"Bearer "+token } });
+    const q = await qr.json();
+    const used = Number(q.storageQuota?.usage||0)/1024**3;
+    const total = Number(q.storageQuota?.limit||15*1024**3)/1024**3;
+    const { error } = await supabase.from("worth_drives").upsert({ owner_handle: handle, owner_email: myEmail, gmail: params.get("drive_gmail") || myEmail, drive_label: slot===1 ? "Drive 1 — Default" : "Drive "+slot, drive_id: folder.id, drive_folder_id: folder.id, slot, is_default: slot===1, provider_token: token, provider_refresh_token: refresh, permission: "read_write", quota_used_gb: used, quota_total_gb: total, quota_updated_at: new Date().toISOString(), status:"connected" }, { onConflict:"owner_handle,slot" });
+    if(error){ alert(error.message); return; }
+    alert("Drive "+slot+" connected ✅ — Worth Hub folder created + LIVE: "+used.toFixed(1)+"GB / "+total.toFixed(0)+"GB");
+    loadWorthHub();
+  };
+useEffect(()=>{ finishDriveConnect(); },[]);
+// Step 6: Signup Gmail = Drive 1. Settings Drive 2-6 = same flow, different slot.
+const connectDriveAuto = async (slot:number, forcedGmail?:string)=>{
+  const gmail = forcedGmail || (slot===1 ? email : prompt("Drive "+slot+" — type the OTHER Gmail for this Drive"));
+  if(!gmail) return;
+  const { error } = await supabase.auth.signInWithOAuth({ provider:"google", options:{ scopes:"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email", queryParams:{ access_type:"offline", prompt: slot===1 ? "consent" : "select_account consent", login_hint: gmail.trim() }, redirectTo: window.location.origin+"?drive_slot="+slot+"&drive_gmail="+encodeURIComponent(gmail.trim()) } });
+  if(error) alert(error.message);
+};
+// DRIVES — V1 paste, V2 OAuth
+const connectDrive = async (slot:number)=>{ alert("Use + Connect Gmail Drive — Allow only. Paste mode is off, it creates fake drives."); };
+const disconnectDrive = async (slot:number)=>{ if(slot===1 && !confirm("Drive 1 is Default bro. Replace it? This will delete it, then you must connect a new Drive 1.")) return; if(!confirm("Disconnect Drive "+slot+"? Files stay in YOUR Drive, we only delete the link.")) return; await supabase.from("worth_drives").delete().eq("owner_handle", myHandle).eq("slot", slot); loadWorthHub(); };
+const saveBankAccount = async ()=>{ if(!bankName || !bankAccount || !bankHolder) return alert("Bank name + account + holder name needed bro"); const {error} = await supabase.from("user_bank_accounts").upsert({owner_handle:myHandle, bank_name:bankName, account_number:bankAccount, account_name:bankHolder, branch_code:bankBranch}); if(error) return alert(error.message); alert("Bank account saved ✅ — withdrawals will go here"); };
+const saveWorthPrice = async (cat:string)=>{ const el:any = document.getElementById("price-"+cat); const price = parseFloat(el?.value||"0")||0; if(price<0) return alert("Price can't be negative bro"); const {error} = await supabase.from("worth_pages").upsert({owner_handle:myHandle, category:cat, title:cat, price, drive_slot:1, is_active:true}, {onConflict:"owner_handle,category"}); if(error) return alert(error.message); alert(cat+" = R"+price.toFixed(2)+" / month ✅ — you get 75%, Worth Hub gets 25%"); loadWorthHub(); };
+// CHECKOUT + SPLIT — V1 Peach placeholder, V2 real Peach webhook
+const openCheckout = (page:any, creatorHandle:string)=>{ setCheckoutPage({...page, creator_handle:creatorHandle}); };
+const confirmPeachPayV1 = async ()=>{ if(!checkoutPage) return; const total = Number(checkoutPage.price||0); if(total<=0){ alert("This page is FREE bro — unlocked ✅"); setCheckoutPage(null); return; } const creatorShare = Math.round(total*0.75*100)/100; const platformShare = Math.round(total*0.25*100)/100; const ref = "PEACH-V1-"+Date.now(); // V2: real Peach ref from webhook
+  const {error:e1} = await supabase.from("worth_subs").insert({fan_handle:myHandle, fan_email:email, creator_handle:checkoutPage.creator_handle, category:checkoutPage.category, price_paid:total, creator_share:creatorShare, platform_share:platformShare, status:"active", peach_ref:ref}); if(e1) return alert(e1.message);
+  const {error:e2} = await supabase.from("wallet_transactions").insert([
+    {owner_handle:checkoutPage.creator_handle, type:"sub_credit", amount_total:total, amount_creator:creatorShare, amount_platform:platformShare, from_handle:myHandle, category:checkoutPage.category, peach_ref:ref, status:"paid"},
+    {owner_handle:"@worthhub", type:"platform_share", amount_total:total, amount_creator:0, amount_platform:platformShare, from_handle:myHandle, category:checkoutPage.category, peach_ref:ref, status:"paid"}
+  ]); if(e2) return alert(e2.message);
+  alert("Paid R"+total.toFixed(2)+" ✅ — Creator gets R"+creatorShare.toFixed(2)+" (75%), Worth Hub gets R"+platformShare.toFixed(2)+" (25%). Unlocked!"); setCheckoutPage(null); loadWorthHub(); };
+const requestWithdraw = async ()=>{ const amt = parseFloat(prompt("Withdraw amount? Min R50. Balance: R"+walletBalance.toFixed(2))||"0")||0; if(amt<50) return alert("Min withdraw is R50 bro"); if(amt>walletBalance) return alert("Can't withdraw more than your Balance bro"); if(!bankAccount) return alert("Save your Bank Account in Settings first bro"); const {error} = await supabase.from("payout_requests").insert({owner_handle:myHandle, amount:amt, bank_name:bankName, bank_account:bankAccount, account_name:bankHolder, status:"pending"}); if(error) return alert(error.message); const {error:e2} = await supabase.from("wallet_transactions").insert({owner_handle:myHandle, type:"withdraw", amount_total:amt, amount_creator:amt, amount_platform:0, bank_label:bankName+" ****"+String(bankAccount).slice(-4), peach_ref:"PAYOUT-"+Date.now(), status:"pending"}); if(e2) return alert(e2.message); alert("Withdraw R"+amt.toFixed(2)+" requested ✅ — V1: payout request saved. V2: Supabase calls Peach to send it to "+bankName+" ****"+String(bankAccount).slice(-4)); loadWorthHub(); };
+const downloadStatementPDF = ()=>{ const rows = filteredWallet.map((t:any)=>`${new Date(t.created_at).toLocaleDateString()} | ${t.type} | ${t.from_handle||""} | ${t.category||""} | ${t.type==="withdraw" ? "-" : "+"}R${Number(t.amount_creator||0).toFixed(2)}`).join("\n"); const blob = new Blob(["WORTH HUB $TATEMENT\n"+myHandle+"\nBalance: R"+walletBalance.toFixed(2)+"\n\n"+rows], {type:"text/plain"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="worthhub-statement.txt"; a.click(); alert("V1: Statement downloaded as .txt. V2: Real PDF with Peach refs."); };
+// DRIVE GATE — if no drives, block app
+const hasDrive = worthDrives.length>0;
+const showDriveGate = false; // R2 ONLY - Drive skipped, no gate
+  // ===== WORTH HUB PLAYER — STREAM FROM DRIVE, NEVER DOWNLOAD =====
+const [nowPlaying, setNowPlaying] = useState<any>(null);
+const [isPlaying, setIsPlaying] = useState(false);
+const [playerPos, setPlayerPos] = useState(0);
+const getDriveFileId = (link:string)=>{ if(!link) return ""; const m = link.match(/\/d\/([^\/]+)/) || link.match(/[?&]id=([^&]+)/); return m ? m[1] : link; };
+const getDriveStreamUrl = (link:string)=>{ const id = getDriveFileId(link); return "https://drive.google.com/uc?export=download&id="+id; }; // V1: Drive direct stream. V2: Drive API temp URL with token
+  const R2_PUBLIC_URL = "https://pub-b22beb3bbb4744aead28c5b9e50f382a.r2.dev";
+const getLiveDriveUrl = (post:any)=>{
+  if(post?.storage_provider === "r2" && post?.public_url) return post.public_url;
+  if(post?.public_url && post.public_url.includes("r2.dev")) return post.public_url;
+  if(post?.public_url) return post.public_url;
+  const id = post?.drive_file_id || getDriveFileId(post?.drive_link || post?.stream_url || "");
+  if(!id) return "";
+  if(post?.file_type==="photo") return "https://drive.google.com/thumbnail?id="+id+"&sz=w1200";
+  return "https://drive.google.com/file/d/"+id+"/preview";
+};
+const getDrivePreviewUrl = (link:string)=>{ const id = getDriveFileId(link); return "https://drive.google.com/file/d/"+id+"/preview"; };
+const [worthSubsMine, setWorthSubsMine] = useState<any[]>([]);
+const loadMySubs = async ()=>{ const {data} = await supabase.from("worth_subs").select("*").eq("fan_handle", myHandle).eq("status","active"); if(data) setWorthSubsMine(data); };
+useEffect(()=>{ if(myHandle) loadMySubs(); },[myHandle]);
+const isLockedPreview = (proof:any)=>{ if(!proof) return false; if(proof.owner_handle===myHandle) return false; const subs = Array.isArray(worthSubsMine) ? worthSubsMine : []; const sub = subs.find((s:any)=>s && s.creator_handle===proof.owner_handle && s.category===proof.category && s.status==="active"); return !sub && !proof.is_free; };
+const openPlayer = (proof:any)=>{ setNowPlaying(proof); setPlayerPos(0); setIsPlaying(true); };
+const closePlayer = ()=>{ setNowPlaying(null); setIsPlaying(false); setPlayerPos(0); };
+const uploadProofFromPhone = async ()=>{
+  if(!proofTitle.trim()) return alert("Type a title first");
+if(!proofFile) return alert("Tap Pick from Phone first — No file picked yet");
+  const type = proofFile.type.startsWith("video") ? "video" : proofFile.type.startsWith("audio") ? "music" : "photo";
+  try{
+    const up = await uploadToR2(proofFile);
+const publicUrl = up.publicUrl;
+const key = up.key;
+    const { error } = await supabase.from("worth_proof").insert({
+      owner_handle: myHandle, category: proofCat, title: proofTitle.trim(),
+      drive_link: publicUrl, drive_file_id: key, drive_slot: 99,
+      storage_provider: myCloudName.trim() ? "cloudinary" : "r2", price: 0, is_free: proofFree,
+      file_type: type, mime_type: proofFile.type, file_size: proofFile.size,
+      media_status: "ok", is_public: true, public_url: publicUrl
+    });
+    if(error) throw new Error("Supabase insert failed: " + error.message + " — check worth_proof columns + RLS");
+    setProofTitle(""); setProofFile(null);
+    await loadWorthHub();
+    alert("Uploaded ✅ — now in Worth Hub");
+  }catch(e:any){
+    console.log("R2 failed", e);
+    return alert("Upload failed — " + (e.message || "try again"));
+  }
+};
+  // AUTO-DETECT: Owner only. If Drive file deleted OR changed, delete WHOLE post + reactions + comments from Supabase.
+const deleteWorthPostCascade = async (proof:any)=>{
+  if(!proof?.id) return;
+  await supabase.from("worth_proof_reactions").delete().eq("proof_id", proof.id);
+  await supabase.from("worth_proof_comments").delete().eq("proof_id", proof.id);
+  await supabase.from("worth_proof").delete().eq("id", proof.id);
+  setWorthProof((prev:any)=>prev.filter((x:any)=>x.id!==proof.id));
+  if(nowPlaying?.id===proof.id) setNowPlaying(null);
+};
+
+const deleteProductCascade = async (product:any)=>{
+  if(!product?.id) return;
+  await supabase.from("product_reactions").delete().eq("product_id", product.id);
+  await supabase.from("product_comments").delete().eq("product_id", product.id);
+  await supabase.from("products").delete().eq("id", product.id);
+  setProducts((prev:any)=>prev.filter((x:any)=>x.id!==product.id));
+};
+
+const checkMediaIntegrity = async (post:any, table:"worth_proof"|"products")=>{
+  if(!post?.drive_file_id) return "ok";
+  // Only owner can check their own Drive — viewer has no token
+  if(post.owner_handle!==myHandle && post.owner_email!==email) return "skip";
+  const { data:{session} } = await supabase.auth.getSession();
+  const token = session?.provider_token;
+  if(!token) return "skip";
+  try{
+    const fr = await fetch("https://www.googleapis.com/drive/v3/files/"+post.drive_file_id+"?fields=id,md5Checksum,modifiedTime,size,version,trashed", { headers:{ Authorization:"Bearer "+token } });
+    const cur = await fr.json();
+    if(cur.error?.code===404 || cur.trashed===true){
+      // DELETED in Drive → delete whole post + reactions + comments
+      if(table==="worth_proof") await deleteWorthPostCascade(post);
+      else await deleteProductCascade(post);
+      alert("Deleted in Drive — whole post + reactions + comments removed from Supabase ✅");
+      return "deleted";
+    }
+    const changed = (post.drive_md5 && cur.md5Checksum && post.drive_md5!==cur.md5Checksum)
+      || (post.drive_size && cur.size && Number(post.drive_size)!==Number(cur.size))
+      || (post.drive_modified_time && cur.modifiedTime && post.drive_modified_time!==cur.modifiedTime);
+    if(changed){
+      // CHANGED in Drive → delete whole post + reactions + comments
+      if(table==="worth_proof") await deleteWorthPostCascade(post);
+      else await deleteProductCascade(post);
+      alert("Photo changed in Drive — whole post + reactions + comments removed so no one can farm likes ✅");
+      return "changed";
+    }
+    return "ok";
+  }catch(e){ return "skip"; }
+};
+
+// Run check when OWNER opens app — checks their own posts only
+useEffect(()=>{
+  if(!myHandle) return;
+  (async()=>{
+    const { data:{session} } = await supabase.auth.getSession();
+    if(!session?.provider_token) return;
+    for(const p of worthProof.filter((x:any)=>x.owner_handle===myHandle)){
+      await checkMediaIntegrity(p, "worth_proof");
+    }
+  })();
+},[myHandle]);
+const myPlanStatus = !myPolicy ? "none" : myPolicy.plan==="GOLD" ? goldStatus : myPolicy.plan==="SILVER" ? silverStatus : myPolicy.plan==="BRONZE" ? bronzeStatus : "none";
+const myPlanApproved = myPlanStatus==="approved";
+const myPlanPending = myPlanStatus==="pending";
+const policyPage = !myPolicy ? "signup" : myPlanPending ? "pending" : myPlanApproved ? "statement" : "signup";
+  
+  const fmtDate = (d:any)=>{ if(!d) return "—"; const t=new Date(d); return t.toLocaleDateString("en-ZA",{day:"2-digit",month:"short",year:"numeric"}) + " • " + t.toLocaleTimeString("en-ZA",{hour:"2-digit",minute:"2-digit"}); };
+const ageText = (d:any)=>{ if(!d) return ""; const ms=Date.now()-new Date(d).getTime(); const days=Math.floor(ms/86400000); if(days<1) return "Today"; if(days===1) return "1 day ago"; if(days<30) return days+" days ago"; if(days<365) return Math.floor(days/30)+" months ago"; return Math.floor(days/365)+" years ago"; };
+  const shopTotal = shopRows.reduce((s:any,x:any)=>s + (x.amount||0), 0);
+  const policyRef = policyName && policyId ? `SIMPOLICY ${policyName.toUpperCase()} ${policyId.slice(-4)}` : "";
+  const signupPolicy = async (plan:string, amount:number)=>{
+    if(!policyName.trim() || !policyId.trim()){ alert("Fill Name + ID first bro"); return; }
+    const max = plan==="GOLD" ? 30 : plan==="SILVER" ? 60 : 90;
+    const taken = policyMembers.filter((x:any)=>x.plan===plan && x.status==="active").map((x:any)=>x.member_number);
+    const num = getLowestFreedNumber(taken, max);
+    if(!num){ alert("No open spots in "+plan); return; }
+    const ref = `SIMPOLICY ${policyName.toUpperCase()} ${policyId.slice(-4)}`;
+    const {error} = await supabase.from("sim_policy_members").insert({handle:myHandle, real_name:policyName, id_number:policyId, phone:policyPhone, address:policyAddress, plan, member_number:num, status:"pending", reference:ref});
+    if(error){ alert(error.message); return; }
+    await supabase.from("sim_policy_payments").insert({handle:myHandle, plan, member_number:num, amount, payment_type:"signup", reference:ref, status:"pending"});
+    alert("Signed up as #"+num+" - PENDING until Leah approves");
+    loadBanc();
+  };
+  const payPolicy = async (amount:number, type:string)=>{
+    if(!myPolicy){ alert("Sign up first bro"); return; }
+    await supabase.from("sim_policy_payments").insert({handle:myHandle, plan:myPolicy.plan, member_number:myPolicy.member_number, amount, payment_type:type, reference:myPolicy.reference, status:"pending"});
+    alert("R"+amount+" logged as PENDING. Pay via PayShap with ref: "+myPolicy.reference);
+    loadBanc();
+  };
+  const changePlan = async (newPlan:string, amount:number, type:string)=>{
+    if(!myPolicy) return;
+    const max = newPlan==="GOLD" ? 30 : 60;
+    const taken = policyMembers.filter((x:any)=>x.plan===newPlan && x.status==="active").map((x:any)=>x.member_number);
+    const num = getLowestFreedNumber(taken, max);
+    if(!num){ alert("No spots in "+newPlan); return; }
+    await supabase.from("sim_policy_payments").insert({handle:myHandle, plan:newPlan, member_number:num, amount, payment_type:type, reference:myPolicy.reference, status:"pending"});
+    alert("R"+amount+" "+type+" to "+newPlan+" #"+num+" - PENDING until Leah approves");
+    loadBanc();
+  };
+  const approvePolicyPayment = async (pay:any)=>{
+    if(myHandle!=="leah"){ alert("Leah only"); return; }
+    await supabase.from("sim_policy_payments").update({status:"approved"}).eq("id",pay.id);
+    if(pay.payment_type==="signup") await supabase.from("sim_policy_members").update({status:"active"}).eq("handle",pay.handle);
+    if(pay.payment_type==="downgrade") await supabase.from("sim_policy_members").update({plan:"SILVER", member_number:pay.member_number}).eq("handle",pay.handle);
+    if(pay.payment_type==="upgrade") await supabase.from("sim_policy_members").update({plan:"GOLD", member_number:pay.member_number}).eq("handle",pay.handle);
+    loadBanc();
+  };
+  const rejectPolicyPayment = async (pay:any)=>{
+    if(myHandle!=="leah"){ alert("Leah only"); return; }
+    await supabase.from("sim_policy_payments").update({status:"rejected"}).eq("id",pay.id);
+    loadBanc();
+  };
+  const addCorrection = async (pay:any)=>{
+    if(!correctionNote.trim()) return;
+    await supabase.from("sim_policy_payments").update({admin_note:correctionNote}).eq("id",pay.id);
+    setCorrectionNote("");
+    loadBanc();
+  };
+  const deleteShopRow = async (id:string)=>{
+    if(!confirm("Delete this whole row? Total will drop.")) return;
+    await supabase.from("shop_statement").delete().eq("id",id);
+    loadBanc();
+  };
+  const setShopBuyer = async (row:any)=>{
+    const h = prompt("Buyer handle - pick from people you follow, e.g. thabo", row.buyer_handle || "");
+    if(h===null) return;
+    const prof = profiles.find((p:any)=>p.handle===h);
+    await supabase.from("shop_statement").update({buyer_handle:h, buyer_name:prof ? prof.name : h}).eq("id",row.id);
+    loadBanc();
+  };
+  const addWillRow = async ()=>{
+    if(!willAsset.trim() || !willToHandle.trim()){ alert("Pick asset + who gets it"); return; }
+    const prof = profiles.find((p:any)=>p.handle===willToHandle);
+    await supabase.from("will_items").insert({owner_handle:myHandle, asset_title:willAsset, asset_price:0, to_handle:willToHandle, to_name:prof ? prof.name : willToHandle, last_message:willMessage});
+    setWillAsset(""); setWillToHandle(""); setWillMessage("");
+    loadBanc();
+  };
+  const deleteWillRow = async (id:string)=>{
+    await supabase.from("will_items").delete().eq("id",id);
+    loadBanc();
+  };
+  const addBene = async ()=>{
+    if(beneRows.length>=6){ alert("Max 6 beneficiaries"); return; }
+    if(!beneHandle.trim()){ alert("Fill beneficiary handle"); return; }
+    await supabase.from("sim_beneficiaries").insert({owner_handle:myHandle, sort_order:beneRows.length+1, handle:beneHandle, real_name:beneName, id_number:beneId});
+    setBeneHandle(""); setBeneName(""); setBeneId("");
+    loadBanc();
+  };
+  const deleteBene = async (id:string)=>{
+    await supabase.from("sim_beneficiaries").delete().eq("id",id);
+    loadBanc();
+  };
+const [showBancForSale, setShowBancForSale] = useState(false);
+const [showBancPrivate, setShowBancPrivate] = useState(false);
+const [selectedUser, setSelectedUser] = useState<any>(null);
+const [selectedUserProducts, setSelectedUserProducts] = useState<Product[]>([]);
+const [follows, setFollows] = useState<any[]>([]);
+// ===== BLOCKED + SCAM REPORTS - LOCAL, NO SUPABASE TABLE NEEDED =====
+const [blockedHandles, setBlockedHandles] = useState<string[]>(()=>{ try{ return JSON.parse(localStorage.getItem("sim_blocked")||"[]"); }catch{ return []; } });
+const [scamReports, setScamReports] = useState<any[]>(()=>{ try{ return JSON.parse(localStorage.getItem("sim_scam_reports")||"[]"); }catch{ return []; } });
+const [blockedTab, setBlockedTab] = useState<"blocked"|"reports">("blocked");
+const [reportTarget, setReportTarget] = useState<any>(null);
+const [reportReason, setReportReason] = useState("Scam / Fake item");
+const [reportNote, setReportNote] = useState("");
+const [reportItem, setReportItem] = useState("");
+
+const saveBlocked = (list:string[])=>{ setBlockedHandles(list); localStorage.setItem("sim_blocked", JSON.stringify(list)); };
+const saveReports = (list:any[])=>{ setScamReports(list); localStorage.setItem("sim_scam_reports", JSON.stringify(list)); };
+
+const blockUser = (handle:string)=>{
+  if(!handle || handle===myHandle) return;
+  if(blockedHandles.includes(handle)) return alert("Already blocked.");
+  if(!confirm("Block "+handle+"?\nThey can't message / offer you, and you won't see them.")) return;
+  saveBlocked([...blockedHandles, handle]);
+  // Auto-unfollow both ways so they drop off Sellers / Buyers
+  setFollows((prev:any[])=>prev.filter((f:any)=>!(f.follower_handle===myHandle && f.following_handle===handle) && !(f.follower_handle===handle && f.following_handle===myHandle)));
+  setBuyerFollows((prev:any[])=>prev.filter((f:any)=>!(f.follower_handle===myHandle && f.following_handle===handle) && !(f.follower_handle===handle && f.following_handle===myHandle)));
+  alert("Blocked "+handle+" ✅");
+};
+
+const unblockUser = (handle:string)=>{
+  saveBlocked(blockedHandles.filter((h:string)=>h!==handle));
+};
+const unreport = (handle:string, at?:string)=>{
+  if(!confirm("Remove report for "+handle+"?\nThis also unblocks them.")) return;
+  saveReports(scamReports.filter((r:any)=>!(r.handle===handle && (!at || r.at===at))));
+  saveBlocked(blockedHandles.filter((h:string)=>h!==handle));
+};
+
+// Everyone blocked OR reported = hidden everywhere
+const hiddenHandles = [...blockedHandles, ...scamReports.map((r:any)=>r.handle)];
+const isHidden = (handle:string)=> hiddenHandles.includes(handle);
+const submitReport = ()=>{
+  if(!reportTarget) return;
+  const r = { handle: reportTarget.handle, name: reportTarget.name || "", avatar: reportTarget.avatar || "", reason: reportReason, item: reportItem, note: reportNote, at: new Date().toISOString() };
+  saveReports([r, ...scamReports]);
+  // Reporting also blocks them - same as every app does
+  if(!blockedHandles.includes(reportTarget.handle)){
+    saveBlocked([...blockedHandles, reportTarget.handle]);
+    setFollows((prev:any[])=>prev.filter((f:any)=>!(f.follower_handle===myHandle && f.following_handle===reportTarget.handle)));
+    setBuyerFollows((prev:any[])=>prev.filter((f:any)=>!(f.follower_handle===myHandle && f.following_handle===reportTarget.handle)));
+  }
+  setReportTarget(null); setReportNote(""); setReportItem(""); setReportReason("Scam / Fake item");
+  alert("Report sent ✅\n"+reportTarget.handle+" is blocked and saved in Scam Reports.");
+};
+
+// ONE SMALL BUTTON - USE ON EVERY PROFILE
+const BlockReportBtn = ({u}:any)=>(
+  <button onClick={(e:any)=>{ e.stopPropagation(); setReportTarget(u); }} title="Report / Block"
+    style={{background:"#1a0000", color:"#ff4444", border:"1px solid #ff4444", width:"28px", height:"28px", borderRadius:"50%", fontSize:"13px", cursor:"pointer", flexShrink:0}}>🚩</button>
+);
+const [offers, setOffers] = useState<any[]>([]);
+const [messages, setMessages] = useState<any[]>([]);
+  const ensureMic = async ()=>{
+  try{
+    const SR = (window as any).Capacitor?.Plugins?.SpeechRecognition;
+    if(SR){ try{ await SR.requestPermissions(); }catch{} }
+  }catch{}
+};
+const toggleVoiceRecord = async ()=>{
+  if(isRecordingVoice){ voiceRecorderRef.current?.stop(); clearInterval(voiceTimerRef.current); setIsRecordingVoice(false); return; }
+  try{
+    await ensureMic();
+const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mime = (window as any).MediaRecorder?.isTypeSupported?.("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : (window as any).MediaRecorder?.isTypeSupported?.("audio/mp4") ? "audio/mp4" : "";
+    const rec = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    const chunks:any[]=[];
+    voiceRecorderRef.current = rec;
+    rec.ondataavailable = (e:any)=>{ if(e.data.size>0) chunks.push(e.data); };
+    rec.onstop = async ()=>{
+      const blob = new Blob(chunks, {type:"audio/webm"});
+      const secs = voiceSecsRef.current;
+      try{
+        const up = await uploadVoiceToR2(blob);
+        await supabase.from("messages").insert({ from_handle:myHandle, to_handle:chatUser.handle, text:"", message_type:"voice", voice_url:up.url, voice_drive_file_id:up.id, voice_duration_sec:secs });
+        loadFeed();
+      }catch(e:any){ alert(e.message); }
+      stream.getTracks().forEach((t:any)=>t.stop());
+    };
+    rec.start(250);
+    setIsRecordingVoice(true);
+    setVoiceSecs(0);
+    voiceSecsRef.current = 0;
+    voiceTimerRef.current = setInterval(()=>setVoiceSecs((s:number)=>{ voiceSecsRef.current = s+1; return s+1; }),1000);
+  }catch{ alert("Allow Mic bro"); }
+};
+const stopVoiceComment = async (targetId:string)=>{ voiceRecorderRef.current?.stop(); clearInterval(voiceTimerRef.current); setIsRecordingVoice(false); };
+const uploadVoiceComment = async (blob:Blob, targetId:string)=>{
+  const secs = voiceSecsRef.current;
+  const up = await uploadVoiceToR2(blob);
+  await supabase.from("product_comments").insert({ product_id:targetId, commenter_handle:myHandle, commenter_email:email, text:"", comment_type:"voice", voice_url:up.url, voice_drive_file_id:up.id, voice_duration_sec:secs });
+  loadFeed();
+};
+const uploadWorthVoiceComment = async (blob:Blob, worthId:string)=>{
+  const secs = voiceSecsRef.current;
+  const up = await uploadVoiceToR2(blob);
+  await supabase.from("worth_proof_comments").insert({ proof_id:worthId, commenter_handle:myHandle, commenter_email:email, text:"", comment_type:"voice", voice_url:up.url, voice_drive_file_id:up.id, voice_duration_sec:secs });
+};
+const [avatarPreview, setAvatarPreview] = useState("https://i.pravatar.cc/200?img=12");
+const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
+const [tempPrice, setTempPrice] = useState("");
+const [tempTitle, setTempTitle] = useState("");
+const avatarInputRef = useRef<HTMLInputElement>(null);
+const productInputRef = useRef<HTMLInputElement>(null);
+const chatImageRef = useRef<HTMLInputElement>(null);
+const [activeProductId, setActiveProductId] = useState<string | null>(null);
+const [showWorthBox, setShowWorthBox] = useState(false);
+const [showAboutBox, setShowAboutBox] = useState(false);
+const [showPublicAbout, setShowPublicAbout] = useState(false);
+const [hideWorth, setHideWorth] = useState(false);
+const [bio, setBio] = useState("Im Totally Worthed!");
+const [about, setAbout] = useState("Entrepreneur");
+const [skills, setSkills] = useState<string[]>(["Entrepreneur", "CEO", "Builder"]);
+const [skillsInput, setSkillsInput] = useState("Entrepreneur, CEO, Builder");
+const [editingBio, setEditingBio] = useState(false);
+const [showPayMe, setShowPayMe] = useState(false);
+const [showVisitMe, setShowVisitMe] = useState(false);
+  // ===== ADDRESS BOOK - STEP 2 - Supabase live dates =====
+const [showAddressBook, setShowAddressBook] = useState(false);
+const [bookTab, setBookTab] = useState<"saved"|"recent">("recent");
+const [savedList, setSavedList] = useState<any[]>([]);
+const [recentList, setRecentList] = useState<any[]>([]);
+
+const openBookAddress = (address:string) => {
+  if(!address) return alert("No address found");
+  const SIM_MAPS_PACKAGE = "app.organicmaps.web.debug";
+  const q = encodeURIComponent(address);
+  const intentUrl = `intent://maps?q=${q}#Intent;action=android.intent.action.VIEW;package=${SIM_MAPS_PACKAGE};scheme=geo;end`;
+  let opened = false;
+  const onHide = () => { opened = true; };
+  document.addEventListener("visibilitychange", onHide, { once: true });
+  window.addEventListener("blur", onHide, { once: true });
+  window.location.href = intentUrl;
+  setTimeout(()=>{
+    document.removeEventListener("visibilitychange", onHide);
+    window.removeEventListener("blur", onHide);
+    if(!opened) alert("Please install $IM Maps first.");
+  }, 1500);
+};
+
+const loadAddressBook = async () => {
+  try{
+    const me = myHandle || ("@" + (email||"").split("@")[0].toLowerCase().trim());
+    const { data, error } = await supabase.from("sim_visits").select("*").eq("visitor_handle", me).order("created_at", { ascending:false });
+    if(error) throw error;
+    setSavedList((data||[]).filter((x:any)=>x.type==="saved"));
+    setRecentList((data||[]).filter((x:any)=>x.type==="recent"));
+  }catch(e:any){ console.log("loadAddressBook failed", e?.message||e); }
+};
+
+// THE MAIN ONE - tap Visit Me on THEIR public profile
+const handlePublicVisitMe = async (person:any) => {
+  const addr = (person?.location || "").trim();
+  // If they didn't setup address in Settings - L3605 Visit Me Setup
+  if(!addr){
+    return alert(`No address found for ${person?.display_name || person?.handle || "this person"}.\n\nThey haven't setup their address in Settings > Visit Me Setup yet.`);
+  }
+  // 1. Auto-log to Supabase Recent FIRST - so police see it even if $IM Maps fails
+  try{
+    const me = myHandle || ("@" + (email||"").split("@")[0].toLowerCase().trim());
+    const { data, error } = await supabase.from("sim_visits").insert({
+      visitor_handle: me,
+      visited_handle: person.handle,
+      visited_name: person.display_name || person.name || person.handle,
+      address: addr,
+      type: "recent",
+    }).select().single();
+    if(!error && data) setRecentList((prev:any)=>[data, ...prev]);
+  }catch(e:any){ console.log("log visit failed", e?.message||e); }
+  // 2. Open THEIR address straight in $IM Maps - address text only, no lat/lng
+  openBookAddress(addr);
+};
+
+const deleteVisit = async (id:string, which:string) => {
+  const label = which==="saved" ? "Saved Address" : "Recently Visited - this is the record police would see if someone goes missing";
+  if(!confirm(`Delete this ${label}?\n\nThis deletes it forever from Supabase.`)) return;
+  try{
+    const { error } = await supabase.from("sim_visits").delete().eq("id", id);
+    if(error) throw error;
+    if(which==="saved") setSavedList((prev:any)=>prev.filter((x:any)=>x.id!==id));
+    else setRecentList((prev:any)=>prev.filter((x:any)=>x.id!==id));
+  }catch(e:any){ alert("Delete failed: "+(e?.message||e)); }
+};
+
+const saveRecentToSaved = async (item:any) => {
+  try{
+    const me = myHandle || ("@" + (email||"").split("@")[0].toLowerCase().trim());
+    const { data, error } = await supabase.from("sim_visits").insert({
+      visitor_handle: me,
+      visited_handle: item.visited_handle,
+      visited_name: item.visited_name,
+      address: item.address,
+      type: "saved",
+    }).select().single();
+    if(error) throw error;
+    if(data) setSavedList((prev:any)=>[data, ...prev]);
+    alert("Saved to Addresses ✓");
+  }catch(e:any){ alert("Save failed: "+(e?.message||e)); }
+};
+const [showIdPhone, setShowIdPhone] = useState(false);
+const [showImageModal, setShowImageModal] = useState(false);
+const [showCommentsFull, setShowCommentsFull] = useState(false);
+const [showCalculator, setShowCalculator] = useState(false);
+const [calcDisplay, setCalcDisplay] = useState("0");
+const [zarRate, setZarRate] = useState(18.72);
+const [convertedZAR, setConvertedZAR] = useState("");
+const [cmCycle, setCmCycle] = useState(0);
+const [modalImage, setModalImage] = useState("");
+const [modalInfo, setModalInfo] = useState<any>(null);
+const [reactions, setReactions] = useState<any[]>([]);
+const [comments, setComments] = useState<any[]>([]);
+const [commentReactions, setCommentReactions] = useState<any>({});
+const [commentText, setCommentText] = useState("");
+const [offerAmount, setOfferAmount] = useState("");
+const [profileDraftPic, setProfileDraftPic] = useState("");
+const [coverDraftPic, setCoverDraftPic] = useState("");
+const [payMethod, setPayMethod] = useState("capitec");
+const [payHandle, setPayHandle] = useState("");
+const [payLink, setPayLink] = useState("");
+const [userLocation, setUserLocation] = useState("");
+const [userLat, setUserLat] = useState("");
+const [userLng, setUserLng] = useState("");
+const [streetAddress, setStreetAddress] = useState("");
+const [suburb, setSuburb] = useState("");
+const [city, setCity] = useState("");
+const [cityDisplay, setCityDisplay] = useState("");
+const [signupCity, setSignupCity] = useState("");
+const SA_CITIES = ["Upington, Northern Cape","Richmond, KwaZulu-Natal","Rydal Vale, KwaZulu-Natal","Durban, KwaZulu-Natal","Pietermaritzburg, KwaZulu-Natal","Kimberley, Northern Cape","Sandton, Gauteng","Johannesburg, Gauteng","Pretoria, Gauteng","Centurion, Gauteng","Soweto, Gauteng","Cape Town, Western Cape","Stellenbosch, Western Cape","Gqeberha, Eastern Cape","East London, Eastern Cape","Bloemfontein, Free State","Nelspruit, Mpumalanga","Polokwane, Limpopo","Rustenburg, North West","Mahikeng, North West"];
+const [myId, setMyId] = useState("");
+const [chatUser, setChatUser] = useState<any>(null);
+const [chatText, setChatText] = useState("");
+const [showChat, setShowChat] = useState(false);
+  // ===== PHONE BACK BUTTON - ONE HANDLER ONLY, DON'T CLOSE APP, GO BACK IN APP =====
+const viewRef = useRef(view);
+viewRef.current = view;
+const layerRef = useRef<any>({});
+layerRef.current = { showImageModal, showChat, selectedUser, storePage };
+const navStack = useRef<string[]>([view]);
+const isPopping = useRef(false);
+const backPushedRef = useRef<any>({});
+
+// Push one history entry when a layer OPENS — so Back has something to pop
+useEffect(()=>{ if(showImageModal && !backPushedRef.current.modal){ backPushedRef.current.modal = true; try{ window.history.pushState({sim:"modal"}, ""); }catch{} } if(!showImageModal) backPushedRef.current.modal = false; },[showImageModal]);
+useEffect(()=>{ if(selectedUser && !backPushedRef.current.profile){ backPushedRef.current.profile = true; try{ window.history.pushState({sim:"profile"}, ""); }catch{} } if(!selectedUser) backPushedRef.current.profile = false; },[selectedUser]);
+useEffect(()=>{ if(showChat && !backPushedRef.current.chat){ backPushedRef.current.chat = true; try{ window.history.pushState({sim:"chat"}, ""); }catch{} } if(!showChat) backPushedRef.current.chat = false; },[showChat]);
+useEffect(()=>{ if(storePage && !backPushedRef.current.store){ backPushedRef.current.store = true; try{ window.history.pushState({sim:"store"}, ""); }catch{} } if(!storePage) backPushedRef.current.store = false; },[storePage]);
+
+const goBackInApp = ()=>{
+  // Layers FIRST, topmost first — modal, then chat, then profile, then $tore
+  const s = layerRef.current;
+  if(s.showImageModal){ setShowImageModal(false); setModalInfo(null); return true; }
+  if(s.showChat){ setShowChat(false); setChatUser(null); return true; }
+  if(s.selectedUser){ setSelectedUser(null); setView("feed"); return true; }
+  if(s.storePage){ setStorePage(null); setSearchTab(""); return true; }
+  // Then views — same stack as before
+  while(navStack.current.length > 1){
+    isPopping.current = true;
+    navStack.current.pop();
+    const prev = navStack.current[navStack.current.length - 1];
+    if(viewRef.current === "storage" && prev === "privacy") continue;
+    setView(prev);
+    return true;
+  }
+  if(viewRef.current !== "feed"){
+    isPopping.current = true;
+    navStack.current = ["feed"];
+    setView("feed");
+    return true;
+  }
+  return false;
+};
+
+// Track every view change in OUR OWN stack, not browser history
+useEffect(()=>{
+  if(isPopping.current){ isPopping.current = false; return; }
+  const last = navStack.current[navStack.current.length - 1];
+  if(last !== view) navStack.current.push(view);
+},[view]);
+
+// Catch ANDROID back button in APK
+useEffect(()=>{
+  const Cap:any = (window as any).Capacitor;
+  const AppPlugin = Cap?.Plugins?.App;
+  if(!AppPlugin) return;
+  let listener:any = null;
+  AppPlugin.addListener("backButton", ()=>{
+    const handled = goBackInApp();
+    if(!handled) AppPlugin.exitApp();
+  }).then((l:any)=>{ listener = l; });
+  return ()=>{ if(listener) listener.remove(); };
+},[]);
+
+// Catch WEB back button in browser / GitHub — ONE popstate listener only
+useEffect(()=>{
+  const onBack = (e:any)=>{
+    // Browser already popped history — do NOT pushState here, just close the layer / go back a view
+    goBackInApp();
+  };
+  window.addEventListener("popstate", onBack);
+  return ()=>window.removeEventListener("popstate", onBack);
+},[]);
+const [offersTab, setOffersTab] = useState("received");
+  // ===== No.2 - WHATSAPP INVITE + APK LINK PLACEHOLDER =====
+  const APK_DOWNLOAD_LINK = "YOUR_APK_LINK_HERE"; // <-- PASTE YOUR APK LINK HERE LATER, e.g. https://drive.google.com/...
+  const [inviteSelected, setInviteSelected] = useState<string[]>([]);
+  const [showInvite, setShowInvite] = useState(false);
+  const toggleInvitePick = (h:string) => setInviteSelected((prev:any)=> prev.includes(h) ? prev.filter((x:any)=>x!==h) : [...prev, h]);
+  const getInviteText = () => `Yo bro 🔥 Join me on $IM Worth — buy, sell & chat, no data needed with BT chat!\n\nDownload the app here:\n${APK_DOWNLOAD_LINK}\n\nMy handle: ${myHandle} — follow me when you're in! 🏆`;
+  const sendWhatsAppInvites = () => {
+    if (APK_DOWNLOAD_LINK === "YOUR_APK_LINK_HERE") { if(!confirm("⚠️ APK link is still a placeholder — send invite anyway?")) return; }
+    // WhatsApp rule: wa.me/?text= opens WhatsApp share picker, YOU pick the contacts there (multi-pick).
+    // The checkboxes below are your pick-list so you know who you meant to invite.
+    window.open(`https://wa.me/?text=${encodeURIComponent(getInviteText())}`, "_blank");
+  };
+const [notifFilter, setNotifFilter] = useState("all");
+// ===== NOTIFICATION TONES =====
+const [notifSoundOn, setNotifSoundOn] = useState(()=> typeof window==="undefined" ? true : localStorage.getItem("sim_notif_sound")!=="off");
+const [notifTone, setNotifTone] = useState(()=> typeof window==="undefined" ? "custom" : localStorage.getItem("sim_notif_tone") || "custom");
+const playTone = async (tone?:string)=>{
+  const t = tone || notifTone;
+  if(!notifSoundOn && !tone) return;
+  if(t==="silent") return;
+  if(t==="vibrate"){
+  try{ await (window as any).Capacitor?.Plugins?.Haptics?.vibrate({ duration:200 }); }catch{}
+  try{ navigator.vibrate?.(200); }catch{}
+  return;
+}
+  if(t==="beep"){
+    try{
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880; g.gain.value = 0.15;
+      o.start(); o.stop(ctx.currentTime + 0.15);
+    }catch{} return;
+  }
+  // custom = your file
+  try{ const a = new Audio("/sounds/notif.mp3"); a.volume = 0.9; a.play().catch(()=>{ /* file missing = silent */ }); }catch{}
+};
+  // Real notification: vibrate + buzz + popup, even if you are on another view
+const notifyMe = async (title:string, body:string)=>{
+  try{ await (window as any).Capacitor?.Plugins?.Haptics?.vibrate({ duration:200 }); }catch{}
+  try{ navigator.vibrate?.(200); }catch{}
+  try{
+    const LN = (window as any).Capacitor?.Plugins?.LocalNotifications;
+    if(LN){
+      try{ await LN.requestPermissions(); }catch{}
+      await LN.schedule({ notifications:[{ title, body, id: Date.now()%100000, schedule:{ at: new Date(Date.now()+100) } }] });
+      return;
+    }
+  }catch{}
+  // Web fallback
+  playTone("beep");
+};
+useEffect(()=>{ localStorage.setItem("sim_notif_sound", notifSoundOn ? "on" : "off"); },[notifSoundOn]);
+useEffect(()=>{ localStorage.setItem("sim_notif_tone", notifTone); },[notifTone]);
+
+
+const [nowTick, setNowTick] = useState(Date.now());
+const [adPopupId, setAdPopupId] = useState<string | null>(null);
+const [adHours, setAdHours] = useState(24);
+const [adExpiredChoiceId, setAdExpiredChoiceId] = useState<string | null>(null);
+useEffect(()=>{ const t = setInterval(()=> setNowTick(Date.now()), 1000); return ()=> clearInterval(t); },[]);
+const getAdExpiry = (p:any): number | null => { if(!p) return null; const fromMap = readAdMap()[String(p.id)]; const raw = p.ad_expires_at || p.adExpiresAt || fromMap; if(!raw) return null; const ms = new Date(raw).getTime(); return isNaN(ms) ? null : ms; };
+const isAdExpired = (p:any): boolean => { const exp = getAdExpiry(p); return exp !== null && nowTick >= exp; };
+const formatAdLeft = (p:any): string => { const exp = getAdExpiry(p); if(exp===null) return "No timer"; const diff = exp - nowTick; if(diff<=0) return "EXPIRED"; const d = Math.floor(diff/86400000); const h = Math.floor((diff%86400000)/3600000); const m = Math.floor((diff%3600000)/60000); const s = Math.floor((diff%60000)/1000); if(d>0) return `${d}d ${h}h ${m}m left`; return `${h}h ${m}m ${s}s left`; };
+const confirmAdTimer = async ()=>{ if(!adPopupId) return; if(String(adPopupId).startsWith("local_")){ const expISO = new Date(Date.now() + adHours*3600000).toISOString(); const m = readAdMap(); m[String(adPopupId)] = expISO; saveAdMap(m); setProducts(prev=> prev.map(p=> p.id===adPopupId ? {...p, adExpiresAt: expISO, ad_expires_at: expISO} : p)); setPendingStatus("for_sale"); setAdPopupId(null); return; } const expISO = new Date(Date.now() + adHours*3600000).toISOString(); const m = readAdMap(); m[String(adPopupId)] = expISO; saveAdMap(m); setProducts(prev=> prev.map(p=> p.id===adPopupId ? {...p, adExpiresAt: expISO, ad_expires_at: expISO} : p)); setFeedProducts(prev=> prev.map(p=> p.id===adPopupId ? {...p, adExpiresAt: expISO, ad_expires_at: expISO} : p)); setAdPopupId(null); const { error } = await supabase.from("products").update({ ad_expires_at: expISO, status: "for_sale" }).eq("id", adPopupId); if(error){ alert("Timer saved on this phone only — run the SQL for ad_expires_at bro: " + error.message); } loadFeed(); };
+
+const repostExpiredAd = (id:string)=>{ setAdExpiredChoiceId(null); setAdHours(24); setAdPopupId(id); };
+const deleteExpiredAd = async (id:string)=>{ if(!confirm("Delete this expired ad bro?")) return; const m = readAdMap(); delete m[String(id)]; saveAdMap(m); setProducts(prev=> prev.filter(p=> p.id!==id)); setFeedProducts(prev=> prev.filter(p=> p.id!==id)); setAdExpiredChoiceId(null); await supabase.from("products").delete().eq("id", id); loadFeed(); };
+const [modalEditingTitle, setModalEditingTitle] = useState(false);
+const [modalEditingPrice, setModalEditingPrice] = useState(false);
+const [profileStatus, setProfileStatus] = useState("free");
+const [isLightMode, setIsLightMode] = useState(false);
+const [isLiveRefreshing, setIsLiveRefreshing] = useState(false);
+const [isOfflineMode, setIsOfflineMode] = useState(false);
+const [isMarketRefreshing, setIsMarketRefreshing] = useState(false);
+const [isBluetoothScanning, setIsBluetoothScanning] = useState(false);
+const [isBluetoothEnabled, setIsBluetoothEnabled] = useState(false);
+const [nearbyUsers, setNearbyUsers] = useState<any[]>([]);
+const [bluetoothDevices, setBluetoothDevices] = useState<any[]>([]);
+const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
+
+const totalWorth = products.reduce((s,p)=> s + Number(p.price), 0);
+
+  const [leaderFollows, setLeaderFollows] = useState<any[]>([]);
+const [partyOpenMap, setPartyOpenMap] = useState<any>({});
+const getClout = (handle:string, key:string) => {
+  const row = partyOpenMap[handle];
+  // New format: full row object from Supabase
+  if(row && typeof row === "object"){
+    if(key === "party_open") return !!row.party_open;
+    if(row[key] !== undefined && row[key] !== null) return !!row[key];
+    return true;
+  }
+  // Old format: just true/false for party_open
+  if(key === "party_open") return !!row;
+  if(typeof window === "undefined") return true;
+  try {
+    const saved = JSON.parse(localStorage.getItem("sim_clout_" + handle) || "{}");
+    if(saved[key] !== undefined) return saved[key];
+  } catch {}
+  return true;
+};
+const [, setCloutTick] = useState(0);
+  // HOUSE OPEN → Make ALL my Drive files ready + live for followers, like Supabase.
+const prepareHouseForFollowers = async ()=>{
+  const { drive, token } = getDriveToken(1);
+  if(!drive || !token) return alert("Connect Drive 1 first bro — tap Connect Drive, Allow, then OPEN HOUSE again");
+  alert("Opening House… making your Private files live for followers…");
+  const { data: proof } = await supabase.from("worth_proof").select("id,drive_file_id").eq("owner_handle", myHandle);
+  const { data: prods } = await supabase.from("products").select("id,drive_file_id").eq("owner_email", email);
+  const allFiles = [...(proof||[]), ...(prods||[])].filter((x:any)=>x.drive_file_id);
+  for(const f of allFiles){
+    try{
+      await fetch("https://www.googleapis.com/drive/v3/files/"+f.drive_file_id+"/permissions", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ type:"anyone", role:"reader" }) });
+    }catch(e){}
+  }
+  if(proof?.length) await supabase.from("worth_proof").update({ is_public: true }).eq("owner_handle", myHandle);
+  if(prods?.length) await supabase.from("products").update({ is_public: true }).eq("owner_email", email);
+};
+const toggleClout = async (key:string) => {
+  const next = !getClout(myHandle, key);
+  // ONLY for House Open: prepare Drive BEFORE flipping toggle, so followers never hit 403 / blank
+  if(key==="party_open" && next===true){
+    await prepareHouseForFollowers();
+  }
+  // Optimistic update so button flips instantly
+  setPartyOpenMap((m:any)=>({...m, [myHandle]: {...(typeof m[myHandle] === "object" ? m[myHandle] : {}), [key]: next}}));
+  // Save to Supabase so EVERYONE sees it, not just your phone
+  await supabase.from("clout_settings").upsert({handle: myHandle, [key]: next});
+  // Keep local backup too
+  try {
+    const saved = JSON.parse(localStorage.getItem("sim_clout_" + myHandle) || "{}");
+    saved[key] = next;
+    localStorage.setItem("sim_clout_" + myHandle, JSON.stringify(saved));
+  } catch {}
+  setCloutTick((t:number)=>t+1);
+  if(key==="party_open" && next===true) alert("🎉 HOUSE OPEN — Private live for your Leader followers now");
+  if(key==="party_open" && next===false) alert("🔒 HOUSE CLOSED — Private locked for everyone, even followers");
+};
+  useEffect(()=>{
+  const ch = supabase.channel("party-live").on("postgres_changes", {event:"*", schema:"public", table:"clout_settings"}, (p:any)=>{
+    const r = p.new || p.old;
+    if(!r || !r.handle) return;
+    setPartyOpenMap((m:any)=>({...m, [r.handle]: r}));
+  }).subscribe();
+  return ()=>{ supabase.removeChannel(ch); };
+},[]);
+      useEffect(()=>{
+    const ch = supabase.channel("follows-live")
+    .on("postgres_changes", {event:"*", schema:"public", table:"buyer_follows"}, ()=> loadFeed())
+    .on("postgres_changes", {event:"*", schema:"public", table:"follows"}, ()=> loadFeed())
+    .on("postgres_changes", {event:"*", schema:"public", table:"leader_follows"}, ()=> loadFeed())
+    .on("postgres_changes", {event:"*", schema:"public", table:"circle_invites"}, ()=> loadFeed())
+    .on("postgres_changes", {event:"INSERT", schema:"public", table:"sqat_notifications", filter:`member_handle=eq.${myHandle}`}, (p:any)=>{ if(p.new){ setQuadNotifs((prev:any[])=>[p.new, ...prev]); playTone(); } })
+    .on("postgres_changes", {event:"INSERT", schema:"public", table:"sqat_posts"}, ()=>{ if(openQuad) openQuadGroup(openQuad); loadQuads(); })
+      .on("postgres_changes", {event:"INSERT", schema:"public", table:"sim_policy_payments"}, (pl:any)=>{ if(myHandle !== "@drevanwyk1") return; alert("💰 NEW PAYMENT TO APPROVE: " + pl.new.handle + " R" + pl.new.amount); loadAdminPending(); })
+.on("postgres_changes", {event:"INSERT", schema:"public", table:"sim_policy_members"}, (pl:any)=>{ if(myHandle !== "@drevanwyk1") return; alert("📝 NEW SIGNUP TO APPROVE: " + pl.new.handle + " " + pl.new.plan); loadAdminPending(); })
+    .subscribe();
+    return ()=>{ supabase.removeChannel(ch); };
+  },[myHandle]);
+    // ===== $QUAT$ NOTIFICATIONS =====
+  const [adminPendingMembers, setAdminPendingMembers] = useState<any[]>([]);
+const [adminPendingPayments, setAdminPendingPayments] = useState<any[]>([]);
+  const [quadNotifs, setQuadNotifs] = useState<any[]>([]);
+  const loadQuadNotifs = async ()=>{ const {data}=await supabase.from("sqat_notifications").select("*").eq("member_handle",myHandle).eq("is_read",false).order("created_at",{ascending:false}); if(data) setQuadNotifs(data); };
+  useEffect(()=>{ if(myHandle) loadQuadNotifs(); },[myHandle]);
+  const notifyQuadMembers = async (sqatId:string, postId:string, actor:string, preview:string)=>{ const {data:members}=await supabase.from("sqat_members").select("member_handle").eq("sqat_id",sqatId).eq("status","approved"); if(!members) return; const rows=members.filter((m:any)=>m.member_handle!==actor).map((m:any)=>({sqat_id:sqatId, sqat_post_id:postId, actor_handle:actor, member_handle:m.member_handle, type:"new_post", title:preview.slice(0,80)})); if(rows.length===0) return; await supabase.from("sqat_notifications").insert(rows); };
+  const markQuadNotifsRead = async (sqatId:string)=>{ await supabase.from("sqat_notifications").update({is_read:true}).eq("sqat_id",sqatId).eq("member_handle",myHandle).eq("is_read",false); setQuadNotifs((prev:any[])=>prev.filter((n:any)=>n.sqat_id!==sqatId)); };
+  const openQuadFromNotif = async (sqatId:string, postId?:string)=>{ await markQuadNotifsRead(sqatId); setView("circle"); setCircleTab("quads"); const g=quads.find((x:any)=>x.id===sqatId); if(g){ await openQuadGroup(g); if(postId){ const p=quadPosts.find((x:any)=>x.id===postId) || (await supabase.from("sqat_posts").select("*").eq("id",postId).single()).data; if(p) openQuadPostViewer(p); } } };
+const allNotifs = [
+  ...quadNotifs.map((n:any)=>({id:"sqat-"+n.id, type:"squat", text:`${n.actor_handle} posted in ${quads.find((q:any)=>q.id===n.sqat_id)?.name || "$QUAT$"}: ${(n.title||"New post").slice(0,60)}`, time:n.created_at, handle:n.actor_handle, icon:"💬", sqat_id:n.sqat_id, sqat_post_id:n.sqat_post_id})),
+  ...follows.filter((f:any)=>f.following_handle===myHandle).map((f:any)=>({id:"fol-"+f.id, type:"follow", text:`${f.follower_handle} started following you`, time:f.created_at, handle:f.follower_handle, icon:"👤"})),
+      ...leaderFollows.filter((f:any)=>f.follower_handle===myHandle).map((f:any)=>({id:"party-"+f.id, type:"party", text: getClout(f.following_handle,"party_open") ? `${f.following_handle} house is OPEN — Private unlocked` : `${f.following_handle} ended the party — Private locked for now`, time:f.created_at, handle:f.following_handle, icon:"🎉"})),
+  ...offers.filter((o:any)=>o.to_handle===myHandle).map((o:any)=>({id:"off-"+o.id, type:"offer", text:`${o.from_handle} offered R${o.amount} on your item`, time:o.created_at, handle:o.from_handle, icon:"💰"})),
+  ...messages.filter((m:any)=>m.to_handle===myHandle).map((m:any)=>({id:"msg-"+m.id, type:"message", text:`${m.from_handle}: ${(m.text||"sent a message").slice(0,60)}`, time:m.created_at, handle:m.from_handle, icon:"💬"})),
+];
+const shownNotifs = [...allNotifs].sort((a:any,b:any)=> new Date(b.time||0).getTime() - new Date(a.time||0).getTime()).filter((n:any)=> notifFilter==="all" || n.type===notifFilter);
+const notifCount = allNotifs.length;
+  // Auto-play when a NEW notif arrives
+const prevNotifCount = useRef(0);
+useEffect(()=>{
+  if(notifCount > prevNotifCount.current && prevNotifCount.current !== 0){
+    playTone();
+  }
+  prevNotifCount.current = notifCount;
+},[notifCount]);
+// ===== No.7 - PRIVATE ASSETS - ONE-WAY FOLLOW RULE =====
+// I follow you = YOUR Private unlocks for ME
+// My Private does NOT unlock for you - you gotta follow me back
+const isPrivateStatus = (s:string) => s==="not_for_sale" || s==="draft";
+const canViewPrivate = (ownerHandle:string) => {
+  if(!ownerHandle || ownerHandle===myHandle) return true;
+  const isFollowerOfLeader = leaderFollows.some((f:any) => f.follower_handle===myHandle && f.following_handle===ownerHandle);
+  if(!isFollowerOfLeader) return false;
+  return getClout(ownerHandle, "party_open");
+};
+const splitAssets = (list:any[]) => ({
+  forSale: list.filter((p:any)=> !p.is_profile_post && !p.is_cover_post && (p.status==="for_sale" || p.status==="pending" || !p.status)),
+  privateAssets: list.filter((p:any)=> isPrivateStatus(p.status)),
+});
+  const assetsCount = products.filter((p:any)=>p.status==="not_for_sale").length;
+const isAlreadyAsset = modalInfo?.status==="not_for_sale";
+const assetsFull = !isAlreadyAsset && assetsCount >= 12;
+  // ===== PROFILE WORTH HUB — sticky player + folders + share + buy =====
+const [hubPlaying, setHubPlaying] = useState<any>(null);
+const [hubFolder, setHubFolder] = useState<string>("All");
+const [hubCollapsed, setHubCollapsed] = useState(true);
+const [hubRotate, setHubRotate] = useState(0);
+const hubProof = (worthProof||[]).filter((p:any)=>p.owner_handle===selectedUser?.handle);
+const hubFolders = ["All", ...Array.from(new Set(hubProof.map((p:any)=>p.category||"Music")))];
+const hubShown = hubFolder==="All" ? hubProof : hubProof.filter((p:any)=>(p.category||"Music")===hubFolder);
+const hubCurrent = hubPlaying || hubShown[0] || null;
+const playHub = (p:any)=>{ setHubPlaying(p); if(p) addWorthView(p.id); };
+const buyHubTrack = (p:any)=>{ const pg={category:p.category, price:worthPages.find((x:any)=>x.category===p.category)?.price||0, creator_handle:p.owner_handle}; openCheckout(pg, p.owner_handle); };
+const shareWorth = async (p:any)=>{
+  const link = window.location.origin + "/?worth=" + p.id + "&handle=" + encodeURIComponent(p.owner_handle);
+  const text = (displayNameOf(p.owner_handle) || p.owner_handle) + " — " + p.title + " | IM WORTH";
+  if((navigator as any).share){ try{ await (navigator as any).share({title:text, text:text, url:link}); return; }catch(e){} }
+  window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(link) + "&quote=" + encodeURIComponent(text), "_blank");
+};
+const theme = {
+  bg: isLightMode ? "#f5f5f0" : "black",
+  cardBg: isLightMode ? "white" : "#111",
+  cardBorder: isLightMode ? "#ddd" : "#2a2a2a",
+  text: isLightMode ? "black" : "white",
+  subText: isLightMode ? "#666" : "#888",
+  inputBg: isLightMode ? "#f0f0f0" : "#111",
+  navBg: isLightMode ? "white" : "black",
+  navBorder: "#0a84ff"
+};
+// SHAREit MODE - FIXED BUILD - NO MODULE NEEDED
+// ===== REAL BT CHAT - OFFLINE ONLY - NO SUPABASE, NO WIFI =====
+// HONEST RULE: BLE scan only hears devices that ADVERTISE (earbuds, watches, speakers).
+// A phone with just BT ON does NOT advertise, so 2 phones will NOT find each other by scan alone.
+// Fix below: 1) App now ASKS for permission in-code, 2) Scan works for real advertisers,
+// 3) NEW: Manual Add — type their @handle, chat offline anyway, messages queue + sync later.
+
+
+// ===== NEARBY CHAT - REPLACES OLD BLE, SAME UI / SAME LOGIC =====
+const getNearby = () => (window as any).Capacitor?.Plugins?.NearbyChat || null;
+
+const handleBluetoothToggle = async () => {
+  const NC = getNearby();
+  if (isBluetoothEnabled) {
+    setIsBluetoothEnabled(false); setIsOfflineMode(false);
+    setNearbyUsers([]); setBluetoothDevices([]); setIsBluetoothScanning(false);
+    try { if (NC) await NC.stop(); } catch {}
+    return;
+  }
+  if (!NC) {
+    // Web / old APK fallback - manual mode still works
+    setIsBluetoothEnabled(true); setIsOfflineMode(true);
+    return alert("Offline mode ON 📡\n\nUse + ADD PERSON BY HANDLE below to chat offline — messages queue + sync later.");
+  }
+  try {
+    // Listen for real nearby $IM users
+    await NC.addListener("onPeerFound", (e:any)=>{
+      const u = { deviceId: e.endpointId, handle: e.handle, name: e.handle, avatar: "https://i.pravatar.cc/200?img=12", paired: false, rssi: -50, isRealBLE: true, isManual: false };
+      setNearbyUsers((prev:any)=> [...prev.filter((x:any)=>x.deviceId!==u.deviceId), u]);
+      setBluetoothDevices((prev:any)=> [...prev.filter((x:any)=>x.deviceId!==u.deviceId), u]);
+    });
+    await NC.addListener("onConnected", (e:any)=>{
+      setNearbyUsers((prev:any)=> prev.map((u:any)=> u.deviceId===e.endpointId ? {...u, paired:true} : u));
+    });
+    await NC.addListener("onMessage", (e:any)=>{
+      // Incoming offline message - show in chat + queue for Supabase sync later
+      const incoming = { from_handle: e.fromHandle, to_handle: myHandle, text: e.text, created_at: new Date().toISOString(), isOffline: true };
+      setMessages((prev:any)=> [...prev, incoming]);
+    });
+    await NC.start({ handle: myHandle || email || "user" });
+    setIsBluetoothEnabled(true); setIsOfflineMode(true); setIsBluetoothScanning(true);
+    setTimeout(()=> setIsBluetoothScanning(false), 8000);
+  } catch(e:any){
+    alert("Nearby needs: Location ON + Nearby devices Allow\n\nSettings > Apps > SIM Worth > Permissions > Nearby devices + Location = Allow");
+  }
+};
+
+const handleRealBluetoothScan = handleBluetoothToggle;
+
+const handleBluetoothPair = async (user:any) => {
+  const NC = getNearby();
+  if (NC && user.deviceId && !String(user.deviceId).startsWith("manual-")) {
+    try { await NC.connect({ endpointId: user.deviceId }); } catch {}
+  }
+  // Same as before - ask handle, open chat
+  const claimed = prompt("Real device found: " + (user.name || "Unknown") + "\nWhat is their @handle? e.g. @drevanwyk");
+  const finalUser = { ...user, handle: claimed ? (claimed.startsWith("@") ? claimed : "@" + claimed) : user.name, paired: true };
+  setNearbyUsers((prev:any) => prev.map((u:any) => u.deviceId === user.deviceId ? finalUser : u));
+  setBluetoothDevices((prev:any) => [...prev.filter((d:any) => d.deviceId !== user.deviceId), finalUser]);
+  setChatUser(finalUser); setShowChat(true); setIsOfflineMode(true);
+};
+// MANUAL - NO SCAN NEEDED, WORKS PHONE-TO-PHONE TODAY
+const handleAddManualBTUser = () => {
+  const handle = prompt("Type their @handle - e.g. @56bluntmusic");
+  if(!handle) return;
+  const clean = handle.startsWith("@") ? handle : "@" + handle;
+  const manual:any = { deviceId: "manual-" + clean, handle: clean, name: clean, avatar: "https://i.pravatar.cc/200?img=12", paired: true, rssi: -50, isRealBLE: false, isManual: true };
+  setNearbyUsers((prev:any)=> [...prev.filter((d:any)=>d.handle !== clean), manual]);
+  setBluetoothDevices((prev:any)=> [...prev.filter((d:any)=>d.handle !== clean), manual]);
+  setChatUser(manual); setShowChat(true); setIsOfflineMode(true);
+};
+const handleBluetoothChat = (user:any) => {
+  if (!user.paired) return alert("Tap Pair first - real BLE connect");
+  setChatUser(user);
+  setShowChat(true);
+  setIsOfflineMode(true);
+};
+
+const handleLogout = async ()=>{ if(!confirm("Confirm Logout")) return; await supabase.auth.signOut(); setLoggedIn(false); setEmail(""); setPassword(""); setView("accounts"); };
+
+const loadFeed = async ()=>{
+  setIsMarketRefreshing(true);
+  setIsLiveRefreshing(true);
+  try{
+    const { data: profs } = await supabase.from("profiles").select("*").order("net_worth", {ascending:false}).limit(100);
+        if(profs) setProfiles(profs.map((p:any)=>({ id: p.id, email: p.email || p.handle, handle: p.handle, name: p.display_name || p.handle?.replace('@',''), display_name: p.display_name || p.handle?.replace('@',''), search_text: p.search_text || "", display_name_changed_at: p.display_name_changed_at || null, avatar: p.avatar_url || "https://i.pravatar.cc/200?img=12", avatar_url: p.avatar_url || "https://i.pravatar.cc/200?img=12", total_worth: p.net_worth || 0, bio: p.bio, about: p.about, skills: p.skills, location: p.location, latitude: p.latitude, longitude: p.longitude, pay_method: p.pay_method, pay_handle: p.pay_handle, pay_link: p.pay_link, profile_status: p.profile_status || "free" })));
+    const { data: allProd } = await supabase.from("products").select("*").order("created_at",{ascending:false}).limit(100);
+if(allProd) setFeedProducts(allProd.filter((p:any)=> p.owner_email===email || p.status==="for_sale" || p.status==="pending").map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, title:p.title || "My Item", status: p.status || "for_sale", views: p.views || 0, likes: p.likes || 0})));
+    const { data: fl } = await supabase.from("follows").select("*"); if(fl) setFollows(fl);
+const { data: bf } = await supabase.from("buyer_follows").select("*"); if(bf) setBuyerFollows(bf);
+    const { data: lf } = await supabase.from("leader_follows").select("*"); if(lf) setLeaderFollows(lf);
+        const { data: cs } = await supabase.from("clout_settings").select("*"); if(cs) { const m:any={}; cs.forEach((r:any)=>{ m[r.handle]=r; }); setPartyOpenMap(m); }
+    const { data: ci } = await supabase.from("circle_invites").select("*"); if(ci) setCircleInvites(ci);
+    const { data: of } = await supabase.from("offers").select("*").order("created_at",{ascending:false}); if(of) setOffers(of);
+    const { data: ms } = await supabase.from("messages").select("*").order("created_at",{ascending:true}).limit(500); 
+    if(ms){
+      setMessages(ms);
+      const queue = localStorage.getItem("bt_offline_queue");
+      if(queue){
+        const pending = JSON.parse(queue);
+        for(const q of pending){
+          await supabase.from("messages").insert({ from_handle: q.from_handle, to_handle: q.to_handle, text: q.text + " [via BT 📡]" });
+        }
+        localStorage.removeItem("bt_offline_queue");
+        setOfflineQueue([]);
+        alert(`✅ Synced ${pending.length} BT offline messages to cloud!`);
+      }
+    }
+  }catch(e){ console.log(e); }
+  setTimeout(()=>{ setIsMarketRefreshing(false); setIsLiveRefreshing(false); }, 900);
+};
+
+useEffect(()=>{
+  let cancelled = false;
+  const start = Date.now();
+  // SAFETY - fires NO MATTER WHAT, even if Supabase hangs on weak signal
+  const safetyTimer = setTimeout(()=>{
+    if(!cancelled){ setAuthReady(true); setShowSplash(false); }
+  }, 3000);
+  const checkSession = async ()=>{
+    try{
+      const sessionPromise = supabase.auth.getSession();
+      const timeoutPromise = new Promise((res)=> setTimeout(()=> res({ data: { session: null } }), 3000));
+      const { data }: any = await Promise.race([sessionPromise, timeoutPromise]);
+      if(cancelled) return;
+      if(data.session?.user?.email_confirmed_at){
+        const em = data.session.user.email!;
+        setEmail(em); setMyId(data.session.user.id); setLoggedIn(true); loadMyData(em);
+      } else {
+        setLoggedIn(false); setEmail("");
+        supabase.auth.signOut().catch(()=>{}); // DON'T await - can hang
+      }
+    }catch(e){ if(!cancelled) setLoggedIn(false); }
+    loadFeed();
+    const wait = Math.max(0, 1500 - (Date.now() - start));
+    setTimeout(()=>{
+      if(!cancelled){ setAuthReady(true); setShowSplash(false); }
+    }, wait);
+  };
+  checkSession();
+  const channel = supabase.channel('live-messages')
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, ()=>{ loadFeed(); })
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'offers' }, ()=>{ loadFeed(); })
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload)=>{
+    if(payload.eventType==='UPDATE'){
+      const u = payload.new;
+      setProducts(prev=> prev.map(p=> p.id===u.id ? {...p, title:u.title, status:u.status, price:u.price} : p));
+      setFeedProducts(prev=> prev.map(p=> p.id===u.id ? {...p, title:u.title, status:u.status, price:u.price} : p));
+      setSelectedUserProducts(prev=> prev.map(p=> p.id===u.id ? {...p, title:u.title, status:u.status, price:u.price} : p));
+    }
+    if(payload.eventType==='INSERT'){
+      loadFeed();
+    }
+  }).subscribe();
+    return ()=>{ cancelled = true; clearTimeout(safetyTimer); supabase.removeChannel(channel); };
+},[]);
+
+const loadMyData = async (em:string)=>{
+  const { data } = await supabase.from("products").select("*").eq("owner_email", em).order("created_at",{ascending:false});
+  if(data) setProducts(data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale"})));
+  const handle = "@" + em.split("@")[0].toLowerCase().trim();
+  const { data: prof } = await supabase.from("profiles").select("*").eq("handle", handle).maybeSingle();
+  if(prof){ if(prof.avatar_url) setAvatarPreview(prof.avatar_url); if(prof.bio) setBio(prof.bio); if(prof.about) setAbout(prof.about); if(prof.skills){ setSkillsInput(prof.skills); setSkills(prof.skills.split(",").map((s:string)=>s.trim()).filter(Boolean)); } if(prof.pay_method) setPayMethod(prof.pay_method); if(prof.pay_handle) setPayHandle(prof.pay_handle); if(prof.pay_link) setPayLink(prof.pay_link); if(prof.location) { setUserLocation(prof.location); const parts = prof.location.split(','); if(parts.length >= 2){ setStreetAddress(parts[0].trim()); setSuburb(parts[1].trim()); if(parts[2]) setCity(parts[2].trim()); } } if(prof.latitude) setUserLat(prof.latitude.toString()); if(prof.longitude) setUserLng(prof.longitude.toString()); if(prof.id) setMyId(prof.id); if(prof.id_number) setIdNumberInput(prof.id_number); if(prof.phone_number) setPhoneNumberInput(prof.phone_number); if(prof.profile_status) setProfileStatus(prof.profile_status); }
+};
+
+const loadPublicUser = async (user:any)=>{
+  setSelectedUser(user);
+  setBancTab("forSale");
+  const { data: fresh } = await supabase.from("profiles").select("*").eq("handle", user.handle).maybeSingle();
+  if(fresh) setSelectedUser((prev:any)=>({...prev, bio: fresh.bio, about: fresh.about, skills: fresh.skills, location: fresh.location, latitude: fresh.latitude, longitude: fresh.longitude, pay_link: fresh.pay_link, pay_handle: fresh.pay_handle, profile_status: fresh.profile_status}));
+  const { data } = await supabase.from("products").select("*").eq("owner_email", user.email).order("created_at",{ascending:false});
+  loadUserPage(user.handle);
+  if(data){
+    const all = data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale", is_profile_post: p.is_profile_post, is_cover_post: p.is_cover_post}));
+    const unlocked = user.email===email || canViewPrivate(user.handle);
+    setSelectedUserProducts(unlocked ? all : all.filter((p:any)=> !isPrivateStatus(p.status)));
+  }
+  setView("publicProfile");
+};
+
+const syncProfile = async (em:string, worth:number, av:string, pin?:string, authIdOverride?:string)=>{
+   if(!em || !em.includes("@")) return; const { data: { user } } = await supabase.auth.getUser(); const myAuthId = authIdOverride || user?.id || null; const handle = "@" + em.split("@")[0].toLowerCase().trim(); if(handle === "@" || handle.length < 3) return; const fullAddr = streetAddress && suburb ? `${streetAddress}, ${suburb}, ${city}` : userLocation; const pinHash = pin ? await hashPin(pin) : undefined; const { data: existing } = await supabase.from("profiles").select("id").eq("handle", handle).maybeSingle(); if(pinHash && myAuthId){
+  await supabase.from("worth_pins").upsert({ user_id: myAuthId, pin_hash: pinHash });
+} if(existing){
+     
+       const updateData:any = { avatar_url: av, net_worth: worth, email: em, bio: bio, about: about, skills: skillsInput, pay_method: payMethod, pay_handle: payHandle, pay_link: payLink, location: fullAddr, latitude: userLat ? parseFloat(userLat) : null, longitude: userLng ? parseFloat(userLng) : null, profile_status: profileStatus, user_id: myAuthId }; 
+    
+    await supabase.from("profiles").update(updateData).eq("id", existing.id); 
+  } else { 
+        await supabase.from("profiles").insert({ handle: handle, display_name: em.split("@")[0], avatar_url: av, net_worth: worth, email: em, bio: bio, about: about, pay_method: payMethod, pay_handle: payHandle, pay_link: payLink, location: fullAddr, latitude: userLat ? parseFloat(userLat) : null, longitude: userLng ? parseFloat(userLng) : null, profile_status: profileStatus, failed_attempts: 0, user_id: myAuthId });  
+  }
+};
+
+const saveBio = async ()=>{
+  const fullAddr = streetAddress && suburb ? `${streetAddress}, ${suburb}, ${city}` : userLocation;
+  const handle = "@" + email.split("@")[0].toLowerCase().trim();
+  const { error } = await supabase.from("profiles").update({ bio: bio, about: about, skills: skillsInput, pay_method: payMethod, pay_handle: payHandle, pay_link: payLink, location: fullAddr, latitude: userLat ? parseFloat(userLat) : null, longitude: userLng ? parseFloat(userLng) : null, profile_status: profileStatus }).eq("handle", handle);
+  if(error){ showSafeError("Save failed. Try again.", error); return; }
+  setEditingBio(false); loadFeed(); alert("Profile Saved Successfully ✓");
+};
+const handleForgotPassword = async ()=>{
+  if(!forgotEmail.includes("@")){ setErr("Enter valid email"); return; }
+  if(!forgotWorthPin || forgotWorthPin.length !== 4){ setErr("Enter your 4-digit WORTH PIN to reset"); return; }
+  
+  try{
+    const wantedHandle = "@" + forgotEmail.split("@")[0].toLowerCase().trim();
+    const { data: pinOk } = await supabase.rpc("verify_worth_pin_by_handle", { p_handle: wantedHandle, p_pin_hash: await hashPin(forgotWorthPin) });
+if(!pinOk){
+      setErr("❌ Wrong WORTH PIN - can't reset without it.");
+      setForgotLoading(false);
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim().toLowerCase(), {
+      redirectTo: window.location.origin
+    });
+    if(error) throw error;
+    setForgotSent(true);
+  }catch(e:any){
+    setErr("Something went wrong. Please try again.");
+console.log("[SIM-WORTH-ERROR]", e);
+  }
+  setForgotLoading(false);
+};
+const doLogin = async ()=>{
+  setErr(""); 
+  if(!email.includes("@") || password.length < 6){ setErr("Valid email + 6 chars password"); return; }
+  
+  // NEW: WORTH PIN validation for signup only
+  if(authMode==="signup"){
+    if(!worthPin || worthPin.length !== 4 || !/^\d{4}$/.test(worthPin)){
+      setErr("WORTH PIN must be 4 digits like ATM PIN e.g. 1999");
+      return;
+    }
+    if(worthPin !== worthPinConfirm){
+      setErr("WORTH PINs don't match - type same 4 digits twice");
+      return;
+    }
+  }
+
+  try {
+    if(authMode==="signup"){
+      // 1. Check if handle already exists in profiles table
+      const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
+      const { data: existingHandle } = await supabase.from("profiles").select("handle").eq("handle", wantedHandle).maybeSingle();
+      if(existingHandle){
+        setErr("❌ Handle already exists - pick different email or Login");
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({ 
+        email: email.trim().toLowerCase(), 
+        password: password, 
+        options: { data: { handle: wantedHandle } } 
+      });
+      
+      if(error) throw error;
+      
+      // FIX: Check if identities empty = duplicate email
+      if(data.user && data.user.identities && data.user.identities.length === 0){
+        setErr("❌ Handle already exists - this Gmail already signed up. Check inbox for verification or LOGIN");
+        setAuthMode("login");
+        return;
+      }
+      await syncProfile(email, 0, avatarPreview, worthPin, data.user?.id);
+      if(!data.session){ 
+        setErr("✅ Verification email sent! Check your inbox & spam to confirm, then LOGIN."); 
+        setAuthMode("login"); 
+        return; 
+      }
+       
+      // NEW: Save worth_pin_hash + init failed_attempts
+      await syncProfile(email, 0, avatarPreview, worthPin); 
+setLoggedIn(true); 
+await loadMyData(email); 
+await loadWorthHub();
+const { data: existingDrives2 } = await supabase.from("worth_drives").select("slot").eq("owner_handle", wantedHandle);
+if(!existingDrives2 || existingDrives2.length===0){ setTimeout(()=> connectDriveAuto(1, email), 600); }
+await loadFeed();
+    } else {
+      // LOGIN with 5min lockout check
+      const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
+      const { data: profileCheck } = await supabase.from("profiles").select("failed_attempts, lockout_until").eq("handle", wantedHandle).maybeSingle();
+      if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) > new Date()){
+        const mins = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/60000);
+        setErr(`⏳ Too many tries. Try again in ${mins} min - high guy chill!`);
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: password });
+      if(error){
+        // Increment failed_attempts
+        const fails = (profileCheck?.failed_attempts || 0) + 1;
+        const lockout = fails >= 5 ? new Date(Date.now() + 5*60*1000).toISOString() : null;
+        await supabase.from("profiles").update({ failed_attempts: fails, lockout_until: lockout }).eq("handle", wantedHandle);
+        if(fails >=5) throw new Error("5 attempts failed - 5 min lock!");
+        throw error;
+      }
+      // Reset on success
+      await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", wantedHandle);
+
+      if(!data.user?.email_confirmed_at){ setErr("⚠️ Email not verified. Check inbox & spam."); await supabase.auth.signOut(); return; }
+             
+      setMyId(data.user.id); 
+await loadMyData(email); 
+setLoggedIn(true); 
+await loadWorthHub();
+
+await loadFeed();
+    }
+  } catch(e:any){ 
+    if(e.message.toLowerCase().includes("already registered")){
+      setErr("❌ Handle already exists - this Gmail already has account. Just LOGIN");
+      setAuthMode("login");
+    } else {
+       setErr("Something went wrong. Please try again.");
+console.log("[SIM-WORTH-ERROR]", e);
+    }
+  }
+};
+  const compressForUpload = async (file:any)=>{
+  if(!file?.type?.startsWith("image/") || file.type==="image/gif") return file;
+  try{
+    const bmp = await createImageBitmap(file);
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if(!ctx) return file;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const blob:any = await new Promise((res)=>canvas.toBlob(res, "image/webp", 0.8));
+    if(!blob) return file;
+    if(blob.size >= file.size) return file;
+    const base = (file.name || "photo").replace(/\.[^.]+$/, "");
+    return new File([blob], base + ".webp", {type:"image/webp"});
+  }catch{ return file; }
+};
+    const uploadToDefaultR2 = async (file:any)=>{
+  if(file?.type?.startsWith("video/") && file.size > 1*1024*1024) throw new Error("Video too big — keep it under 1MB");
+  if(file?.type?.startsWith("audio/") && file.size > 1*1024*1024) throw new Error("Audio too big — keep it under 1MB");
+  file = await compressForUpload(file);
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if(!token) throw new Error("Not logged in — log in again");
+  const presign = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle })
+  });
+  const j:any = await presign.json().catch(()=>({}));
+  if(!presign.ok) throw new Error("Presign failed (" + presign.status + "): " + (j.error || j.message || JSON.stringify(j)));
+  const { publicUrl, uploadUrl, key } = j;
+  if(!uploadUrl || !publicUrl) throw new Error("Presign returned no URL — check EFl. Got: " + JSON.stringify(j));
+  const up = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+  if(!up.ok) throw new Error("R2 PUT failed (" + up.status + ") — check R2 CORS + bucket name");
+  return { publicUrl, key };
+};
+  // ===== STORAGE ROUTER - DEFAULT R2 100MB, OPTIONAL BYO CLOUDINARY =====
+const uploadToTheirCloudinary = async (file:any) => {
+  file = await compressForUpload(file);
+  const cloud = myCloudName.trim();
+  const preset = myCloudPreset.trim() || "im_upload";
+  const form = new FormData();
+  form.append("file", file);
+  form.append("upload_preset", preset);
+  form.append("folder", "sim-worth");
+  const type = file.type?.startsWith("video/") ? "video" : "image";
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/${type}/upload`, { method: "POST", body: form });
+  const j:any = await res.json().catch(()=>({}));
+  if (!res.ok) throw new Error("Cloudinary failed: " + (j.error?.message || res.status));
+  return { publicUrl: j.secure_url, key: j.public_id };
+};
+
+const uploadToR2 = async (file:any) => {
+  if (!mySSDLoaded) return await uploadToDefaultR2(file);
+  if (myCloudName.trim()) return await uploadToTheirCloudinary(file);
+  const size = file?.size || 0;
+  if (myStorageUsed + size > 100*1024*1024) throw new Error("100MB default full — plug in your SSD in Settings → Storage to keep posting");
+  const up = await uploadToDefaultR2(file);
+  const next = myStorageUsed + size;
+  setMyStorageUsed(next);
+  await supabase.from("profiles").update({ storage_used_bytes: next }).eq("handle", myHandle);
+  return up;
+};
+const handleAvatarChange = async (e:any)=>{
+  const file = e.target.files?.[0]; if(!file) return;
+  const localUrl = URL.createObjectURL(file);
+  setPendingFile(file); setProfileDraftPic(localUrl);
+  setModalImage(localUrl);
+  setModalInfo({ id: null, img: localUrl, price: 0, title: bio || "Profile Photo", owner_email: email, isMine: true, status: "draft", is_profile_post: true, profile_status: profileStatus });
+  setTempPrice(""); setTempTitle(bio || ""); setShowImageModal(true); setImageCollapsed(true); setImageZoom(1); setImageRotate(0);
+};
+const handleProductImageChange = async (e:any)=>{
+  const file = e.target.files?.[0]; if(!file || !activeProductId) return;
+    if(await isProductLockedInDB(activeProductId)){ alert("🔒 Pic locked"); e.target.value=""; return; }
+  setPendingFile(file);
+  const localUrl = URL.createObjectURL(file);
+  setProducts(prev => prev.map(p=> p.id===activeProductId ? {...p, img: localUrl} : p));
+  if(modalInfo) setModalImage(localUrl);
+  // NO uploadToR2 here. NO Supabase update here. Only on POST.
+};
+
+
+
+const handleChatImage = async (e:any)=>{
+  const file = e.target.files?.[0]; if(!file || !chatUser) return;
+  try{
+    const { publicUrl, key } = await uploadToR2(file);
+    await supabase.from("messages").insert({ from_handle: myHandle, to_handle: chatUser.handle, image_url: publicUrl, image_drive_file_id: key, text: "📷 Image" });
+  }catch(err:any){ alert("Image failed: "+err); }
+};
+
+const addProduct = async ()=>{
+  const newId = "local_"+Date.now().toString();
+  const newItem:Product = { id: newId, img:"", price:0, oldPrice:0, title:"My Item", status:"draft" };
+  setProducts([newItem, ...products]);
+  setPendingFile(null); setPendingStatus("for_sale");
+  setActiveProductId(newId);
+  openImageModal("", {id:newId, img:"", price:0, title:"My Item", owner_email:email, isMine:true, status:"draft"});
+  productInputRef.current?.click();
+};
+
+const setProductStatusDirect = async (id:string, newStatus:string)=>{
+  setProducts(prev => prev.map(p=> p.id===id ? {...p, status:newStatus} : p));
+  setSelectedUserProducts(prev => prev.map(p=> p.id===id ? {...p, status:newStatus} : p));
+  if(modalInfo && modalInfo.id===id) setModalInfo({...modalInfo, status: newStatus});
+  const { error } = await supabase.from("products").update({ status: newStatus }).eq("id", id);
+  if(error){ showSafeError("Couldn't update item. Try again.", error); }
+  loadFeed();
+};
+
+const setProductStatus = async (id:string, newStatus:string)=>{
+  // No.3 - If tapping $ELL and this item has NO timer yet, open slider first
+    if(newStatus==="for_sale" && !getAdExpiry(products.find((p:any)=>p.id===id) || feedProducts.find((p:any)=>p.id===id) || {id})){
+    setAdHours(24);
+    setAdPopupId(id);
+    return;
+  }
+  // Otherwise just do normal $ELL / $TOP / UNLI$T
+  await setProductStatusDirect(id, newStatus);
+};
+
+const setProfileStatusDirect = async (newStatus:string)=>{
+  setProfileStatus(newStatus);
+  const { error } = await supabase.from("profiles").update({ profile_status: newStatus }).eq("handle", myHandle);
+  if(error){ showSafeError("Couldn't update profile. Try again.", error); }
+  loadFeed();
+};
+
+const deleteOffer = async (offerId:string)=>{ if(!confirm("Delete this offer bro?")) return; setOffers(prev => prev.filter(o=> o.id!==offerId)); await supabase.from("offers").delete().eq("id", offerId); };
+const deleteChat = async (otherHandle:string)=>{ if(!confirm(`Delete ALL messages with ${otherHandle}?`)) return; setMessages(prev => prev.filter(m=> !((m.from_handle===myHandle && m.to_handle===otherHandle) || (m.from_handle===otherHandle && m.to_handle===myHandle)))); await supabase.from("messages").delete().or(`and(from_handle.eq.${myHandle},to_handle.eq.${otherHandle}),and(from_handle.eq.${otherHandle},to_handle.eq.${myHandle})`); };
+const deleteMessage = async (msgId:string)=>{ if(!confirm("Delete this message?")) return; setMessages(prev => prev.filter(m=> m.id!==msgId)); await supabase.from("messages").delete().eq("id", msgId); };
+const isProductLockedInDB = async (id:string)=>{
+  if(modalInfo?.id===id && isLocked) return true;
+  const [r,c,o] = await Promise.all([
+    supabase.from("product_reactions").select("id",{count:"exact",head:true}).eq("product_id",id),
+    supabase.from("product_comments").select("id",{count:"exact",head:true}).eq("product_id",id),
+    supabase.from("offers").select("id",{count:"exact",head:true}).eq("product_id",id),
+  ]);
+  return (r.count||0) > 0 || (c.count||0) > 0 || (o.count||0) > 0;
+};
+const updatePrice = async (id:string, overridePrice?:number)=>{ if(await isProductLockedInDB(id)){ alert("🔒 Price locked — 1 reaction / comment / offer. Can only delete whole post."); setEditingPriceId(null); setModalEditingPrice(false); return; } const num = overridePrice ?? parseFloat(tempPrice); if(isNaN(num)) { setEditingPriceId(null); setModalEditingPrice(false); return; } setProducts(prev => prev.map(p=> p.id===id ? {...p, price:num} : p)); await supabase.from("products").update({ price: num }).eq("id", id); setEditingPriceId(null); setModalEditingPrice(false); if(modalInfo && modalInfo.id===id) setModalInfo({...modalInfo, price:num}); loadFeed(); };
+
+const updateTitle = async (id:string)=>{
+   if(await isProductLockedInDB(id)){ alert("🔒 Description locked"); setModalEditingTitle(false); setEditingTitleId(null); return; } 
+  if(!tempTitle.trim()) { setEditingTitleId(null); setModalEditingTitle(false); return; }
+  setProducts(prev => prev.map(p=> p.id===id ? {...p, title:tempTitle} : p));
+  setSelectedUserProducts(prev => prev.map(p=> p.id===id ? {...p, title:tempTitle} : p));
+  await supabase.from("products").update({ title: tempTitle }).eq("id", id);
+  setEditingTitleId(null); setModalEditingTitle(false); loadFeed();
+  if(modalInfo && modalInfo.id===id) setModalInfo({...modalInfo, title: tempTitle});
+};
+
+const handleFollow = async (targetHandle:string)=>{
+  const { data: existingDB } = await supabase.from("follows").select("*").eq("follower_handle", myHandle).eq("following_handle", targetHandle).maybeSingle();
+  if(existingDB){
+    setFollows(prev => prev.filter(f=> f.id !== existingDB.id));
+    const { error } = await supabase.from("follows").delete().eq("id", existingDB.id);
+    if(error){ setFollows(prev => [...prev, existingDB]); }
+    else {
+      if(selectedUser && selectedUser.handle===targetHandle){
+        setSelectedUserProducts((prev:any[]) => prev.filter((p:any)=> !isPrivateStatus(p.status)));
+        setBancTab("forSale");
+      }
+    }
+  } else {
+    const { data, error } = await supabase.from("follows").upsert({ follower_handle: myHandle, following_handle: targetHandle }, { onConflict: 'follower_handle,following_handle' }).select().single();
+    if(error){ showSafeError("Couldn't follow. Try again.", error); }
+    else if(data){
+      setFollows(prev => [...prev.filter(f=> !(f.follower_handle===myHandle && f.following_handle===targetHandle)), data]);
+      if(selectedUser && selectedUser.handle===targetHandle){
+        const { data: prodData } = await supabase.from("products").select("*").eq("owner_email", selectedUser.email).order("created_at",{ascending:false});
+        if(prodData){ const showPrivate = getClout(targetHandle,"party_open"); setSelectedUserProducts(prodData.filter((p:any)=> !isPrivateStatus(p.status) || showPrivate).map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status:p.status || "for_sale"}))); }
+      }
+    }
+  }
+};
+// ===== Follow Buyer — does NOT unlock Private =====
+// Follow Leader + Party ON = unlocks Private
+// Follow Buyer / Follow $eller = does NOT unlock Private
+const [buyerFollows, setBuyerFollows] = useState<any[]>([]);
+const toggleFollowBuyer = async (targetHandle:string)=>{
+  const { data: existingDB } = await supabase.from("buyer_follows").select("*").eq("follower_handle", myHandle).eq("following_handle", targetHandle).maybeSingle();
+  if(existingDB){
+    setBuyerFollows(prev => prev.filter(f=> f.id !== existingDB.id));
+    const { error } = await supabase.from("buyer_follows").delete().eq("id", existingDB.id);
+    if(error) setBuyerFollows(prev => [...prev, existingDB]);
+  } else {
+    const { data, error } = await supabase.from("buyer_follows").upsert({ follower_handle: myHandle, following_handle: targetHandle }, { onConflict: 'follower_handle,following_handle' }).select().single();
+    if(error){ showSafeError("Couldn't follow. Try again.", error); }
+    else if(data){ setBuyerFollows(prev => [...prev.filter(f=> !(f.follower_handle===myHandle && f.following_handle===targetHandle)), data]); }
+  }
+};
+ // ===== Follow Leader — NEW, separate from Seller/Buyer =====
+
+ const toggleFollowLeader = async (targetHandle:string)=>{
+  const { data: existingDB } = await supabase.from("leader_follows").select("*").eq("follower_handle", myHandle).eq("following_handle", targetHandle).maybeSingle();
+  if(existingDB){
+    setLeaderFollows(prev => prev.filter(f=> f.id !== existingDB.id));
+    const { error } = await supabase.from("leader_follows").delete().eq("id", existingDB.id);
+    if(error) setLeaderFollows(prev => [...prev, existingDB]);
+  } else {
+    const { data, error } = await supabase.from("leader_follows").upsert({ follower_handle: myHandle, following_handle: targetHandle }, { onConflict: 'follower_handle,following_handle' }).select().single();
+    if(error){ showSafeError("Couldn't follow. Try again.", error); }
+    else if(data){ setLeaderFollows(prev => [...prev.filter(f=> !(f.follower_handle===myHandle && f.following_handle===targetHandle)), data]); }
+  }
+};
+const placeOffer = async ()=>{
+  if(!modalInfo?.id){ alert("Offer on their Page post, not on the circle bro — open the profile post on their Page"); return; }
+  if(modalInfo?.status==="pending"){ alert("⏳ PENDING — waiting on a buyer"); return; }
+  if(modalInfo?.status==="not_for_sale"){ alert("💎 NOT FOR SALE"); return; }
+  if(!offerAmount || !modalInfo) return; const amount = parseFloat(offerAmount); if(isNaN(amount)){ alert("Enter valid amount"); return; } const toHandle = modalInfo.owner_handle || selectedUser?.handle || feedProducts.find(p=> p.id===modalInfo.id)?.owner_email; await supabase.from("offers").insert({ product_id: modalInfo.id, from_handle: myHandle, to_handle: toHandle, amount: amount, message: `Offer for ${modalInfo.title || 'item'}` }); alert(`Offer $${amount} sent to ${toHandle} ✓`); setOfferAmount(""); setShowImageModal(false); loadFeed();
+};
+
+const sendChatMessage = async ()=>{
+  if(!chatText.trim() || !chatUser) return;
+  const msg = chatText; setChatText("");
+  const isBT = isOfflineMode || isBluetoothEnabled;
+  setMessages(prev => [...prev, { id: Date.now().toString(), from_handle: myHandle, to_handle: chatUser.handle, text: msg, created_at: new Date().toISOString(), is_bt: isBT }]);
+    // ===== SEND VIA NEARBY FIRST IF OFFLINE =====
+  const NCsend = getNearby();
+  if(isBT && NCsend && chatUser?.deviceId && !String(chatUser.deviceId).startsWith("manual-")){
+    try { await NCsend.send({ endpointId: chatUser.deviceId, text: msg }); } catch {}
+  }
+  if(isBT){
+    const queue = JSON.parse(localStorage.getItem("bt_offline_queue") || "[]");
+    queue.push({ from_handle: myHandle, to_handle: chatUser.handle, text: msg, time: new Date().toISOString(), is_bt: true });
+    localStorage.setItem("bt_offline_queue", JSON.stringify(queue));
+    setOfflineQueue(queue);
+    // ALSO save to bt_offline_chats for Inbox
+    const allChats = JSON.parse(localStorage.getItem("bt_offline_chats") || "{}");
+    if(!allChats[chatUser.handle]) allChats[chatUser.handle]=[];
+    allChats[chatUser.handle].push({from_handle: myHandle, to_handle: chatUser.handle, text: msg, created_at: new Date().toISOString()});
+    localStorage.setItem("bt_offline_chats", JSON.stringify(allChats));
+  }else{
+    await supabase.from("messages").insert({ from_handle: myHandle, to_handle: chatUser.handle, text: msg });
+  }
+};
+
+const openImageModal = async (img:string, info:any=null)=>{
+    // No.7 - Private modal guard - pending stays visible, Private needs follow
+  if(info?.id && isPrivateStatus(info.status) && info.owner_email!==email && !info.isMine){
+    const ownerH = info.owner_handle || info.handle;
+    if(!canViewPrivate(ownerH)){ alert("Private item — follow @" + (ownerH||"").replace("@","") + " to unlock 🔒"); return; }
+  }
+  if(info?.id && info?.owner_email !== email){
+    try{
+      const { data: existing } = await supabase.from("product_views").select("id").eq("product_id", info.id).eq("viewer_handle", myHandle).maybeSingle();
+      if(!existing){
+        await supabase.from("product_views").insert({ product_id: info.id, viewer_handle: myHandle, viewer_email: email });
+        
+      }
+    }catch(e){}
+  }
+  if(info?.id){
+    const { data: r } = await supabase.from("product_reactions").select("*").eq("product_id", info.id);
+    if(r) setReactions(r);
+    const { data: c } = await supabase.from("product_comments").select("*").eq("product_id", info.id).order("created_at", {ascending:true});
+    if(c) setComments(c);
+  } else {
+    setReactions([]); setComments([]);
+  }
+  setModalImage(img); setModalInfo(info); setShowImageModal(true); setOfferAmount(""); setModalEditingTitle(false); setTempTitle(info?.title || ""); setImageZoom(1); setImageCollapsed(true); if(info?.status==="for_sale" || info?.status==="pending" || info?.status==="not_for_sale") setPendingStatus(info.status);
+};
+const handleReaction = async (type: 'like'|'love'|'dislike')=>{
+  if(!modalInfo?.id) return;
+  const existing = reactions.find((r:any)=> r.reactor_handle===myHandle);
+  if(existing){
+    if(existing.type===type){
+      await supabase.from("product_reactions").delete().eq("id", existing.id);
+      setReactions(reactions.filter((r:any)=> r.id!==existing.id));
+    } else {
+      await supabase.from("product_reactions").update({type}).eq("id", existing.id);
+      setReactions(reactions.map((r:any)=> r.id===existing.id ? {...r, type} : r));
+    }
+  } else {
+    const { data } = await supabase.from("product_reactions").insert({ product_id: modalInfo.id, reactor_handle: myHandle, reactor_email: email, type }).select().single();
+    if(data) setReactions([...reactions, data]);
+  }
+};
+const handleAddComment = async ()=>{
+  if(!commentText.trim() || !modalInfo?.id) return;
+  const { data } = await supabase.from("product_comments").insert({ product_id: modalInfo.id, commenter_handle: myHandle, commenter_email: email, text: commentText.trim() }).select().single();
+  if(data){ setComments([...comments, data]); setCommentText(""); }
+};
+  // Voice comment for Shop / Worth - Drive holds file, Supabase holds live row
+const startVoiceComment = async (targetId:string)=>{
+  if(!targetId) return;
+  if(isRecordingVoice){ stopVoiceComment(targetId); return; }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    const mime = (window as any).MediaRecorder?.isTypeSupported?.("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : (window as any).MediaRecorder?.isTypeSupported?.("audio/mp4") ? "audio/mp4" : "";
+    const rec = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    const chunks:any[]=[];
+    voiceRecorderRef.current = rec; voiceChunksRef.current = chunks; voiceTargetRef.current = targetId;
+    rec.ondataavailable = (e:any)=>{ if(e.data.size>0) chunks.push(e.data); };
+    rec.onstop = async ()=>{ const blob = new Blob(chunks, {type:"audio/webm"}); await uploadVoiceComment(blob, targetId); stream.getTracks().forEach((t:any)=>t.stop()); };
+    rec.start(250);
+    setIsRecordingVoice(true);
+    setVoiceSecs(0);
+    voiceSecsRef.current = 0;
+    voiceTimerRef.current = setInterval(()=>setVoiceSecs((s:number)=>{ voiceSecsRef.current = s+1; return s+1; }),1000);
+  }catch{ alert("Allow Mic bro: Settings > Apps > SIM Worth > Microphone = Allow"); }
+};
+const startWorthVoiceComment = async (worthId:string)=>{
+  if(!worthId) return;
+  if(isRecordingVoice){ stopVoiceComment(worthId); return; }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    const mime = (window as any).MediaRecorder?.isTypeSupported?.("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : (window as any).MediaRecorder?.isTypeSupported?.("audio/mp4") ? "audio/mp4" : "";
+    const rec = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    const chunks:any[]=[];
+    voiceRecorderRef.current = rec; voiceChunksRef.current = chunks; voiceTargetRef.current = worthId;
+    rec.ondataavailable = (e:any)=>{ if(e.data.size>0) chunks.push(e.data); };
+    rec.onstop = async ()=>{ const blob = new Blob(chunks, {type:"audio/webm"}); await uploadWorthVoiceComment(blob, worthId); stream.getTracks().forEach((t:any)=>t.stop()); };
+    rec.start(250);
+    setIsRecordingVoice(true);
+    setVoiceSecs(0);
+    voiceSecsRef.current = 0;
+    voiceTimerRef.current = setInterval(()=>setVoiceSecs((s:number)=>{ voiceSecsRef.current = s+1; return s+1; }),1000);
+  }catch{ alert("Allow Mic: in Settings"); }
+};
+  const handleCommentReaction = (commentId:string, emoji:string)=>{
+  setCommentReactions((prev:any)=>{
+    const mine = prev[commentId]?.mine;
+    const counts = { ...(prev[commentId]?.counts || { "💪":0, "🖕":0, "❤️":0, "😂":0 }) };
+    if(mine===emoji){
+      counts[emoji] = Math.max(0, (counts[emoji]||0)-1);
+      const next = { ...prev, [commentId]: { counts, mine: null } };
+      localStorage.setItem("bt_comment_reactions", JSON.stringify(next));
+      return next;
+    }
+    if(mine) counts[mine] = Math.max(0, (counts[mine]||0)-1);
+    counts[emoji] = (counts[emoji]||0)+1;
+    const next = { ...prev, [commentId]: { counts, mine: emoji } };
+    localStorage.setItem("bt_comment_reactions", JSON.stringify(next));
+    return next;
+  });
+};
+const savePhoto = async ()=>{
+  try{
+    const response = await fetch(modalImage, {mode:"cors"});
+    if(!response.ok) throw new Error("fetch failed");
+    const blob = await response.blob();
+    const isNative = (window as any).Capacitor?.isNativePlatform?.();
+    const ok = await saveFileToPhone(blob, `SIM_Worth_${Date.now()}.jpg`);
+    if(isNative && !ok){ window.open(modalImage, "_blank"); alert("Tap ••• → Download in the browser bro — APK blocked the direct save"); return; }
+    if(!isNative) alert("✅ Saved to phone! 📥");
+  }catch{
+    window.open(modalImage, "_blank");
+  }
+};
+
+const handleRenameProduct = async (product:any) => {
+   if(await isProductLockedInDB(product.id)){ alert("🔒 Description locked"); return; } 
+  const newTitle = prompt("Rename product:", product.title);
+  if(!newTitle || !newTitle.trim()) return;
+  const tempTitle = newTitle.trim();
+  
+  // 1. Instant UI for YOU (optimistic)
+  setProducts(prev => prev.map(p=> p.id===product.id ? {...p, title: tempTitle} : p));
+  setFeedProducts(prev => prev.map(p=> p.id===product.id ? {...p, title: tempTitle} : p));
+  setSelectedUserProducts(prev => prev.map(p=> p.id===product.id ? {...p, title: tempTitle} : p));
+  
+  // 2. Save to Supabase + Live for EVERYONE
+  const { error } = await supabase.from("products").update({ title: tempTitle }).eq("id", product.id);
+  if(error) showSafeError("Couldn't rename. Try again.", error);
+};
+const handleRenamePrice = async (product:any)=>{
+  if(await isProductLockedInDB(product.id)){ alert("🔒 Price locked"); return; }
+  const raw = prompt("New price:", String(product.price ?? ""));
+  if(raw===null || raw.trim()==="") return;
+  const num = parseFloat(raw); if(isNaN(num)) return alert("Enter a number bro");
+    await updatePrice(product.id, num);
+};
+
+  const myFollowingHandles = follows.filter((f:any)=> f.follower_handle===myHandle).map((f:any)=> f.following_handle);
+const filteredProfiles = (()=> {
+  const q = search.toLowerCase().trim();
+  if(!q){
+    // Buyers = ONLY You + People YOU personally follow - different for each user!
+        return profiles.filter((p:any)=> !isHidden(p.handle) && (p.handle===myHandle || myFollowingHandles.includes(p.handle)));
+  } else {
+    // Searching: Show ALL matching users temporarily - they don't stay unless you Follow
+                return profiles.filter((p:any)=> !isHidden(p.handle) && (((p.handle||"").toLowerCase().includes(q) || (p.display_name||"").toLowerCase().includes(q) || (p.name||"").toLowerCase().includes(q) || (p.email||"").toLowerCase().includes(q) || (p.search_text||"").toLowerCase().includes(q))));
+  }
+})();
+const myFollowers = follows.filter(f=> f.following_handle===myHandle).length;
+const myFollowersHandles = follows.filter((f:any)=> f.following_handle===myHandle).map((f:any)=> f.follower_handle);
+const myFollowersProfiles = profiles.filter((p:any)=> myFollowersHandles.includes(p.handle) && !isHidden(p.handle));
+const myFollowingProfiles = profiles.filter((p:any)=> myFollowingHandles.includes(p.handle) && !isHidden(p.handle));
+
+const myBuyerFollowHandles = buyerFollows.filter((f:any)=> f.follower_handle===myHandle).map((f:any)=> f.following_handle);
+const myBuyerFollowProfiles = profiles.filter((p:any)=> myBuyerFollowHandles.includes(p.handle) && !isHidden(p.handle));
+const [circleTab, setCircleTab] = useState<"hub"|"leaders"|"leading"|"friends"|"family"|"myquads"|"joinedquads"|"supporters"|"page"|"quads">("hub");
+  const [quadCovers, setQuadCovers] = useState<any>(() => {
+  try { return JSON.parse(localStorage.getItem("sim_quad_covers") || "{}"); }
+  catch { return {}; }
+});
+const quadCoverFor = (id: string) => quadCovers["quad_" + id] || "";
+  // ===== STEP 1 — PROFILE COVER SWAP — BOTTOM ↔ TOP =====
+const [coverSwapped, setCoverSwapped] = useState(false);
+const [profileCover, setProfileCover] = useState<string>(() => {
+  try { return localStorage.getItem("sim_profile_cover") || ""; } catch { return ""; }
+});
+const [profileCoverKey, setProfileCoverKey] = useState<string>(() => {
+  try { return localStorage.getItem("sim_profile_cover_key") || ""; } catch { return ""; }
+});
+const coverTouchY = useRef<number | null>(null);
+
+const onCoverTouchStart = (e: any) => {
+  coverTouchY.current = e.touches?.[0]?.clientY ?? null;
+};
+const onCoverTouchEnd = (e: any) => {
+  if (coverTouchY.current === null) return;
+  const endY = e.changedTouches?.[0]?.clientY ?? coverTouchY.current;
+  const dy = endY - coverTouchY.current;
+  coverTouchY.current = null;
+  if (dy < -40) setCoverSwapped((v) => !v);
+};
+
+const deleteOldR2Cover = async (key: string) => {
+  if (!key) return;
+  if (myCloudName.trim()) return;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token}` }, body: JSON.stringify({ action: "delete", key }) });
+  } catch {}
+};
+
+const changeProfileCover = async () => {
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = "image/*";
+  input.onchange = async (e: any) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const localUrl = URL.createObjectURL(f);
+    setPendingFile(f); setCoverDraftPic(localUrl);
+    setModalImage(localUrl);
+    setModalInfo({ id: null, img: localUrl, price: 0, title: "Cover Photo", owner_email: email, isMine: true, status: "draft", is_cover_post: true, profile_status: profileStatus });
+    setTempPrice(""); setTempTitle("Cover Photo"); setShowImageModal(true); setImageCollapsed(true); setImageZoom(1); setImageRotate(0);
+  };
+  input.click();
+};
+
+const ProfileCoverBlock = () => (
+  <div onTouchStart={onCoverTouchStart} onTouchEnd={onCoverTouchEnd} onClick={changeProfileCover} style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden", background: "#111", cursor: "pointer" }}>
+    {profileCover ? (<img src={profileCover} style={{ width: "100%", height: "100%", objectFit: "cover" }} alt="cover" />) : (<div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#888", fontSize: "12px", fontWeight: "900", textAlign: "center", padding: "12px" }}>📷 Change cover photo</div>)}
+  </div>
+);
+
+useEffect(() => {
+  const me = profiles.find((p: any) => p.handle === myHandle);
+  if (!me) return;
+  if (me?.cover_url && me.cover_url !== profileCover) { setProfileCover(me.cover_url); setProfileCoverKey(me.cover_key || ""); }
+  if (me?.circle_covers) setCircleCover(me.circle_covers);
+  if (me?.quad_covers) setQuadCovers(me.quad_covers);
+}, [profiles]);
+const [circleCover, setCircleCover] = useState<any>({});
+useEffect(()=>{ try{ const saved = window.localStorage.getItem("sim_circle_covers"); if(saved) setCircleCover(JSON.parse(saved)); }catch{} },[]);
+  // ===== PHONE BACK BUTTON — Back closes layer, NOT app =====
+
+const changeCircleCover = (tab:string)=>{
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.style.display = "none";
+  document.body.appendChild(input);
+  input.onchange = async (e:any)=>{
+    const f = e.target.files?.[0];
+    input.remove();
+    if(!f) return;
+    try{
+      const { publicUrl } = await uploadToR2(f);
+const next = {...circleCover};
+next[tab] = publicUrl;
+setCircleCover(next);
+try{ window.localStorage.setItem("sim_circle_covers", JSON.stringify(next)); }catch{}
+await supabase.from("profiles").update({ circle_covers: next }).eq("handle", myHandle);
+    }catch(err:any){ alert("Cover failed: " + err.message); }
+  };
+  input.click();
+};
+const changeQuadCover = (id:string)=>{
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.style.display = "none";
+  document.body.appendChild(input);
+  input.onchange = async (e:any)=>{
+    const f = e.target.files?.[0];
+    input.remove();
+    if(!f) return;
+    try{
+      const { publicUrl } = await uploadToR2(f);
+const next = {...quadCovers};
+next["quad_"+id] = publicUrl;
+setQuadCovers(next);
+try{ window.localStorage.setItem("sim_quad_covers", JSON.stringify(next)); }catch{}
+await supabase.from("profiles").update({ quad_covers: next }).eq("handle", myHandle);
+    }catch(err:any){ alert("Cover failed: " + err.message); }
+  };
+  input.click();
+};
+const [circleInvites, setCircleInvites] = useState<any[]>([]);
+const [pagePosts, setPagePosts] = useState<any[]>([]);
+const [selectedUserPagePosts, setSelectedUserPagePosts] = useState<any[]>([]);
+const [pageText, setPageText] = useState("");
+const [pageImage, setPageImage] = useState("");
+const loadMyPage = async ()=>{ const {data} = await supabase.from("page_posts").select("*").eq("owner_handle", myHandle).order("created_at",{ascending:false}); if(data) setPagePosts(data); };
+const loadUserPage = async (owner:string)=>{ const {data} = await supabase.from("page_posts").select("*").eq("owner_handle", owner).order("created_at",{ascending:false}); if(data) setSelectedUserPagePosts(data); };
+const postToMyPage = async ()=>{ if(!pageText.trim() && !pageImage.trim()) return; const {error} = await supabase.from("page_posts").insert({owner_handle:myHandle, author_handle:myHandle, text:pageText.trim(), image_url:pageImage.trim() || null, status:"approved"}); if(error) return alert(error.message); setPageText(""); setPageImage(""); loadMyPage(); };
+const postToWall = async (owner:string)=>{ if(!pageText.trim()) return; const {error} = await supabase.from("page_posts").insert({owner_handle:owner, author_handle:myHandle, text:pageText.trim(), image_url:null, status:"pending"}); if(error) return alert(error.message); setPageText(""); alert("Posted on their wall — waiting for them to approve"); loadUserPage(owner); };
+const approveWallPost = async (id:string)=>{ await supabase.from("page_posts").update({status:"approved"}).eq("id", id); loadMyPage(); };
+const deletePagePost = async (id:string)=>{ if(!confirm("Delete this Page post?")) return; await supabase.from("page_posts").delete().eq("id", id); loadMyPage(); };
+useEffect(()=>{ if(myHandle) loadMyPage(); },[myHandle]);
+const myLeadingHandles = leaderFollows.filter((f:any)=> f.following_handle===myHandle).map((f:any)=> f.follower_handle);
+const myLeadingProfiles = profiles.filter((p:any)=> myLeadingHandles.includes(p.handle) && !isHidden(p.handle));
+const mySupporterHandles = Array.from(new Set([...follows.filter((f:any)=> f.following_handle===myHandle).map((f:any)=> f.follower_handle), ...buyerFollows.filter((f:any)=> f.following_handle===myHandle).map((f:any)=> f.follower_handle)]));
+const mySupporterProfiles = profiles.filter((p:any)=> mySupporterHandles.includes(p.handle) && p.handle!==myHandle && !isHidden(p.handle));
+const myLeaderFollowHandles = leaderFollows.filter((f:any)=> f.follower_handle===myHandle).map((f:any)=> f.following_handle);
+const myLeaderFollowProfiles = profiles.filter((p:any)=> myLeaderFollowHandles.includes(p.handle) && !isHidden(p.handle));
+const circleFriendsAccepted = Array.from(new Set(circleInvites.filter((x:any)=> x.kind==="friend" && x.status==="accepted" && (x.from_handle===myHandle || x.to_handle===myHandle)).map((x:any)=> x.from_handle===myHandle ? x.to_handle : x.from_handle)));
+const circleFamilyAccepted = Array.from(new Set(circleInvites.filter((x:any)=> x.kind==="family" && x.status==="accepted" && (x.from_handle===myHandle || x.to_handle===myHandle)).map((x:any)=> x.from_handle===myHandle ? x.to_handle : x.from_handle)));
+const circleFriendsIncoming = circleInvites.filter((x:any)=> x.kind==="friend" && x.status==="pending" && x.to_handle===myHandle);
+const circleFriendsOutgoing = circleInvites.filter((x:any)=> x.kind==="friend" && x.status==="pending" && x.from_handle===myHandle);
+const circleFamilyIncoming = circleInvites.filter((x:any)=> x.kind==="family" && x.status==="pending" && x.to_handle===myHandle);
+const circleFamilyOutgoing = circleInvites.filter((x:any)=> x.kind==="family" && x.status==="pending" && x.from_handle===myHandle);
+const sendCircleInvite = async (rawHandle:string, kind:string)=>{ const clean = rawHandle.trim().toLowerCase().startsWith("@") ? rawHandle.trim().toLowerCase() : "@"+rawHandle.trim().toLowerCase(); if(clean===myHandle) return alert("That's you"); const { data: existingDB } = await supabase.from("circle_invites").select("*").eq("kind", kind).or(`and(from_handle.eq.${myHandle},to_handle.eq.${clean}),and(from_handle.eq.${clean},to_handle.eq.${myHandle})`).maybeSingle(); if(existingDB) return alert(existingDB.status==="accepted" ? "Already connected" : "Already invited - waiting for Accept"); const temp = {id: Date.now().toString(), from_handle: myHandle, to_handle: clean, kind, status: "pending"}; setCircleInvites(prev=>[...prev, temp]); const {data, error} = await supabase.from("circle_invites").upsert({from_handle: myHandle, to_handle: clean, kind, status: "pending"}, {onConflict: 'from_handle,to_handle,kind'}).select().single(); if(error){ setCircleInvites(prev=>prev.filter((x:any)=>x.id!==temp.id)); alert("Invite failed. Try again."); } else if(data) setCircleInvites(prev=>prev.map((x:any)=> x.id===temp.id ? data : x)); else alert("Invite sent to "+clean+" ⏳ They must Accept"); };
+const respondCircleInvite = async (id:any, status:string)=>{ setCircleInvites(prev=>prev.map((x:any)=> x.id===id ? {...x, status} : x)); const {error} = await supabase.from("circle_invites").update({status}).eq("id", id); if(error) alert("Failed. Try again."); };
+const removeCirclePerson = async (otherHandle:string, kind:string)=>{ if(!confirm("Remove "+otherHandle+" from "+kind+"?")) return; const toDelete = circleInvites.filter((x:any)=> x.kind===kind && x.status==="accepted" && ((x.from_handle===myHandle && x.to_handle===otherHandle) || (x.from_handle===otherHandle && x.to_handle===myHandle))); setCircleInvites(prev=>prev.filter((x:any)=> !toDelete.some((d:any)=>d.id===x.id))); for(const d of toDelete){ await supabase.from("circle_invites").delete().eq("id", d.id); } };
+  // ===== $QUAT$ BACKGROUNDS - Facebook style, emojis around edges, open middle =====
+const QUAD_BGS:any = {
+  none: { name:"None", bg:"#111", color:"white", emoji:"⬜" },
+  laugh: { name:"😂 Laugh", bg:"#FFDE00", color:"#000000", emoji:"😂" },
+  cry: { name:"😭 Cry", bg:"#FFDE00", color:"#000000", emoji:"😭" },
+  love: { name:"❤️ Love", bg:"linear-gradient(135deg,#ff0844,#ff5e7a)", color:"#FFFFFF", emoji:"❤️" },
+  red: { name:"🔴 Red", bg:"linear-gradient(135deg,#D50000,#FF5252)", color:"#FFFFFF", emoji:"❤️" },
+  purple: { name:"💜 Purple", bg:"linear-gradient(135deg,#4A00E0,#8E2DE2)", color:"#FFFFFF", emoji:"💜" },
+  fire: { name:"🔥 Fire", bg:"linear-gradient(135deg,#ff4d00,#ffb800)", color:"#FFFFFF", emoji:"🔥" },
+  gold: { name:"👑 Gold", bg:"linear-gradient(135deg,#D4AF37,#FFF3A3)", color:"#000000", emoji:"👑" },
+  ocean: { name:"🌊 Ocean", bg:"linear-gradient(135deg,#00c6ff,#0072ff)", color:"#FFFFFF", emoji:"🌊" },
+  money: { name:"💰 Money", bg:"linear-gradient(135deg,#00b894,#00ff88)", color:"#000000", emoji:"💰" },
+  party: { name:"🎉 Party", bg:"linear-gradient(135deg,#ff00aa,#ffea00)", color:"#FFFFFF", emoji:"🎉" },
+};
+const renderQuadBg = (bgId:string, text:string, isComment:boolean)=>{
+  const b = QUAD_BGS[bgId] || QUAD_BGS.none;
+  if(!bgId || bgId==="none") return isComment ? (<div style={{color:"white", fontSize:"13px"}}>{text}</div>) : (<div style={{color:"white", margin:"8px 0"}}>{text}</div>);
+  const row = b.emoji+" "+b.emoji+" "+b.emoji+" "+b.emoji+" "+b.emoji;
+  return (
+    <div style={{background:b.bg, borderRadius:"12px", margin:"8px 0", position:"relative", overflow:"hidden", minHeight: isComment ? "110px" : "170px", display:"flex", alignItems:"center", justifyContent:"center", padding:"12px"}}>
+      {/* TOP ROW - emojis */}
+      <div style={{position:"absolute", top:"6px", left:0, right:0, textAlign:"center", fontSize:"26px", letterSpacing:"2px", opacity:0.95, whiteSpace:"nowrap", overflow:"hidden"}}>{row}</div>
+      {/* BOTTOM ROW - emojis */}
+      <div style={{position:"absolute", bottom:"6px", left:0, right:0, textAlign:"center", fontSize:"26px", letterSpacing:"2px", opacity:0.95, whiteSpace:"nowrap", overflow:"hidden"}}>{row}</div>
+      {/* LEFT + RIGHT - emojis */}
+      <div style={{position:"absolute", left:"8px", top:"50%", transform:"translateY(-50%)", fontSize:"30px", opacity:0.95}}>{b.emoji}<br/>{b.emoji}</div>
+      <div style={{position:"absolute", right:"8px", top:"50%", transform:"translateY(-50%)", fontSize:"30px", opacity:0.95}}>{b.emoji}<br/>{b.emoji}</div>
+      {/* OPEN MIDDLE - TEXT ONLY */}
+      <div style={{position:"relative", color:b.color, fontWeight:"900", fontSize: isComment ? "19px" : "26px", lineHeight:"1.2", textAlign:"center", maxWidth:"70%", textShadow: b.color==="#FFFFFF" ? "0 2px 8px rgba(0,0,0,0.45)" : "none"}}>{text}</div>
+    </div>
+  );
+};
+  // ===== $QUAT$ ENGINE - FIXED, NO TYPOS =====
+const [quads, setQuads] = useState<any[]>([]);
+const [quadMembers, setQuadMembers] = useState<any[]>([]);
+const [quadPosts, setQuadPosts] = useState<any[]>([]);
+const [quadPostReactions, setQuadPostReactions] = useState<any[]>([]);
+const [quadComments, setQuadComments] = useState<any[]>([]);
+const [quadCommentReactions, setQuadCommentReactions] = useState<any[]>([]);
+const [quadShares, setQuadShares] = useState<any[]>([]);
+const [quadRules, setQuadRules] = useState<any[]>([]);
+const [quadJoinQuestions, setQuadJoinQuestions] = useState<any[]>([]);
+const [quadJoinAnswers, setQuadJoinAnswers] = useState<any[]>([]);
+const [quadReports, setQuadReports] = useState<any[]>([]);
+const [quadLogs, setQuadLogs] = useState<any[]>([]);
+const [quadBlocks, setQuadBlocks] = useState<any[]>([]);
+const [quadEvents, setQuadEvents] = useState<any[]>([]);
+const [quadEventRsvps, setQuadEventRsvps] = useState<any[]>([]);
+const [quadPolls, setQuadPolls] = useState<any[]>([]);
+const [quadPollOptions, setQuadPollOptions] = useState<any[]>([]);
+const [quadPollVotes, setQuadPollVotes] = useState<any[]>([]);
+const [openQuad, setOpenQuad] = useState<any>(null);
+const [quadTab, setQuadTab] = useState<"mine"|"joined">("mine");
+const [quadInnerTab, setQuadInnerTab] = useState("feed");
+const [showCreateQuad, setShowCreateQuad] = useState(false);
+const [quadName, setQuadName] = useState("");
+const [quadDesc, setQuadDesc] = useState("");
+const [quadPrivacy, setQuadPrivacy] = useState("public");
+const [quadWhoCanPost, setQuadWhoCanPost] = useState("everyone");
+const [quadRequireApproval, setQuadRequireApproval] = useState(false);
+const [quadPostText, setQuadPostText] = useState("");
+const [quadPostBg, setQuadPostBg] = useState("none"); 
+const [quadPostImage, setQuadPostImage] = useState("");
+const [quadPostAsAnnouncement, setQuadPostAsAnnouncement] = useState(false);
+const [quadSearch, setQuadSearch] = useState("");
+const [quadCommentText, setQuadCommentText] = useState("");
+const [quadCommentBg, setQuadCommentBg] = useState("none");
+const [quadCommentImage, setQuadCommentImage] = useState("");
+const [openCommentsPostId, setOpenCommentsPostId] = useState<any>(null);
+const [selectedQuadPost, setSelectedQuadPost] = useState<any>(null);
+const [replyToCommentId, setReplyToCommentId] = useState<any>(null);
+const [replyText, setReplyText] = useState("");
+const [newRuleTitle, setNewRuleTitle] = useState("");
+const [newRuleDesc, setNewRuleDesc] = useState("");
+const [newJoinQuestion, setNewJoinQuestion] = useState("");
+const [eventTitle, setEventTitle] = useState("");
+const [eventDate, setEventDate] = useState("");
+const [eventLocation, setEventLocation] = useState("");
+const [pollQuestion, setPollQuestion] = useState("");
+const [pollOptions, setPollOptions] = useState("");
+
+const myQuads = quads.filter((s:any)=>s.creator_handle===myHandle);
+const joinedQuads = quads.filter((s:any)=>s.creator_handle!==myHandle && quadMembers.find((m:any)=>m.sqat_id===s.id && m.member_handle===myHandle && m.status==="approved"));
+const pendingQuads = quads.filter((s:any)=>quadMembers.find((m:any)=>m.sqat_id===s.id && m.member_handle===myHandle && m.status==="pending"));
+const publicQuadsToJoin = quads.filter((s:any)=>s.creator_handle!==myHandle && s.privacy==="public" && !quadMembers.find((m:any)=>m.sqat_id===s.id && m.member_handle===myHandle));
+const myQuadMembership = openQuad ? quadMembers.find((m:any)=>m.sqat_id===openQuad.id && m.member_handle===myHandle) : null;
+const isQuadAdmin = openQuad ? openQuad.creator_handle===myHandle : false;
+const isQuadAdminOrMod = openQuad ? (isQuadAdmin || (myQuadMembership?.member_handle===myHandle && (myQuadMembership?.role==="admin" || !!myQuadMembership?.is_moderator))) : false;
+const approvedQuadMembers = openQuad ? quadMembers.filter((m:any)=>m.sqat_id===openQuad.id && m.status==="approved") : [];
+const pendingQuadMembers = openQuad ? quadMembers.filter((m:any)=>m.sqat_id===openQuad.id && m.status==="pending") : [];
+const pendingQuadPosts = openQuad ? quadPosts.filter((p:any)=>p.sqat_id===openQuad.id && p.status==="pending") : [];
+const filteredQuadPosts = openQuad ? quadPosts.filter((p:any)=>p.sqat_id===openQuad.id && p.status!=="pending" && (!quadSearch || (p.text||"").toLowerCase().includes(quadSearch.toLowerCase()))).sort((a:any,b:any)=>((b.is_pinned?1:0)-(a.is_pinned?1:0)) || ((new Date(b.created_at||0).getTime())-(new Date(a.created_at||0).getTime()))) : [];
+const isMuted = (()=>{ if(!openQuad) return ""; const bl=quadBlocks.find((b:any)=>b.sqat_id===openQuad.id && b.member_handle===myHandle && b.type==="muted"); if(!bl) return ""; if(bl.mute_until && new Date(bl.mute_until)<new Date()) return ""; return bl.mute_until ? new Date(bl.mute_until).toLocaleString() : "muted"; })();
+const logQuad = async (sqatId:string, action:string, detail:string="")=>{ try{ await supabase.from("sqat_logs").insert({sqat_id:sqatId, actor_handle:myHandle, action, detail}); }catch(e){} };
+  const loadAdminPending = async ()=>{
+  const {data:m} = await supabase.from("sim_policy_members").select("*").eq("status","pending").order("created_at",{ascending:false});
+  if(m) setAdminPendingMembers(m);
+  const {data:p} = await supabase.from("sim_policy_payments").select("*").eq("status","pending").order("created_at",{ascending:false});
+  if(p) setAdminPendingPayments(p);
+};
+const adminApproveMember = async (id:string)=>{ const {error} = await supabase.rpc("admin_approve_member",{p_id:id}); if(error) alert(error.message); else { alert("✅ Approved"); loadAdminPending(); } };
+const adminRejectMember = async (id:string)=>{ if(!confirm("Reject this signup?")) return; const {error} = await supabase.rpc("admin_reject_member",{p_id:id}); if(error) alert(error.message); else { alert("❌ Rejected"); loadAdminPending(); } };
+const adminApprovePayment = async (id:string)=>{ const {error} = await supabase.rpc("admin_approve_payment",{p_id:id}); if(error) alert(error.message); else { alert("✅ Payment Approved"); loadAdminPending(); } };
+const adminRejectPayment = async (id:string)=>{ if(!confirm("Reject this payment?")) return; const {error} = await supabase.rpc("admin_reject_payment",{p_id:id}); if(error) alert(error.message); else { alert("❌ Payment Rejected"); loadAdminPending(); } };
+const loadQuads = async ()=>{ const {data}=await supabase.from("sqats").select("*").order("created_at",{ascending:false}); if(data) setQuads(data); const {data:mem}=await supabase.from("sqat_members").select("*").eq("member_handle",myHandle); if(mem) setQuadMembers(mem); };
+const openQuadGroup = async (s:any)=>{ markQuadNotifsRead(s.id); setOpenQuad(s); setCircleTab("quads"); setQuadInnerTab("feed"); setQuadSearch(""); setOpenCommentsPostId(null); const {data:posts}=await supabase.from("sqat_posts").select("*").eq("sqat_id",s.id).order("created_at",{ascending:false}); if(posts) setQuadPosts(posts); const {data:pr}=await supabase.from("sqat_post_reactions").select("*"); if(pr) setQuadPostReactions(pr); const {data:sh}=await supabase.from("sqat_post_shares").select("*"); if(sh) setQuadShares(sh); const {data:rules}=await supabase.from("sqat_rules").select("*").eq("sqat_id",s.id); if(rules) setQuadRules(rules); const {data:jq}=await supabase.from("sqat_join_questions").select("*").eq("sqat_id",s.id); if(jq) setQuadJoinQuestions(jq); const {data:ja}=await supabase.from("sqat_join_answers").select("*").eq("sqat_id",s.id); if(ja) setQuadJoinAnswers(ja); const {data:rep}=await supabase.from("sqat_reports").select("*").eq("sqat_id",s.id); if(rep) setQuadReports(rep); const {data:logs}=await supabase.from("sqat_logs").select("*").eq("sqat_id",s.id).order("created_at",{ascending:false}); if(logs) setQuadLogs(logs); const {data:bl}=await supabase.from("sqat_blocks").select("*").eq("sqat_id",s.id); if(bl) setQuadBlocks(bl); const {data:ev}=await supabase.from("sqat_events").select("*").eq("sqat_id",s.id); if(ev) setQuadEvents(ev); const {data:rsv}=await supabase.from("sqat_event_rsvps").select("*"); if(rsv) setQuadEventRsvps(rsv); const {data:pl}=await supabase.from("sqat_polls").select("*").eq("sqat_id",s.id); if(pl) setQuadPolls(pl); const {data:po}=await supabase.from("sqat_poll_options").select("*"); if(po) setQuadPollOptions(po); const {data:pv}=await supabase.from("sqat_poll_votes").select("*"); if(pv) setQuadPollVotes(pv); const {data:allMem}=await supabase.from("sqat_members").select("*").eq("sqat_id",s.id); if(allMem) setQuadMembers((prev:any[])=>[...prev.filter((m:any)=>m.sqat_id!==s.id), ...allMem]); };
+const createQuad = async ()=>{ if(myQuads.length>=10){alert("❌ Max 10 $QUAT$");return;} if(!quadName.trim()){alert("Name needed");return;} const {data,error}=await supabase.from("sqats").insert({name:quadName.trim(),description:quadDesc,privacy:quadPrivacy,who_can_post:quadWhoCanPost,creator_handle:myHandle,require_post_approval:quadRequireApproval}).select().single(); if(error){alert(error.message);return;} await supabase.from("sqat_members").insert({sqat_id:data.id,member_handle:myHandle,role:"admin",status:"approved"}); setShowCreateQuad(false); setQuadName(""); setQuadDesc(""); loadQuads(); };
+const joinQuad = async (s:any)=>{ if(s.privacy==="private"){ return requestJoinQuad(s); } const {error}=await supabase.from("sqat_members").insert({sqat_id:s.id,member_handle:myHandle,role:"member",status:"approved"}); if(error) alert(error.message); else { await logQuad(s.id,"joined",""); loadQuads(); } };
+const requestJoinQuad = async (s:any)=>{ const qs=quadJoinQuestions.filter((q:any)=>q.sqat_id===s.id); let answers:any[]=[]; for(const q of qs){ const a=prompt(q.question); if(a) answers.push({sqat_id:s.id,member_handle:myHandle,question_id:q.id,answer:a}); } if(answers.length) await supabase.from("sqat_join_answers").insert(answers); const {error}=await supabase.from("sqat_members").insert({sqat_id:s.id,member_handle:myHandle,role:"member",status:"pending"}); if(error) alert(error.message); else { alert("Request sent - waiting for admin"); loadQuads(); } };
+  const approveMember = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_members").update({status:"approved"}).eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const declineMember = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_members").delete().eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const leaveQuad = async ()=>{ if(!openQuad) return; if(isQuadAdmin){alert("❌ Creator cannot leave - delete group instead");return;} if(!confirm("Leave this $QUAT$?")) return; await supabase.from("sqat_members").delete().eq("sqat_id",openQuad.id).eq("member_handle",myHandle); setOpenQuad(null); loadQuads(); };
+  const deleteQuadGroup = async ()=>{ if(!isQuadAdmin){alert("❌ Creator only");return;} if(!confirm("Delete this whole $QUAT$ forever?")) return; await supabase.from("sqats").delete().eq("id",openQuad.id); setOpenQuad(null); loadQuads(); };
+  const postInQuad = async ()=>{ if(!openQuad || (!quadPostText.trim() && !quadPostImage)) return; if(openQuad.who_can_post==="admin_only" && !isQuadAdminOrMod){alert("❌ Admin only");return;} if(isMuted){alert("🔇 You are muted");return;} const status = openQuad.require_post_approval && !isQuadAdminOrMod ? "pending" : "approved"; const {data:newPost, error} = await supabase.from("sqat_posts").insert({sqat_id:openQuad.id,author_handle:myHandle,text:quadPostText,image_url:quadPostImage||null,bg:quadPostBg,status,is_announcement:quadPostAsAnnouncement&&isQuadAdminOrMod}).select().single(); if(error){alert(error.message);return;} if(newPost && status==="approved"){ await notifyQuadMembers(openQuad.id, newPost.id, myHandle, quadPostText); } setQuadPostText(""); setQuadPostImage(""); setQuadPostBg("none"); if(openQuad) openQuadGroup(openQuad); };
+  const approveQuadPost = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_posts").update({status:"approved"}).eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const deleteQuadPost = async (id:string)=>{ if(!confirm("Delete this post?")) return; const p = quadPosts.find((x:any)=>x.id===id); if(!isQuadAdminOrMod && p?.author_handle!==myHandle){alert("❌ You can only delete your own post");return;} await supabase.from("sqat_posts").delete().eq("id",id); if(openQuad){ await logQuad(openQuad.id,"deleted post",""); openQuadGroup(openQuad);} };
+  const togglePinQuadPost = async (p:any)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_posts").update({is_pinned:!p.is_pinned}).eq("id",p.id); if(openQuad) openQuadGroup(openQuad); };
+  const postQuadComment = async (postId:string)=>{ if(!quadCommentText.trim() && !quadCommentImage) return; if(isMuted){alert("🔇 You are muted");return;} const {error}=await supabase.from("sqat_comments").insert({sqat_post_id:postId,author_handle:myHandle,text:quadCommentText,image_url:quadCommentImage||null,bg:"none"}); if(error){alert(error.message);return;} setQuadCommentText(""); setQuadCommentImage(""); setQuadCommentBg("none"); await loadQuadComments(postId); };
+  const postQuadReply = async (postId:string,parentId:string)=>{ if(!replyText.trim()) return; if(isMuted){alert("🔇 You are muted");return;} const {error}=await supabase.from("sqat_comments").insert({sqat_post_id:postId,parent_comment_id:parentId,author_handle:myHandle,text:replyText,bg:"none"}); if(error){alert(error.message);return;} setReplyText(""); setReplyToCommentId(null); await loadQuadComments(postId); };
+  const deleteQuadComment = async (id:string)=>{ if(!confirm("Delete this comment?")) return; const c = quadComments.find((x:any)=>x.id===id); if(!isQuadAdminOrMod && c?.author_handle!==myHandle){alert("❌ You can only delete your own comment");return;} await supabase.from("sqat_comments").delete().eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const loadQuadComments = async (postId:string)=>{ const {data}=await supabase.from("sqat_comments").select("*").eq("sqat_post_id",postId).order("created_at",{ascending:true}); if(data) setQuadComments(data); };
+  const reactQuadPost = async (postId:string,emoji:string)=>{ const mine=quadPostReactions.find((r:any)=>r.sqat_post_id===postId && r.member_handle===myHandle); if(mine) await supabase.from("sqat_post_reactions").delete().eq("id",mine.id); if(!mine || mine.emoji!==emoji) await supabase.from("sqat_post_reactions").insert({sqat_post_id:postId,member_handle:myHandle,emoji}); const {data}=await supabase.from("sqat_post_reactions").select("*"); if(data) setQuadPostReactions(data); await loadQuadComments(postId); };
+  const myQuadPostReaction = (postId:string)=>{ const r=quadPostReactions.find((x:any)=>x.sqat_post_id===postId && x.member_handle===myHandle); return r?.emoji||""; };
+  const countQuadPostReaction = (postId:string,emoji:string)=> quadPostReactions.filter((x:any)=>x.sqat_post_id===postId && x.emoji===emoji).length;
+  const reactQuadComment = async (commentId:string,emoji:string)=>{ const mine=quadCommentReactions.find((r:any)=>r.sqat_comment_id===commentId && r.member_handle===myHandle); if(mine) await supabase.from("sqat_comment_reactions").delete().eq("id",mine.id); if(!mine || mine.emoji!==emoji) await supabase.from("sqat_comment_reactions").insert({sqat_comment_id:commentId,member_handle:myHandle,emoji}); const {data}=await supabase.from("sqat_comment_reactions").select("*"); if(data) setQuadCommentReactions(data); const pid=quadComments.find((c:any)=>c.id===commentId)?.sqat_post_id; if(pid) await loadQuadComments(pid); };
+  const myQuadCommentReaction = (commentId:string)=>{ const r=quadCommentReactions.find((x:any)=>x.sqat_comment_id===commentId && x.member_handle===myHandle); return r?.emoji||""; };
+  const countQuadCommentReaction = (commentId:string,emoji:string)=> quadCommentReactions.filter((x:any)=>x.sqat_comment_id===commentId && x.emoji===emoji).length;
+  const openQuadPostViewer = async (p:any)=>{ setSelectedQuadPost(p); setOpenCommentsPostId(p.id); await loadQuadComments(p.id); const {data:pr}=await supabase.from("sqat_post_reactions").select("*"); if(pr) setQuadPostReactions(pr); const {data:cr}=await supabase.from("sqat_comment_reactions").select("*"); if(cr) setQuadCommentReactions(cr); };
+  const toggleQuadPostReaction = async (postId:string,emoji:string)=>{ const ex = quadPostReactions.find((r:any)=>r.sqat_post_id===postId && r.member_handle===myHandle && r.emoji===emoji); if(ex) await supabase.from("sqat_post_reactions").delete().eq("id",ex.id); else await supabase.from("sqat_post_reactions").insert({sqat_post_id:postId,member_handle:myHandle,emoji}); if(openQuad) openQuadGroup(openQuad); };
+  const shareQuadPost = async (p:any)=>{ const choice=prompt("Share to: 1=Feed, 2=Another $QUAT$, 3=Copy Link"); if(choice==="3"){ if(navigator.clipboard) navigator.clipboard.writeText("Check this $QUAT$ post: "+(p.text||"")); alert("Link copied"); await supabase.from("sqat_post_shares").insert({sqat_post_id:p.id,shared_by_handle:myHandle,share_to:"copy"}); } else if(choice==="1"){ await supabase.from("sqat_post_shares").insert({sqat_post_id:p.id,shared_by_handle:myHandle,share_to:"feed",caption:p.text}); alert("Shared to Feed"); } else if(choice==="2"){ const target=prompt("Enter $QUAT$ name to share to:"); if(!target) return; const q = quads.find((x:any)=>x.name.toLowerCase()===target.toLowerCase()); if(!q){alert("Group not found");return;} await supabase.from("sqat_posts").insert({sqat_id:q.id,author_handle:myHandle,text:p.text,image_url:p.image_url||null,bg:p.bg||"none",status:"approved"}); alert("Shared to "+q.name); } if(openQuad) openQuadGroup(openQuad); };
+  const reportQuadPost = async (p:any,reason:string)=>{ await supabase.from("sqat_reports").insert({sqat_id:openQuad.id,post_id:p.id,reporter_handle:myHandle,reason}); alert("Reported"); if(openQuad) openQuadGroup(openQuad); };
+  const reportQuadComment = async (c:any,reason:string)=>{ await supabase.from("sqat_reports").insert({sqat_id:openQuad.id,comment_id:c.id,reporter_handle:myHandle,reason}); alert("Reported"); if(openQuad) openQuadGroup(openQuad); };
+  const resolveReport = async (id:string,status:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} const rep=quadReports.find((r:any)=>r.id===id); await supabase.from("sqat_reports").update({status}).eq("id",id); if(status==="deleted" && rep?.post_id) await supabase.from("sqat_posts").delete().eq("id",rep.post_id); if(status==="deleted" && rep?.comment_id) await supabase.from("sqat_comments").delete().eq("id",rep.comment_id); if(openQuad) openQuadGroup(openQuad); };
+  const addQuadRule = async ()=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} if(!newRuleTitle.trim()) return; await supabase.from("sqat_rules").insert({sqat_id:openQuad.id,title:newRuleTitle,description:newRuleDesc}); setNewRuleTitle(""); setNewRuleDesc(""); if(openQuad) openQuadGroup(openQuad); };
+  const deleteQuadRule = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_rules").delete().eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const addJoinQuestion = async ()=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} if(!newJoinQuestion.trim()) return; await supabase.from("sqat_join_questions").insert({sqat_id:openQuad.id,question:newJoinQuestion}); setNewJoinQuestion(""); if(openQuad) openQuadGroup(openQuad); };
+  const deleteJoinQuestion = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_join_questions").delete().eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const toggleModerator = async (m:any)=>{ if(!isQuadAdmin){alert("❌ Creator only");return;} await supabase.from("sqat_members").update({is_moderator:!m.is_moderator}).eq("id",m.id); await logQuad(openQuad.id, m.is_moderator?"removed moderator":"made moderator", m.member_handle); if(openQuad) openQuadGroup(openQuad); };
+  const muteQuadMember = async (handle:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} const until=new Date(Date.now()+24*60*60*1000).toISOString(); await supabase.from("sqat_blocks").upsert({sqat_id:openQuad.id,member_handle:handle,type:"muted",mute_until:until,by_handle:myHandle},{onConflict:"sqat_id,member_handle,type"}); await logQuad(openQuad.id,"muted member",handle); if(openQuad) openQuadGroup(openQuad); };
+  const blockQuadMember = async (handle:string)=>{ if(!isQuadAdmin){alert("❌ Creator only");return;} if(!confirm("Block "+handle+"?")) return; await supabase.from("sqat_blocks").insert({sqat_id:openQuad.id,member_handle:handle,type:"blocked",by_handle:myHandle}); await supabase.from("sqat_members").delete().eq("sqat_id",openQuad.id).eq("member_handle",handle); await logQuad(openQuad.id,"blocked member",handle); if(openQuad) openQuadGroup(openQuad); };
+  const createQuadEvent = async ()=>{ if(!isQuadAdminOrMod){alert("❌ Admin / Mod only");return;} if(!eventTitle.trim()||!eventDate){alert("Title + date needed");return;} await supabase.from("sqat_events").insert({sqat_id:openQuad.id,title:eventTitle,event_date:eventDate,location:eventLocation,creator_handle:myHandle}); setEventTitle(""); setEventDate(""); setEventLocation(""); if(openQuad) openQuadGroup(openQuad); };
+  const deleteQuadEvent = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_events").delete().eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const rsvpEvent = async (eventId:string,status:string)=>{ const ex=quadEventRsvps.find((r:any)=>r.event_id===eventId && r.member_handle===myHandle); if(ex) await supabase.from("sqat_event_rsvps").update({status}).eq("id",ex.id); else await supabase.from("sqat_event_rsvps").insert({event_id:eventId,member_handle:myHandle,status}); if(openQuad) openQuadGroup(openQuad); };
+  const createQuadPoll = async ()=>{ if(!isQuadAdminOrMod){alert("❌ Admin / Mod only");return;} if(!pollQuestion.trim()||!pollOptions.trim()) return; const {data}=await supabase.from("sqat_polls").insert({sqat_id:openQuad.id,question:pollQuestion,creator_handle:myHandle}).select().single(); if(!data) return; const opts=pollOptions.split(",").map((s:string)=>s.trim()).filter(Boolean).map((o:string)=>({poll_id:data.id,option_text:o})); await supabase.from("sqat_poll_options").insert(opts); setPollQuestion(""); setPollOptions(""); if(openQuad) openQuadGroup(openQuad); };
+  const deleteQuadPoll = async (id:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqat_polls").delete().eq("id",id); if(openQuad) openQuadGroup(openQuad); };
+  const votePoll = async (pollId:string,optionId:string)=>{ const ex=quadPollVotes.find((v:any)=>v.poll_id===pollId && v.member_handle===myHandle); if(ex) await supabase.from("sqat_poll_votes").update({option_id:optionId}).eq("id",ex.id); else await supabase.from("sqat_poll_votes").insert({poll_id:pollId,option_id:optionId,member_handle:myHandle}); if(openQuad) openQuadGroup(openQuad); };
+  const setQuadPrivacySetting = async (v:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqats").update({privacy:v}).eq("id",openQuad.id); setOpenQuad({...openQuad,privacy:v}); };
+  const setQuadWhoCanPostSetting = async (v:string)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqats").update({who_can_post:v}).eq("id",openQuad.id); setOpenQuad({...openQuad,who_can_post:v}); };
+  const updateQuadSetting = async (key:string,val:any)=>{ if(!isQuadAdminOrMod){alert("❌ Admin only");return;} await supabase.from("sqats").update({[key]:val}).eq("id",openQuad.id); setOpenQuad({...openQuad,[key]:val}); };
+const myOffersReceived = offers.filter(o=> o.to_handle===myHandle);
+const myOffersSent = offers.filter(o=> o.from_handle===myHandle);
+const myOffersCount = myOffersReceived.length;
+const conversations = Array.from(new Set([...myOffersReceived.map(o=>o.from_handle), ...myOffersSent.map(o=>o.to_handle), ...messages.filter(m=>m.to_handle===myHandle || m.from_handle===myHandle).map(m=> m.from_handle===myHandle ? m.to_handle : m.from_handle)])).filter(h=> h!==myHandle);
+
+const getStatusBadge = (status?:string)=>{
+if(status==="draft") return { text:"DRAFT 📝", color:"#D4AF37", bg:"rgba(212,175,55,0.15)" };
+if(status==="pending") return { text:"PENDING 🔴", color:"white", bg:"#FF3B30" };
+if(status==="not_for_sale") return { text:"NOT FOR SALE", color:"black", bg:"#FF7A00" };
+return { text:"FOR SALE 🟢", color:"white", bg:"#0A84FF" };
+};
+const getProfileBadge = (status?: string) => {
+if (status === "searching" || status === "sold") return { text: "$earching ♥️", color: "white", bg: "#ff4444" };
+if (status === "taken" || status === "not_for_sale") return { text: "Taken 💍", color: "white", bg: "#555" };
+return { text: "FREE! 💚", color: "black", bg: "#00ff88" };
+};
+// 🔒 SCAMMER LOCK: after 1 reaction / 1 comment / 1 offer, pic + price + description freeze, only delete whole post
+const isLocked = (reactions?.length || 0) > 0 || (comments?.length || 0) > 0 || (offers?.filter((o:any)=>o.product_id===modalInfo?.id)?.length || 0) > 0;
+const isMineModal = modalInfo && (modalInfo.owner_email===email || modalInfo.isMine);
+const myCityFilter = cityDisplay || city || "";
+const availableMarketItems = feedProducts.filter(p=> !p.is_profile_post && !p.is_cover_post && (p.status==="for_sale" || p.status==="pending" || !p.status) && !isAdExpired(p) && (marketSearch==="" || (p.title||"").toLowerCase().includes(marketSearch.toLowerCase())) && (!myCityFilter || !p.city_display || p.city_display === myCityFilter) && !isHidden(profiles.find((pr:any)=>pr.email===p.owner_email)?.handle || ""));
+const trendingMarketItems = [...availableMarketItems].sort((a:any,b:any)=>(b.views||0)-(a.views||0));
+const displayMarketItems = marketView==="trending" ? trendingMarketItems : availableMarketItems;
+  if(!authReady || showSplash){
+  return(
+    <div style={{ height:'100vh', width:'100vw', background:'#000', display:'flex', alignItems:'center', justifyContent:'center', position:'fixed', top:0, left:0, zIndex:9999 }}>
+      <img src="/splash.png" style={{ width:'100vw', height:'100vh', objectFit:'cover' }} alt="splash" />
+    </div>
+  );
+}
+if(!loggedIn){
+return(
+<div style={{minHeight:"100vh", background:"black", display:"flex", flexDirection:"column", alignItems:"center", paddingTop:"80px", padding:"20px"}}>
+
+<style>{`
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  --sim-gold: #e8c65a;
+  --sim-gold-bright: #fff0a6;
+  --sim-gold-deep: #9d7620;
+  --sim-black: #050505;
+  --sim-panel: #101010;
+}
+html, body {
+  background: #030303 !important;
+  color: #f5f2e8;
+  font-family: 'Rajdhani', 'Arial Narrow', sans-serif !important;
+}
+body {
+  background-image:
+    radial-gradient(ellipse at 50% -15%, rgba(212,175,55,.16), transparent 48%),
+    linear-gradient(135deg, #050505 0%, #101010 48%, #030303 100%) !important;
+}
+h1, h2, h3, strong, button {
+  font-family: 'Orbitron', 'Rajdhani', sans-serif !important;
+  letter-spacing: .035em;
+}
+h1, h2 {
+  text-shadow: 0 0 14px rgba(232,198,90,.18);
+}
+button {
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.24), 0 4px 14px rgba(0,0,0,.35) !important;
+}
+button:hover {
+  filter: brightness(1.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 18px rgba(212,175,55,.22) !important;
+}
+button:active { transform: translateY(1px) scale(.99); }
+input, textarea, select {
+  font-family: 'Rajdhani', 'Arial Narrow', sans-serif !important;
+  font-size: 16px !important;
+  outline: none !important;
+  box-sizing: border-box;
+  transition: border-color .18s ease, box-shadow .18s ease !important;
+}
+input:focus, textarea:focus, select:focus {
+  border-color: var(--sim-gold) !important;
+  box-shadow: 0 0 0 2px rgba(212,175,55,.12), 0 0 16px rgba(212,175,55,.12) !important;
+}
+img { image-rendering: auto; }
+div[style*="border:1px solid #333"],
+div[style*="border: 1px solid #333"],
+div[style*="border:1px solid #2a2a2a"],
+div[style*="border: 1px solid #2a2a2a"] {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 8px 22px rgba(0,0,0,.22);
+}
+@media (prefers-reduced-motion: no-preference) {
+  img[alt="avatar"] {
+    box-shadow: 0 0 0 1px rgba(255,225,130,.22), 0 0 22px rgba(212,175,55,.12);
+  }
+}
+
+/* JACKPOT SLOT-MACHINE ATMOSPHERE */
+.jackpot-floaters{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;isolation:isolate}
+.jackpot-floaters:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 18%,rgba(255,194,45,.11),transparent 34%),radial-gradient(ellipse at 85% 72%,rgba(255,130,0,.07),transparent 28%);}
+.jackpot-number{position:absolute;display:block;font-family:'Orbitron',monospace;font-weight:900;line-height:1;white-space:nowrap;color:#ffe9a0;opacity:.17;text-shadow:0 0 7px #ffbf24,0 0 18px rgba(255,174,0,.85),0 0 36px rgba(255,115,0,.35);animation:jackpotDrift 11s ease-in-out infinite, jackpotPulse 2.8s ease-in-out infinite;will-change:transform,opacity}
+.jackpot-number:nth-child(2){left:3%;top:17%;font-size:clamp(18px,4vw,32px);animation-delay:-2s}
+.jackpot-number:nth-child(3){right:4%;top:31%;font-size:clamp(20px,5vw,38px);animation-delay:-5s}
+.jackpot-number:nth-child(4){left:5%;top:68%;font-size:clamp(17px,4vw,29px);animation-delay:-7s}
+.jackpot-number:nth-child(5){right:3%;top:79%;font-size:clamp(18px,4vw,31px);animation-delay:-3s}
+.jackpot-number:nth-child(6){left:35%;top:8%;font-size:clamp(13px,2.5vw,19px);opacity:.11;animation-delay:-4s}
+.jackpot-number:nth-child(7){right:22%;top:57%;font-size:clamp(14px,3vw,22px);opacity:.12;animation-delay:-8s}
+.jackpot-banner{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 14px;padding:7px 12px;max-width:300px;border:1px solid rgba(255,205,74,.55);border-radius:999px;background:linear-gradient(180deg,rgba(82,49,0,.7),rgba(13,10,3,.9));box-shadow:0 0 12px rgba(255,180,0,.16),inset 0 1px 0 rgba(255,255,255,.18);color:#ffe49a;font:800 10px 'Orbitron',monospace;letter-spacing:.16em;text-transform:uppercase;}
+.jackpot-lamp{width:6px;height:6px;border-radius:50%;background:#fff1a8;box-shadow:0 0 6px #fff0a0,0 0 12px #ffb300;animation:lampBlink 1.1s steps(2,end) infinite}
+@keyframes jackpotDrift{0%,100%{transform:translate3d(0,0,0) rotate(-4deg)}50%{transform:translate3d(0,-18px,0) rotate(4deg)}}
+@keyframes jackpotPulse{0%,100%{filter:brightness(.8);text-shadow:0 0 7px #ffbf24,0 0 18px rgba(255,174,0,.65)}50%{filter:brightness(1.6);text-shadow:0 0 10px #fff0a0,0 0 25px #ffbf24,0 0 44px rgba(255,115,0,.6)}}
+@keyframes lampBlink{50%{opacity:.28}}
+/* Give monetary totals a premium luminous finish without changing their values. */
+strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba(255,203,72,.08)}
+@media(prefers-reduced-motion:reduce){.jackpot-number,.jackpot-lamp{animation:none!important}}
+
+`}</style>
+
+<div className="jackpot-floaters" aria-hidden="true">
+  <span className="jackpot-number">$1M</span><span className="jackpot-number">$1M</span><span className="jackpot-number">₿a₦c</span><span className="jackpot-number">$1M W0RTH</span><span className="jackpot-number">$1000000</span><span className="jackpot-number">¥€$</span>
+</div>
+
+<div className="jackpot-banner" aria-hidden="true"><span className="jackpot-lamp"/> YOU ARE <span className="jackpot-lamp"/></div>
+<h1 style={{margin:0, fontSize:"56px", fontWeight:"900"}}><span style={{color:"#D4AF37"}}>$</span><span style={{color:"white"}}>IM</span></h1>
+<div style={{color:"#D4AF37", fontSize:"32px", fontWeight:"900", letterSpacing:"6px"}}>WORTH</div>
+<div style={{width:"100%", maxWidth:"360px", marginTop:"40px", border:"1px solid #333", borderRadius:"24px", background:"#0a0a0a", padding:"24px"}}>
+{err && <div style={{color:"#f87171", fontSize:"12px", marginBottom:"12px", textAlign:"center"}}>{err}</div>}
+<input placeholder="Email" value={email} onChange={e=>{setEmail(e.target.value); setForgotEmail(e.target.value)}} style={{width:"100%", background:"#141414", border:"1px solid #222", color:"white", padding:"14px", borderRadius:"12px", marginBottom:"12px"}}/>
+<input placeholder="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} style={{width:"100%", background:"#141414", border:"1px solid #222", color:"white", padding:"14px", borderRadius:"12px", marginBottom:"12px"}}/>
+{authMode==="signup" && (
+  <>
+   <select value={signupCity} onChange={e=>{setSignupCity(e.target.value); setCity(e.target.value.split(",")[0].trim()); setCityDisplay(e.target.value);}} style={{width:"100%", background:"#141414", border:"1px solid #D4AF37", color:"white", padding:"14px", borderRadius:"12px", marginBottom:"12px"}}>
+  <option value="">📍 Pick your city - City first</option>
+  {SA_CITIES.map(c=><option key={c} value={c}>{c}</option>)}
+</select> 
+    <input placeholder="WORTH PIN (4 digits e.g. 1999)" type="password" inputMode="numeric" maxLength={4} value={worthPin} onChange={e=>setWorthPin(e.target.value.replace(/\D/g,""))} style={{width:"100%", background:"#111a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"14px", borderRadius:"12px", marginBottom:"12px", fontWeight:"900", letterSpacing:"4px"}}/>
+    <input placeholder="Confirm WORTH PIN" type="password" inputMode="numeric" maxLength={4} value={worthPinConfirm} onChange={e=>setWorthPinConfirm(e.target.value.replace(/\D/g,""))} style={{width:"100%", background:"#111a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"14px", borderRadius:"12px", marginBottom:"12px", fontWeight:"900", letterSpacing:"4px"}}/>
+    <div style={{fontSize:"10px", color:"#D4AF37", marginBottom:"14px", textAlign:"center", border:"1px solid #222", padding:"6px", borderRadius:"8px"}}>🔐 WORTH PIN = Bank PIN for recovery. Don't lose! 4 digits only.</div>
+  </>
+)}
+<button onClick={doLogin} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"14px", borderRadius:"12px", border:"none", cursor:"pointer"}}>{authMode==="signup"?"SIGN UP →":"LOGIN →"}</button>
+
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"16px"}}>
+  <div style={{color:"#666", fontSize:"13px", cursor:"pointer"}} onClick={()=>setAuthMode(authMode==="signup"?"login":"signup")}>{authMode==="signup"?"Have account? Login":"No account? Sign Up"}</div>
+  <div style={{color:"#0a84ff", fontSize:"13px", cursor:"pointer", textDecoration:"underline"}} onClick={()=>setShowForgot(!showForgot)}>Forgot password?</div>
+</div>
+
+{showForgot && (
+  <div style={{marginTop:"16px", background:"#111", padding:"14px", borderRadius:"12px", border:"1px solid #D4AF37"}}>
+    {!forgotSent ? (
+      <>
+        <div style={{fontSize:"12px", color:"#D4AF37", marginBottom:"8px", fontWeight:"900"}}>🔐 Reset with WORTH PIN:</div>
+        <div style={{fontSize:"12px", color:"#aaa", marginBottom:"8px"}}>Verification link will be sent to:</div>
+        <input value={forgotEmail} onChange={e=>setForgotEmail(e.target.value)} placeholder="your@email.com" style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginBottom:"10px"}}/>
+        <input value={forgotWorthPin} onChange={e=>setForgotWorthPin(e.target.value.replace(/\D/g,""))} placeholder="WORTH PIN (4 digits)" type="password" inputMode="numeric" maxLength={4} style={{width:"100%", background:"#111a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"12px", borderRadius:"10px", marginBottom:"10px", fontWeight:"900", letterSpacing:"4px"}}/>
+        <button onClick={handleForgotPassword} disabled={forgotLoading} style={{width:"100%", background: forgotLoading ? "#333" : "#0a84ff", color:"white", padding:"10px", borderRadius:"10px", border:"none", fontWeight:"700", cursor:"pointer"}}>
+          {forgotLoading ? "Checking PIN..." : "Verify PIN & Send Link"}
+        </button>
+      </>
+    ) : (
+      <div style={{textAlign:"center"}}>
+        <div style={{color:"#00ff88", fontSize:"14px", fontWeight:"700"}}>✅ Link Sent!</div>
+        <div style={{color:"#888", fontSize:"11px", marginTop:"6px"}}>Check inbox & spam. Click link to reset.</div>
+        <div onClick={()=>{setForgotSent(false); setShowForgot(false)}} style={{color:"#0a84ff", fontSize:"12px", marginTop:"8px", cursor:"pointer"}}>Close</div>
+      </div>
+    )}
+  </div>
+)}
+</div>
+</div>
+);
+}
+
+return(
+<div style={{minHeight:"100vh", width:"100%", maxWidth:"100%", background: theme.bg, color: theme.text, margin:"0 auto", paddingBottom:"80px", boxSizing:"border-box"}}>
+<style>{`html,body{margin:0 !important;padding:0 !important;width:100% !important;max-width:100% !important;background:#000 !important;overflow-x:hidden !important;}#__next{width:100% !important;max-width:100% !important;}`}</style>
+<style>{`
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  --sim-gold: #e8c65a;
+  --sim-gold-bright: #fff0a6;
+  --sim-gold-deep: #9d7620;
+  --sim-black: #050505;
+  --sim-panel: #101010;
+}
+html, body {
+  background: #030303 !important;
+  color: #f5f2e8;
+  font-family: 'Rajdhani', 'Arial Narrow', sans-serif !important;
+}
+body {
+  background-image:
+    radial-gradient(ellipse at 50% -15%, rgba(212,175,55,.16), transparent 48%),
+    linear-gradient(135deg, #050505 0%, #101010 48%, #030303 100%) !important;
+}
+h1, h2, h3, strong, button {
+  font-family: 'Orbitron', 'Rajdhani', sans-serif !important;
+  letter-spacing: .035em;
+}
+h1, h2 {
+  text-shadow: 0 0 14px rgba(232,198,90,.18);
+}
+button {
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.24), 0 4px 14px rgba(0,0,0,.35) !important;
+}
+button:hover {
+  filter: brightness(1.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 18px rgba(212,175,55,.22) !important;
+}
+button:active { transform: translateY(1px) scale(.99); }
+input, textarea, select {
+  font-family: 'Rajdhani', 'Arial Narrow', sans-serif !important;
+  font-size: 16px !important;
+  outline: none !important;
+  box-sizing: border-box;
+  transition: border-color .18s ease, box-shadow .18s ease !important;
+}
+input:focus, textarea:focus, select:focus {
+  border-color: var(--sim-gold) !important;
+  box-shadow: 0 0 0 2px rgba(212,175,55,.12), 0 0 16px rgba(212,175,55,.12) !important;
+}
+img { image-rendering: auto; }
+div[style*="border:1px solid #333"],
+div[style*="border: 1px solid #333"],
+div[style*="border:1px solid #2a2a2a"],
+div[style*="border: 1px solid #2a2a2a"] {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 8px 22px rgba(0,0,0,.22);
+}
+@media (prefers-reduced-motion: no-preference) {
+  img[alt="avatar"] {
+    box-shadow: 0 0 0 1px rgba(255,225,130,.22), 0 0 22px rgba(212,175,55,.12);
+  }
+}
+
+/* JACKPOT SLOT-MACHINE ATMOSPHERE */
+.jackpot-floaters{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;isolation:isolate}
+.jackpot-floaters:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 18%,rgba(255,194,45,.11),transparent 34%),radial-gradient(ellipse at 85% 72%,rgba(255,130,0,.07),transparent 28%);}
+.jackpot-number{position:absolute;display:block;font-family:'Orbitron',monospace;font-weight:900;line-height:1;white-space:nowrap;color:#ffe9a0;opacity:.17;text-shadow:0 0 7px #ffbf24,0 0 18px rgba(255,174,0,.85),0 0 36px rgba(255,115,0,.35);animation:jackpotDrift 11s ease-in-out infinite, jackpotPulse 2.8s ease-in-out infinite;will-change:transform,opacity}
+.jackpot-number:nth-child(2){left:3%;top:17%;font-size:clamp(18px,4vw,32px);animation-delay:-2s}
+.jackpot-number:nth-child(3){right:4%;top:31%;font-size:clamp(20px,5vw,38px);animation-delay:-5s}
+.jackpot-number:nth-child(4){left:5%;top:68%;font-size:clamp(17px,4vw,29px);animation-delay:-7s}
+.jackpot-number:nth-child(5){right:3%;top:79%;font-size:clamp(18px,4vw,31px);animation-delay:-3s}
+.jackpot-number:nth-child(6){left:35%;top:8%;font-size:clamp(13px,2.5vw,19px);opacity:.11;animation-delay:-4s}
+.jackpot-number:nth-child(7){right:22%;top:57%;font-size:clamp(14px,3vw,22px);opacity:.12;animation-delay:-8s}
+.jackpot-banner{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 14px;padding:7px 12px;max-width:300px;border:1px solid rgba(255,205,74,.55);border-radius:999px;background:linear-gradient(180deg,rgba(82,49,0,.7),rgba(13,10,3,.9));box-shadow:0 0 12px rgba(255,180,0,.16),inset 0 1px 0 rgba(255,255,255,.18);color:#ffe49a;font:800 10px 'Orbitron',monospace;letter-spacing:.16em;text-transform:uppercase;}
+.jackpot-lamp{width:6px;height:6px;border-radius:50%;background:#fff1a8;box-shadow:0 0 6px #fff0a0,0 0 12px #ffb300;animation:lampBlink 1.1s steps(2,end) infinite}
+@keyframes jackpotDrift{0%,100%{transform:translate3d(0,0,0) rotate(-4deg)}50%{transform:translate3d(0,-18px,0) rotate(4deg)}}
+@keyframes jackpotPulse{0%,100%{filter:brightness(.8);text-shadow:0 0 7px #ffbf24,0 0 18px rgba(255,174,0,.65)}50%{filter:brightness(1.6);text-shadow:0 0 10px #fff0a0,0 0 25px #ffbf24,0 0 44px rgba(255,115,0,.6)}}
+@keyframes lampBlink{50%{opacity:.28}}
+/* Give monetary totals a premium luminous finish without changing their values. */
+strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba(255,203,72,.08)}
+@media(prefers-reduced-motion:reduce){.jackpot-number,.jackpot-lamp{animation:none!important}}
+
+`}</style>
+
+
+
+
+{showChat && chatUser && (
+<div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"100%", margin:"0 auto", boxSizing:"border-box"}}>
+<div style={{padding:"12px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px", background:"#0a0a0a"}}>
+<div onClick={()=>setShowChat(false)} style={{fontSize:"20px", cursor:"pointer"}}>←</div>
+<img src={chatUser.avatar} style={{width:"36px", height:"36px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"900", fontSize:"14px", display:"flex", gap:"6px", alignItems:"center"}}>{chatUser.handle} {isOfflineMode && <span style={{background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 6px", borderRadius:"10px"}}>BT 📡</span>}</div><div style={{fontSize:"11px", color: isOfflineMode ? "#0a84ff" : "#00ff88"}}>{isOfflineMode ? "📡 Bluetooth CHAT - Offline" : "● Online - Live ✓"}</div></div>
+<button onClick={()=> window.open(`https://wa.me/?text=Hi ${chatUser.handle} from $IM Worth!`, '_blank')} style={{background:"#25D366", color:"white", border:"none", padding:"6px 12px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>WhatsApp</button>
+</div>
+<div style={{flex:1, overflowY:"auto", padding:"12px", display:"flex", flexDirection:"column", gap:"8px"}}>
+{offers.filter(o=> (o.from_handle===myHandle && o.to_handle===chatUser.handle) || (o.from_handle===chatUser.handle && o.to_handle===myHandle)).map((o:any)=>(
+<div key={o.id} style={{alignSelf:"center", background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>💰 Offer ${o.amount} from {o.from_handle} → {o.to_handle}</div>
+))}
+{messages.filter(m=> (m.from_handle===myHandle && m.to_handle===chatUser.handle) || (m.from_handle===chatUser.handle && m.to_handle===myHandle)).map((m:any)=>(
+<div key={m.id} style={{alignSelf: m.from_handle===myHandle ? "flex-end" : "flex-start", background: m.from_handle===myHandle ? "#D4AF37" : "#222", color: m.from_handle===myHandle ? "black" : "white", padding:"10px 14px", borderRadius: m.from_handle===myHandle ? "18px 18px 4px 18px" : "18px 18px 18px 4px", maxWidth:"75%", fontSize:"13px"}}>
+{m.image_url && <img src={m.image_url} style={{width:"100%", borderRadius:"10px", marginBottom:"6px"}}/>}
+{m.voice_url ? <audio controls src={m.voice_url} style={{width:"100%"}} /> : <div>{m.text}</div>}
+{m.voice_duration_sec ? <div style={{fontSize:"9px", opacity:0.6}}>🎙️ {m.voice_duration_sec}s</div> : null}
+<div style={{fontSize:"9px", opacity:0.6, marginTop:"4px", display:"flex", justifyContent:"space-between", gap:"8px"}}><span>{new Date(m.created_at).toLocaleTimeString()}</span>{m.from_handle===myHandle && <span onClick={()=>deleteMessage(m.id)} style={{color:"#ff4444", fontWeight:"900", cursor:"pointer"}}>🗑️ Delete</span>}</div>
+</div>
+))}
+</div>
+<div style={{padding:"10px", borderTop:"1px solid #222", display:"flex", gap:"8px", background:"#0a0a0a"}}>
+<button onClick={()=>chatImageRef.current?.click()} style={{background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}>📷</button>
+<input value={chatText} onChange={e=>setChatText(e.target.value)} onKeyDown={e=> e.key==="Enter" && sendChatMessage()} placeholder={`Message ${chatUser.handle}...`} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"24px"}}/>
+<button onClick={toggleVoiceRecord} style={{background: isRecordingVoice ? "#ff4444" : "#222", border:"1px solid #333", color:"white", padding:"10px 14px", borderRadius:"24px", fontWeight:"900"}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
+<button onClick={sendChatMessage} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 18px", borderRadius:"24px", border:"none"}}>Send</button>
+</div>
+<input ref={chatImageRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleChatImage}/>
+</div>
+)}
+<style>{`::-webkit-scrollbar{display:none} *{scrollbar-width:none}`}</style>
+{showImageModal && (
+<div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"rgba(0,0,0,0.97)", zIndex:9999, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-start", padding:"0", overflowY:"auto", scrollbarWidth:"none", msOverflowStyle:"none"}}>
+{/* IMAGE - FULL OR HALF, PINCH TO ZOOM, ROTATE AUTO-SNAPS FULL LIKE MOVIE */}
+<div style={{flex:"none", width:"100%", minHeight: imageCollapsed ? "50vh" : "100vh", maxHeight: imageCollapsed ? "50vh" : "100vh", overflow:"hidden", display:"flex", alignItems:"center", justifyContent:"center", background:"black", touchAction:"none", position:"relative", transition:"min-height 0.3s, max-height 0.3s"}}
+onTouchStart={(e:any)=>{ if(e.touches.length===2){ (e.currentTarget as any)._pinch = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); (e.currentTarget as any)._zoom = imageZoom; } }}
+onTouchMove={(e:any)=>{ if(e.touches.length===2 && (e.currentTarget as any)._pinch){ const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); const nz = Math.max(1, Math.min(4, (e.currentTarget as any)._zoom * (d / (e.currentTarget as any)._pinch))); setImageZoom(nz); } }}
+onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
+<img src={modalImage} style={{width: imageRotate%180!==0 ? "100vh" : "100%", height: imageRotate%180!==0 ? "100vw" : "auto", maxHeight: imageRotate%180!==0 ? "none" : (imageCollapsed ? "50vh" : "100vh"), objectFit: imageRotate%180!==0 ? "cover" : "contain", borderRadius:"0px", cursor:"zoom-in", transform:`rotate(${imageRotate}deg) scale(${imageZoom})`, transformOrigin:"center center", transition: imageZoom===1 ? "transform 0.2s" : "none", touchAction:"none"}}/>
+<div style={{position:"absolute", top:"12px", right:"12px", background:"rgba(0,0,0,0.7)", color:"white", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", pointerEvents:"none"}}>{Math.round(imageZoom*100)}% • {imageRotate}°</div>
+</div>
+{/* FLOATING TINY ICONS - LEFT SIDE, ON THE SCROLL LINE, NEVER PUSHED DOWN */}
+<div style={{position:"fixed", right:"8px", top:"45%", zIndex:10000, display:"flex", flexDirection:"column", gap:"8px"}}>
+<button onClick={(e)=>{ e.stopPropagation(); setImageCollapsed(!imageCollapsed); }} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"white", border:"1px solid #555", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0}}>{imageCollapsed ? "🔼" : "🔽"}</button>
+<button onClick={(e)=>{ e.stopPropagation(); const nr=(imageRotate+90)%360; setImageRotate(nr); setImageZoom(1); }} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"#D4AF37", border:"1px solid #D4AF37", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0}}>🔄</button>
+</div>
+{/* FLOATING OWNER ICONS - LEFT SIDE, MIRROR RIGHT */}
+{isMineModal && (
+<div style={{position:"fixed", left:"8px", top:"45%", zIndex:10000, display:"flex", flexDirection:"column", gap:"8px"}}>
+  <button onClick={(e)=>{ e.stopPropagation(); if(modalInfo?.id){ if(isLocked){ alert("🔒 Pic locked"); return; } setActiveProductId(modalInfo.id); productInputRef.current?.click(); } else { avatarInputRef.current?.click(); } }} style={{width:"36px", height:"36px", borderRadius:"50%", background: isLocked ? "#222" : "rgba(0,0,0,0.7)", color: isLocked ? "#888" : "white", border:"1px solid #555", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", padding:0}}>{isLocked ? "🔒" : "📷"}</button>
+  <button onClick={(e)=>{ e.stopPropagation(); if(modalInfo?.id){ if(isLocked){ alert("🔒 Description locked"); return; } setTempTitle(modalInfo.title||""); setModalEditingTitle(true); } else { setTempTitle(modalInfo?.title || bio || ""); setModalEditingTitle(true); } }} style={{width:"36px", height:"36px", borderRadius:"50%", background: isLocked ? "#222" : "rgba(0,0,0,0.45)", color: isLocked ? "#888" : "#D4AF37", border:"1px solid rgba(212,175,55,0.6)", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", padding:0}}>{isLocked ? "🔒" : "✏️"}</button>
+  
+</div>
+)}
+<div style={{marginTop:"15px", background:"#111", padding:"12px", borderRadius:"12px", width:"100%", maxWidth:"400px", border:"1px solid #333"}}>
+{modalInfo?.id ? (
+<>
+{modalEditingTitle ? (
+<div style={{display:"flex", gap:"6px", flex:1, marginBottom:"10px"}}>
+<input value={tempTitle} onChange={e=>setTempTitle(e.target.value)} autoFocus style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/>
+<button onClick={()=>updateTitle(modalInfo.id)} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>Save</button>
+<button onClick={()=>setModalEditingTitle(false)} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333"}}>Cancel</button>
+</div>
+) : (
+<>
+<div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"6px", alignItems:"center", marginBottom:"12px"}}>
+  <div style={{background: getStatusBadge(modalInfo?.status).bg, color: getStatusBadge(modalInfo?.status).color, fontSize:"9px", fontWeight:"900", padding:"6px 8px", borderRadius:"12px", border:"1px solid currentColor", textAlign:"center"}}>{getStatusBadge(modalInfo?.status).text}</div>
+  {modalEditingPrice ? (<div style={{display:"flex", gap:"4px", alignItems:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" style={{width:"70px", background:"#222", border:"1px solid #D4AF37", color:"white", borderRadius:"6px", padding:"4px"}}/><button onClick={()=>updatePrice(modalInfo.id)} style={{background:"#D4AF37", border:"none", borderRadius:"6px", padding:"4px 6px", fontWeight:"900"}}>OK</button><button onClick={()=>setModalEditingPrice(false)} style={{background:"#222", color:"white", border:"1px solid #333", borderRadius:"6px", padding:"4px 6px"}}>✕</button></div>) : (<div onClick={async()=>{ if(await isProductLockedInDB(modalInfo.id)){ alert("🔒 Price locked"); return; } setTempPrice(String(modalInfo.price ?? "")); setModalEditingPrice(true); }} style={{textAlign:"center", fontWeight:"900", color:"#D4AF37", fontSize:"14px", cursor:"pointer"}}>${modalInfo?.price || ""} 💵</div>)}
+  <div onClick={()=>{ const h=modalInfo?.owner_handle||modalInfo?.handle; const u=profiles.find((x:any)=>x.handle===h); if(u){ setShowImageModal(false); loadPublicUser(u); } }} style={{textAlign:"right", fontSize:"10px", color:"#D4AF37", fontWeight:"900", cursor:"pointer", textDecoration:"underline", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>@{modalInfo?.owner_handle||modalInfo?.handle||""}</div>
+</div>
+<div style={{fontWeight:"600", color:"#f5f2e8", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"normal", fontSize:"13px", lineHeight:"1.4", padding:"10px 0", borderTop:"1px solid #222", borderBottom:"1px solid #222", marginBottom:"12px", maxHeight:"100px", overflowY:"auto"}}>{modalInfo?.title || "Item"}</div>
+</>
+)}
+<div style={{fontSize:"11px", color:"#888", textAlign:"center", marginBottom:"8px"}}>👁 {productViewCount} views • ❤️ {reactions.filter((r:any)=>r.type==='love').length} • 💪 {reactions.filter((r:any)=>r.type==='like').length}</div>
+<div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"8px", alignItems:"center"}}>
+<button onClick={()=>handleReaction('love')} style={{background: reactions.find((r:any)=>r.reactor_handle===myHandle && r.type==='love') ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>❤️ {reactions.filter((r:any)=>r.type==='love').length}</button>
+<button onClick={()=>handleReaction('dislike')} style={{background: reactions.find((r:any)=>r.reactor_handle===myHandle && r.type==='dislike') ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>😂 {reactions.filter((r:any)=>r.type==='dislike').length}</button>
+<button onClick={()=>handleReaction('like')} style={{background: reactions.find((r:any)=>r.reactor_handle===myHandle && r.type==='like') ? "#D4AF37" : "#222", color: reactions.find((r:any)=>r.reactor_handle===myHandle && r.type==='like') ? "black" : "white", border:"1px solid #333", padding:"8px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>👍 {reactions.filter((r:any)=>r.type==='like').length}</button>
+</div>
+<div style={{marginTop:"16px", borderTop:"1px solid #222", paddingTop:"12px"}}>
+  <div onClick={()=>setShowCommentsFull(true)} style={{fontWeight:"900", fontSize:"13px", marginBottom:"8px", color:"#D4AF37", cursor:"pointer", display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+    <span>💬 Comments ({comments.length})</span>
+    <span style={{fontSize:"10px", background:"#1a1a00", padding:"4px 8px", borderRadius:"10px", border:"1px solid #D4AF37"}}>View All →</span>
+  </div>
+  
+</div>
+   {modalInfo && (modalInfo.owner_email===email || modalInfo.isMine) ? (
+  <div style={{marginTop:"10px"}}>
+  <div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>A$$ET $TATU$</div>
+  <div style={{display:"flex", gap:"5px", marginTop:"8px", flexWrap:"nowrap", alignItems:"center"}}>
+   <button onClick={()=>{ if(!getAdExpiry(modalInfo)){ setAdHours(24); setAdPopupId(modalInfo.id); return; } setPendingStatus("for_sale"); }} style={{flex:1, background: pendingStatus==="for_sale" ? "#0A84FF" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>💰 $ALE</button>
+<button onClick={()=>{ if(!confirm("Waiting for buyer? ⏳")) return; setPendingStatus("pending"); }} style={{flex:1, background: pendingStatus==="pending" ? "#FF3B30" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>⏳ Pending</button>
+<button onClick={()=>{ if(assetsFull){ alert("Assets full (12/12) — delete or $ell one"); return; } setPendingStatus("not_for_sale"); }} style={{flex:1, background: pendingStatus==="not_for_sale" ? "#FF7A00" : assetsFull ? "#333" : "#222", color: pendingStatus==="not_for_sale" ? "black" : assetsFull ? "#888" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>📦 Assets [{assetsCount}/12]</button>
+{modalInfo?.status==="draft" && <button onClick={confirmPostDraft} style={{flex:1, background:"#00FF88", color:"black", border:"none", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>✅ POST</button>}
+  {isMineModal && <button onClick={()=>{ setDeleteTargetId(modalInfo.id); setShowDeleteConfirm(true); setShowImageModal(false); }} style={{flex:"none", width:"34px", height:"34px", background:"#3a1111", color:"#ff6b6b", border:"1px solid #ff4444", borderRadius:"8px", fontWeight:"900", fontSize:"14px", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0}}>🗑️</button>}
+  </div>
+  {modalInfo?.status==="draft" && <div style={{color:"#D4AF37", fontSize:"10px", marginTop:"6px"}}>📝 DRAFT - only you see this. Set price + description, then hit ✅ POST.</div>}
+  {isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}
+  </div>
+  ) : ( 
+<div style={{marginTop:"10px"}}>
+{modalInfo?.status==="pending" ? <div style={{background:"#FF3B30", color:"white", padding:"10px", borderRadius:"8px", textAlign:"center", fontWeight:"900"}}>🔴 PENDING</div>
+: modalInfo?.status==="not_for_sale" ? <div style={{background:"#FF7A00", color:"black", padding:"10px", borderRadius:"8px", textAlign:"center", fontWeight:"900"}}>💎 NOT FOR SALE</div>
+: <div><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button onClick={placeOffer} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>💰 Offer</button></div></div>}
+</div>
+)}
+</>
+) : (
+<div style={{textAlign:"center"}}>
+  <div style={{fontWeight:"bold", color:"#D4AF37", fontSize:"16px"}}>{modalInfo?.is_cover_post ? "Cover Photo" : (modalInfo?.handle || "Profile Photo")} - <span style={{background: getProfileBadge(modalInfo?.profile_status || profileStatus).bg, color: getProfileBadge(modalInfo?.profile_status || profileStatus).color, padding:"4px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>{getProfileBadge(modalInfo?.profile_status || profileStatus).text}</span></div>
+  {modalEditingTitle ? (<div style={{display:"flex", gap:"6px", marginTop:"10px"}}><input value={tempTitle} onChange={e=>setTempTitle(e.target.value)} autoFocus style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>{ if(!modalInfo?.is_cover_post) setBio(tempTitle); setModalEditingTitle(false); }} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>Save</button><button onClick={()=>setModalEditingTitle(false)} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333"}}>Cancel</button></div>) : (<div style={{fontSize:"13px", color:"white", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere"}}>{modalInfo?.title || modalInfo?.bio || ""}</div>)}
+  {modalEditingPrice ? (<div style={{display:"flex", gap:"6px", marginTop:"10px", justifyContent:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" placeholder="Price $" style={{width:"120px", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>setModalEditingPrice(false)} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>OK</button></div>) : (<div onClick={()=>{ if(isLocked){ alert("🔒 Price locked"); return; } setTempPrice(""); setModalEditingPrice(true); }} style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", marginTop:"8px", cursor:"pointer"}}>{tempPrice ? `$ ${tempPrice}` : "$ Price"} ✏️</div>)}
+  {isMineModal ? (<div style={{marginTop:"12px"}}><div style={{display:"flex", gap:"5px", justifyContent:"center"}}><button onClick={()=>setProfileStatusDirect("free")} style={{flex:1, background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>✅ FREE</button><button onClick={()=>setProfileStatusDirect("searching")} style={{flex:1, background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>❤️ $earching</button><button onClick={()=>setProfileStatusDirect("taken")} style={{flex:1, background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>💍 Taken</button></div>{modalInfo?.status==="draft" && <button onClick={confirmProfilePost} style={{width:"100%", background:"#00FF88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>✅ POST</button>}{isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}</div>) : (<div style={{marginTop:"12px"}}><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button onClick={placeOffer} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>💰 Offer</button></div></div>)}
+</div>
+)}
+</div>
+<div style={{display:"flex", gap:"10px", marginTop:"15px", marginBottom:"20px"}}>
+<button onClick={savePhoto} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 20px", borderRadius:"20px", border:"none"}}>Download⬇️</button>
+<button onClick={()=>{ if(modalInfo?.status==="draft"){ setProducts((prev:any)=>prev.filter((x:any)=>x.id!==modalInfo.id)); setPendingFile(null); } setShowImageModal(false); setImageZoom(1); setImageCollapsed(true); setImageRotate(0); }} style={{background:"#222", color:"white", padding:"10px 20px", borderRadius:"20px", border:"1px solid #333"}}>Close❌</button>
+</div>
+</div>
+)}
+<input ref={avatarInputRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleAvatarChange}/>
+<input ref={productInputRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleProductImageChange}/>
+
+{view==="offers" && (
+<div>
+<div style={{padding:"15px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px"}}>
+<div onClick={()=>setView("profile")} style={{cursor:"pointer", fontSize:"20px"}}>←</div>
+<div style={{flex:1}}><h2 style={{color:"#D4AF37", margin:0, fontSize:"18px"}}>Chat offline via ᛒluetooth!</h2><div style={{color:"#888", fontSize:"11px"}}>{conversations.length} chats • {myOffersCount} offers received • Live</div></div>
+<div onClick={loadFeed} style={{background:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", color:"black", fontWeight:"900", cursor:"pointer"}}>↻ Refresh</div>
+</div>
+      {/* ===== No.2 - BT TOGGLE + WHATSAPP INVITE - $IM TAB ONLY, NOT SHOP ===== */}
+      <div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
+        <button onClick={handleBluetoothToggle} style={{flex:1, padding:"12px", borderRadius:"12px", background: isBluetoothEnabled ? "#0a84ff" : "#111", color:"#fff", fontWeight:"900", border: isBluetoothEnabled ? "none" : "1px solid #0a84ff"}}>{isBluetoothEnabled ? "📡 BT ON — Tap to OFF" : "📡 BT OFF — Tap to ON (Offline Chat)"}</button>
+        <button onClick={()=>setShowInvite(!showInvite)} style={{flex:1, padding:"12px", borderRadius:"12px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none"}}>💚 INVITE {inviteSelected.length>0 ? `(${inviteSelected.length})` : ""}</button>
+      </div>
+      {isBluetoothEnabled && <div style={{padding:"6px 10px 0 10px", color:"#0a84ff", fontSize:"11px", fontWeight:"900"}}>📡 BT is ON — nearby users will show under Chats below 👇 {isBluetoothScanning ? "(Scanning...)" : ""}</div>}
+      {showInvite && (
+        <div style={{margin:"10px", background:"#111", border:"1px solid #25D366", borderRadius:"12px", padding:"12px"}}>
+          <div style={{color:"#25D366", fontWeight:"900", marginBottom:"4px"}}>💚 Invite Friends to $IM Worth</div>
+          <div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>Tick who you want to invite, then Send. WhatsApp will open — pick those same people there to send to many at once.</div>
+          <div style={{color:"#888", fontSize:"11px", marginBottom:"8px", wordBreak:"break-all"}}>APK link: {APK_DOWNLOAD_LINK}</div>
+          {conversations.length===0 && <div style={{color:"#888", fontSize:"12px"}}>No chats yet — you can still Send, WhatsApp lets you pick any contact.</div>}
+          {conversations.map((h:any)=>(
+            <label key={h} style={{display:"flex", gap:"8px", alignItems:"center", padding:"8px", background:"#0a0a0a", borderRadius:"8px", marginBottom:"6px", cursor:"pointer"}}>
+              <input type="checkbox" checked={inviteSelected.includes(h)} onChange={()=>toggleInvitePick(h)} style={{width:"18px", height:"18px"}} />
+              <span style={{color:"#fff", fontWeight:"900", fontSize:"13px"}}>{h}</span>
+            </label>
+          ))}
+          <button onClick={sendWhatsAppInvites} style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none", marginTop:"6px"}}>📤 SEND INVITE ON WHATSAPP {inviteSelected.length>0 ? `TO ${inviteSelected.length} PICKED` : ""}</button>
+          <div style={{color:"#888", fontSize:"10px", marginTop:"6px", textAlign:"center"}}>WhatsApp doesn't let apps auto-send to many numbers — it opens the picker, you tap Send. That's the safe way, no ban.</div>
+        </div>
+      )}
+<div style={{display:"flex", padding:"10px", gap:"8px"}}>
+<button onClick={()=>setOffersTab("received")} style={{flex:1, background: offersTab==="received" ? "#D4AF37" : "#111", color: offersTab==="received" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #D4AF37", fontWeight:"900", fontSize:"12px"}}>Received ({myOffersReceived.length})</button>
+<button onClick={()=>setOffersTab("sent")} style={{flex:1, background: offersTab==="sent" ? "#D4AF37" : "#111", color: offersTab==="sent" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>Sent ({myOffersSent.length})</button>
+<button onClick={()=>setOffersTab("chats")} style={{flex:1, background: offersTab==="chats" ? "#D4AF37" : "#111", color: offersTab==="chats" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>Chats ({conversations.length})</button>
+</div>
+<div style={{padding:"12px"}}>
+{offersTab==="chats" && (
+<div>
+{/* BT CHAT - SHAREit OFFLINE - START */}
+{isBluetoothEnabled && (
+  <div style={{marginBottom:"12px", padding:"12px", background:"linear-gradient(135deg, #0a84ff22, #00ff8822)", border:"1px solid #0a84ff", borderRadius:"16px"}}>
+    <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"8px"}}>
+      <div style={{fontWeight:"900", fontSize:"12px", color:"#0a84ff"}}>📡 BT CHAT - {nearbyUsers.length} Nearby Users {isBluetoothScanning ? "(Scanning...)" : ""}</div>
+      <button onClick={handleRealBluetoothScan} style={{background:"#0a84ff", color:"white", border:"none", padding:"5px 10px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>Rescan</button>
+    </div>
+    {offlineQueue.length>0 && <div style={{background:"#ffaa0022", border:"1px solid #ffaa00", padding:"6px 8px", borderRadius:"8px", fontSize:"10px", color:"#ffaa00", marginBottom:"6px"}}>⏳ {offlineQueue.length} offline msgs will sync when online</div>}
+        <button onClick={handleAddManualBTUser} style={{background:"#00ff88", color:"black", border:"none", padding:"8px 10px", borderRadius:"8px", fontWeight:"900", fontSize:"11px", marginTop:"8px", width:"100%"}}>+ ADD PERSON BY HANDLE — Offline, No Scan Needed</button>
+    {nearbyUsers.map((u:any)=>(
+      <div key={u.handle} style={{background:"black", padding:"8px", borderRadius:"10px", marginTop:"6px", display:"flex", justifyContent:"space-between", alignItems:"center", border: u.paired ? "1px solid #00ff00" : "1px solid #222"}}>
+        <div style={{display:"flex", gap:"8px", alignItems:"center"}}><img src={u.avatar} style={{width:"28px", height:"28px", borderRadius:"50%"}} /><div><div style={{fontSize:"12px", fontWeight:"800"}}>{u.handle} {u.paired && "✅"}</div><div style={{fontSize:"9px", color:"#0f0"}}>{u.paired ? "Paired - LIVE" : "Nearby - Tap Pair"}</div></div></div>
+        <div style={{display:"flex", gap:"4px"}}>{!u.paired && <button onClick={()=>handleBluetoothPair(u)} style={{background:"#00ff00", color:"black", border:"none", padding:"5px 8px", borderRadius:"6px", fontWeight:"900", fontSize:"10px"}}>Pair</button>}<button onClick={()=>handleBluetoothChat(u)} style={{background:"#0a84ff", color:"white", border:"none", padding:"5px 8px", borderRadius:"6px", fontWeight:"900", fontSize:"10px"}}>{u.paired ? "LIVE CHAT" : "BT Chat"}</button></div>
+      </div>
+    ))}
+  </div>
+)}
+{/* BT CHAT - END */}
+{conversations.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"40px"}}>No chats yet! Make an offer to start 💬</div>}
+{conversations.map((handle:any)=>{
+  const prof = profiles.find(p=> p.handle===handle);
+  const lastMsg = [...messages].reverse().find(m=> (m.from_handle===handle && m.to_handle===myHandle) || (m.from_handle===myHandle && m.to_handle===handle));
+  const lastOffer = [...offers].reverse().find(o=> (o.from_handle===handle && o.to_handle===myHandle) || (o.from_handle===myHandle && o.to_handle===handle));
+  return (
+  <div key={handle} style={{background:"#111", border:"1px solid #2a2a2a", padding:"12px", borderRadius:"12px", marginBottom:"10px", display:"flex", gap:"10px", alignItems:"center", position:"relative"}}>
+    <div onClick={()=>{ setChatUser(prof || {handle: handle, avatar: "https://i.pravatar.cc/200"}); setShowChat(true); }} style={{display:"flex", gap:"10px", alignItems:"center", flex:1, cursor:"pointer"}}>
+      <img src={prof?.avatar || "https://i.pravatar.cc/200"} style={{width:"48px", height:"48px", borderRadius:"50%", border:"1px solid #D4AF37"}}/>
+      <div style={{flex:1}}><div style={{fontWeight:"900", fontSize:"14px"}}>{handle}</div><div style={{fontSize:"12px", color:"#888", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"180px"}}>{lastMsg ? lastMsg.text : lastOffer ? `💰 Offer $${lastOffer.amount}` : "No messages yet"}</div></div>
+      <div style={{color:"#D4AF37", fontSize:"12px"}}>💬 Open</div>
+    </div>
+    <div onClick={()=>deleteChat(handle)} style={{background:"#222", border:"1px solid #ff4444", color:"#ff4444", padding:"6px 10px", borderRadius:"20px", fontSize:"12px", fontWeight:"900", cursor:"pointer"}}>🗑️</div>
+  </div>
+  );
+})}
+</div>
+)}
+{offersTab==="received" && myOffersReceived.map((o:any)=>{
+  const fromProfile = profiles.find(p=> p.handle===o.from_handle);
+  return (
+  <div key={o.id} style={{background:"#111", border:"1px solid #2a2a2a", borderLeft:"4px solid #D4AF37", padding:"12px", borderRadius:"12px", marginBottom:"10px", position:"relative"}}>
+    <div style={{display:"flex", gap:"10px", alignItems:"center"}}>
+      <img src={fromProfile?.avatar || "https://i.pravatar.cc/200"} style={{width:"48px", height:"48px", borderRadius:"50%"}}/>
+      <div style={{flex:1, paddingRight:"30px"}}><div style={{fontWeight:"900"}}>{o.from_handle} offered <span style={{color:"#D4AF37"}}>${o.amount}</span></div></div>
+      <div style={{color:"#D4AF37", fontWeight:"900"}}>${o.amount}</div>
+    </div>
+    <div style={{display:"flex", gap:"8px", marginTop:"10px"}}>
+      <button onClick={()=>{ setChatUser(fromProfile || {handle: o.from_handle, avatar: "https://i.pravatar.cc/200"}); setShowChat(true); }} style={{flex:1, background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none"}}>💬 Reply</button>
+      <button onClick={()=>deleteOffer(o.id)} style={{background:"#222", border:"1px solid #ff4444", color:"#ff4444", fontWeight:"900", padding:"10px 12px", borderRadius:"8px"}}>🗑️</button>
+    </div>
+  </div>
+  );
+})}
+{offersTab==="sent" && myOffersSent.map((o:any)=>{
+  const toProfile = profiles.find(p=> p.handle===o.to_handle);
+  return (
+  <div key={o.id} style={{background:"#111", border:"1px solid #2a2a2a", borderLeft:"4px solid #00ff88", padding:"12px", borderRadius:"12px", marginBottom:"10px", position:"relative"}}>
+    
+    <div style={{display:"flex", gap:"10px", alignItems:"center"}}>
+      <img src={toProfile?.avatar || "https://i.pravatar.cc/200"} style={{width:"48px", height:"48px", borderRadius:"50%"}}/>
+      <div style={{flex:1, paddingRight:"30px"}}><div style={{fontWeight:"900"}}>You → {o.to_handle} <span style={{color:"#D4AF37"}}>${o.amount}</span></div></div>
+      <div style={{color:"#D4AF37", fontWeight:"900"}}>${o.amount}</div>
+    </div>
+    <div style={{display:"flex", gap:"8px", marginTop:"10px"}}>
+      <button onClick={()=>{ setChatUser(toProfile || {handle: o.to_handle, avatar: "https://i.pravatar.cc/200"}); setShowChat(true); }} style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"#D4AF37", fontWeight:"900", padding:"10px", borderRadius:"8px"}}>💬 Open Chat</button>
+      <button onClick={()=>deleteOffer(o.id)} style={{background:"#222", border:"1px solid #ff4444", color:"#ff4444", fontWeight:"900", padding:"10px 12px", borderRadius:"8px"}}>🗑️ Delete</button>
+    </div>
+  </div>
+  );
+})}
+</div>
+</div>
+)}
+{view==="publicProfile" && selectedUser && (
+<div style={{display:"flex", flexDirection:"column"}}>
+{/* FROZEN HEADER - handle + pic only, never scrolls */}
+<div style={{display:"flex", alignItems:"center", gap:"10px", padding:"12px 15px", borderBottom:"1px solid #222", flexShrink:0, background:"#000", position:"sticky", top:0, zIndex:30}}>
+<div onClick={()=>setView("accounts")} style={{cursor:"pointer"}}>←</div>
+<img src={selectedUser.avatar} onClick={()=>openImageModal(selectedUser.avatar, {handle:selectedUser.handle, bio:selectedUser.bio, profile_status:selectedUser.profile_status, owner_email:selectedUser.email, isMine:false, id:null})} style={{width:"40px", height:"40px", borderRadius:"50%", border:"2px solid #D4AF37", objectFit:"cover", cursor:"pointer", filter: selectedUser.profile_status==="sold" ? "grayscale(80%)" : "none"}}/>
+<div style={{color:"#D4AF37", fontWeight:"bold"}}>{selectedUser.handle}</div>
+<div style={{marginLeft:"8px", background: getProfileBadge(selectedUser.profile_status).bg, color: getProfileBadge(selectedUser.profile_status).color, fontSize:"9px", fontWeight:"900", padding:"4px 8px", borderRadius:"12px"}}>{getProfileBadge(selectedUser.profile_status).text}</div>
+  <BlockReportBtn u={selectedUser} />
+</div>
+  {/* ===== PUBLIC COVER — read-only ===== */}
+{(selectedUser.cover_url || profiles.find((p:any)=>p.handle===selectedUser.handle)?.cover_url) && (
+  <div style={{height:"168px", overflow:"hidden", background:"#111", flexShrink:0}}>
+    <img src={selectedUser.cover_url || profiles.find((p:any)=>p.handle===selectedUser.handle)?.cover_url} onClick={()=>openImageModal(selectedUser.cover_url || profiles.find((p:any)=>p.handle===selectedUser.handle)?.cover_url, {handle:selectedUser.handle, bio:selectedUser.bio, profile_status:selectedUser.profile_status, owner_email:selectedUser.email, isMine:false, id:null})} style={{width:"100%", height:"100%", objectFit:"cover", cursor:"pointer"}} alt="cover" />
+  </div>
+)}
+{/* COLLAPSIBLE - SELLER INFO - same style as your ABOUT ME box */}
+<div style={{flexShrink:0, background:"#0a0a0a", borderBottom:"1px solid #222", position:"sticky", top:"64px", zIndex:20}}>
+<div onClick={()=>setShowPublicAbout(!showPublicAbout)} style={{display:"flex", justifyContent:"space-between", alignItems:"center", padding:"12px 15px", cursor:"pointer"}}>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px"}}>👤 SELLER INFO - About, Skills & Contact</div>
+<div style={{color:"#D4AF37", fontSize:"12px"}}>{showPublicAbout ? "▲" : "▼"}</div>
+</div>
+{showPublicAbout && (
+<div style={{padding:"0 15px 15px", textAlign:"center"}}>
+<div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"20px", marginTop:"6px"}}>{selectedUser.name}</div>
+{selectedUser.bio && <div style={{color:"white", fontSize:"13px", marginTop:"8px", padding:"0 20px"}}>{selectedUser.bio}</div>}
+{selectedUser.about && <div style={{color:"#888", fontSize:"11px", marginTop:"4px"}}>{selectedUser.about}</div>}
+{selectedUser.skills && (
+  <div style={{display:"flex", gap:"5px", flexWrap:"wrap", justifyContent:"center", marginTop:"10px", padding:"0 20px"}}>
+    {(typeof selectedUser.skills === "string" ? selectedUser.skills.split(",") : selectedUser.skills).map((s:string,i:number)=> s.trim() && (
+      <span key={i} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"10px", fontWeight:"700", padding:"4px 10px", borderRadius:"12px"}}>{s.trim()}</span>
+    ))}
+  </div>
+)}
+<div style={{display:"flex", justifyContent:"center", gap:"20px", marginTop:"12px"}}>
+<div><span style={{fontWeight:"900", color:"#D4AF37"}}>{leaderFollows.filter((f:any)=>f.following_handle===selectedUser.handle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leading</span></div>
+<div><span style={{fontWeight:"900"}}>{leaderFollows.filter((f:any)=>f.follower_handle===selectedUser.handle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leaders</span></div>
+<div><span style={{fontWeight:"900", color:"#00ff88"}}>{new Set([...follows.filter((f:any)=>f.following_handle===selectedUser.handle).map((f:any)=>f.follower_handle), ...buyerFollows.filter((f:any)=>f.following_handle===selectedUser.handle).map((f:any)=>f.follower_handle)]).size}</span><span style={{color:"#888", fontSize:"12px"}}> Supporters</span></div>
+  <div style={{textAlign:"center", color:"#D4AF37", fontSize:"11px", fontWeight:"900", marginTop:"4px"}}>📅 Joined {fmtDate(selectedUser?.created_at)} · {ageText(selectedUser?.created_at)}</div>
+</div>
+{/* FIX: Was lying — said "Buyers List" but Follow actually adds to Sellers. Short labels only. */}
+<div style={{display:"flex", gap:"8px", justifyContent:"center", marginTop:"12px"}}>
+    {getClout(selectedUser.handle,"follow_seller") && (<button onClick={(e)=>{ e.stopPropagation(); handleFollow(selectedUser.handle); }} style={{background: follows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "#222" : "#D4AF37", color: follows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "white" : "black", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border: follows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "1px solid #333" : "none", cursor:"pointer"}}>
+    {follows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "✓ Following $eller" : "Follow $eller"}
+  </button>)}
+ 
+    {getClout(selectedUser.handle,"follow_buyer") && (<button onClick={(e)=>{ e.stopPropagation(); toggleFollowBuyer(selectedUser.handle); }} style={{background: buyerFollows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "#00ff88" : "#111", color: buyerFollows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "black" : "white", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border:"1px solid #333", cursor:"pointer"}}>
+    {buyerFollows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "✓ Following Buyer" : "Follow Buyer"}
+  </button>)}
+  {getClout(selectedUser.handle,"follow_leader") && (<button onClick={(e)=>{ e.stopPropagation(); toggleFollowLeader(selectedUser.handle); }} style={{background: leaderFollows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "#D4AF37" : "#111", color: leaderFollows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "black" : "white", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border:"1px solid #D4AF37", cursor:"pointer"}}>
+  {leaderFollows.some(f=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "✓ Following Leader" : "Follow Leader"}
+</button>)}
+</div>
+<div style={{fontSize:"10px", color:"#888", marginTop:"6px", textAlign:"center"}}>
+  Follow Leader + Party ON = unlocks Private 🔓 • Follow $eller / Buyer = does NOT unlock Private
+</div>
+
+<div style={{display:"flex", gap:"10px", justifyContent:"center", marginTop:"14px", flexWrap:"wrap"}}>
+{getClout(selectedUser.handle,"receive_invites") && !circleFriendsAccepted.includes(selectedUser.handle) && (<button onClick={()=>sendCircleInvite(selectedUser.handle,"friend")} style={{background:"#25D366", color:"white", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border:"none"}}>💚 Invite Friend</button>)}
+{getClout(selectedUser.handle,"receive_invites") && !circleFamilyAccepted.includes(selectedUser.handle) && (<button onClick={()=>sendCircleInvite(selectedUser.handle,"family")} style={{background:"#ff4444", color:"white", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border:"none"}}>❤️ Invite Family</button>)}
+</div>
+<div style={{display:"flex", gap:"10px", justifyContent:"center", marginTop:"10px", flexWrap:"wrap"}}>
+{(selectedUser.pay_link || selectedUser.pay_handle) && getClout(selectedUser.handle,"pay_you") && (<button onClick={()=> window.open(selectedUser.pay_link || `https://pay.capitecbank.co.za/${selectedUser.pay_handle}`, '_blank')} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border:"none"}}>💰 Pay Me</button>)}
+{getClout(selectedUser.handle,"visit_you") && (<button onClick={()=>handlePublicVisitMe(selectedUser)} style={{background:"#0a84ff", color:"white", fontWeight:"900", padding:"10px 18px", borderRadius:"20px", border:"none"}}>🗺️ Visit Me</button>)}
+</div>
+{selectedUser.location && <div style={{color:"#888", fontSize:"11px", marginTop:"8px"}}>📍 {selectedUser.location}</div>}
+</div>
+)}
+</div>
+{/* ITEMS - FULL IMAGE BACKGROUND */}
+<div style={{padding:"12px"}}>
+  <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}>
+        <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For Sale ({splitAssets(selectedUserProducts).forSale.length})</button>
+    <button onClick={()=>{setBancTab("worthhub"); setHubPlaying(null);}} style={{flex:1, background: bancTab==="worthhub" ? "#D4AF37" : "#222", color: bancTab==="worthhub" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>👑 Worth Hub ({hubProof.length})</button>
+    
+  </div>
+  {bancTab==="worthhub" && (
+<div>
+  {!canViewPrivate(selectedUser.handle) ? (
+        <div style={{background:"#111", border:"1px solid #333", borderRadius:"14px", padding:"24px 12px", textAlign:"center", color:"#ccc", fontSize:"12px", fontWeight:"700"}}>🔒 Worth Hub is locked<br/>House is CLOSED or you don't Follow @{selectedUser.handle} as Leader yet<br/><button onClick={()=>toggleFollowLeader(selectedUser.handle)} style={{background:"#D4AF37", color:"black", border:"none", padding:"12px 20px", borderRadius:"20px", fontWeight:"900", marginTop:"12px"}}>{leaderFollows.some((f:any)=> f.follower_handle===myHandle && f.following_handle===selectedUser.handle) ? "✓ Following Leader" : "👑 Follow Leader to Unlock"}</button><div style={{fontSize:"10px", color:"#888", marginTop:"8px"}}>Owner can open it in Settings → CLOUT → PARTY ON</div></div>
+  ) : (
+  <>
+        <div style={{position:"sticky", top:0, zIndex:40, background:"#000", borderRadius:"16px", overflow:"hidden", border:"1px solid #333", marginBottom:"10px"}}>
+      {hubCurrent ? (
+        hubCurrent.file_type==="video" ? (
+          <video key={hubCurrent.id} src={getLiveDriveUrl(hubCurrent)} controls autoPlay playsInline onPlay={()=>addWorthView(hubCurrent.id)} style={{width:"100%", height: hubCollapsed ? "50vh" : "80vh", objectFit:"contain", background:"#000", transform:`rotate(${hubRotate}deg)`}} onTimeUpdate={(e:any)=>{ if(isLockedPreview(hubCurrent) && e.target.currentTime>30){ e.target.currentTime=30; e.target.pause(); alert("Preview over — 30 sec only bro. Buy / Subscribe to hear full."); } }} />
+        ) : hubCurrent.file_type==="photo" ? (
+          <img src={getLiveDriveUrl(hubCurrent)} alt={hubCurrent.title} style={{width:"100%", height: hubCollapsed ? "50vh" : "80vh", objectFit:"contain", background:"#000", transform:`rotate(${hubRotate}deg)`}} />
+        ) : (
+          <div style={{height: hubCollapsed ? "50vh" : "80vh", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"16px", textAlign:"center", transform:`rotate(${hubRotate}deg)`}}>
+            <div style={{fontSize:"64px"}}>🎵</div>
+            <div style={{fontWeight:"900", fontSize:"16px", marginTop:"8px"}}>{hubCurrent.title}</div>
+            <div style={{color:"#888", fontSize:"12px"}}>{displayNameOf(hubCurrent.owner_handle)} • {hubCurrent.category}</div>
+            <audio key={hubCurrent.id} src={getLiveDriveUrl(hubCurrent)} controls autoPlay onPlay={()=>addWorthView(hubCurrent.id)} style={{width:"100%", marginTop:"16px"}} onTimeUpdate={(e:any)=>{ setPlayerPos(e.target.currentTime); if(isLockedPreview(hubCurrent) && e.target.currentTime>30){ e.target.currentTime=30; e.target.pause(); } }} />
+            {isLockedPreview(hubCurrent) && <div style={{color:"#ffaa00", fontSize:"12px", fontWeight:"900", marginTop:"8px"}}>🔒 Preview 0:00 — 0:30 • Buy to unlock full</div>}
+          </div>
+        )
+      ) : (
+        <div style={{height:"50vh", display:"flex", alignItems:"center", justifyContent:"center", color:"#666", textAlign:"center", padding:"20px"}}>No proof yet —<br/>this creator hasn't uploaded yet</div>
+      )}
+      <div style={{position:"absolute", right:"8px", top:"40%", display:"flex", flexDirection:"column", gap:"8px"}}>
+        <button onClick={()=>setHubCollapsed(!hubCollapsed)} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"white", border:"1px solid #555", fontSize:"16px"}}>{hubCollapsed ? "🔼" : "🔽"}</button>
+        <button onClick={()=>setHubRotate((hubRotate+90)%360)} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"#D4AF37", border:"1px solid #D4AF37", fontSize:"16px"}}>🔄</button>
+        <button onClick={()=>{ if(hubCurrent) openPlayer(hubCurrent); }} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"white", border:"1px solid #555", fontSize:"16px"}}>⛶</button>
+      </div>
+    </div>
+    {hubCurrent && (
+      <div style={{padding:"6px 4px 10px"}}>
+        <div style={{fontWeight:"900", fontSize:"15px"}}>{hubCurrent.title} {isLockedPreview(hubCurrent) && <span style={{color:"#ffaa00", fontSize:"11px"}}>🔒 PREVIEW</span>}</div>
+        <div style={{fontSize:"12px", color:"#888"}}>{displayNameOf(hubCurrent.owner_handle)} • {hubCurrent.category}</div>
+        <div style={{display:"flex", gap:"8px", marginTop:"10px"}}>
+          <button onClick={()=>{ const idx=hubShown.findIndex((x:any)=>x.id===hubCurrent.id); const n=hubShown[(idx+1)%hubShown.length]; if(n) playHub(n); }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>⏭️ Next</button>
+          <button onClick={()=>{ const idx=hubShown.findIndex((x:any)=>x.id===hubCurrent.id); const p=hubShown[(idx-1+hubShown.length)%hubShown.length]; if(p) playHub(p); }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>⏮️ Prev</button>
+          <button onClick={()=>shareWorth(hubCurrent)} style={{flex:1, background:"#1877F2", color:"white", border:"none", padding:"10px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>📤 Share</button>
+        </div>
+        <div style={{fontSize:"11px", color:"#888", textAlign:"center", marginTop:"6px"}}>👁 {(worthCounts[hubCurrent.id]?.views||0)} • ❤️ {(worthCounts[hubCurrent.id]?.loves||0)} • 👍 {(worthCounts[hubCurrent.id]?.likes||0)}</div>
+        {isLockedPreview(hubCurrent) && <button onClick={()=>buyHubTrack(hubCurrent)} style={{width:"100%", background:"#D4AF37", color:"black", padding:"12px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"8px"}}>💰 Buy / Subscribe — Unlock Full</button>}
+      </div>
+    )}
+    <div style={{display:"flex", gap:"8px", overflowX:"auto", paddingBottom:"6px"}}>
+      {hubFolders.map((f:any)=>(
+        <button key={f} onClick={()=>setHubFolder(f)} style={{whiteSpace:"nowrap", background: hubFolder===f ? "#D4AF37" : "#222", color: hubFolder===f ? "black" : "white", border:"none", padding:"8px 14px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>📁 {f} ({f==="All" ? hubProof.length : hubProof.filter((p:any)=>(p.category||"Music")===f).length})</button>
+      ))}
+    </div>
+    <div style={{paddingBottom:"90px"}}>
+      {hubShown.map((p:any)=>{
+        const c = worthCounts[p.id] || {views:0, loves:0, likes:0};
+        const locked = isLockedPreview(p);
+        const isActive = hubCurrent?.id===p.id;
+        return (
+          <div key={p.id} onClick={()=>playHub(p)} style={{background: isActive ? "#1a1a00" : "#111", border: isActive ? "1px solid #D4AF37" : "1px solid #333", borderRadius:"14px", padding:"12px", marginBottom:"8px", display:"flex", gap:"10px", alignItems:"center", cursor:"pointer"}}>
+            <div style={{width:"48px", height:"48px", borderRadius:"10px", background:"#222", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"22px"}}>{p.file_type==="video" ? "🎬" : p.file_type==="photo" ? "🖼️" : "🎵"}</div>
+            <div style={{flex:1, minWidth:0}}>
+              <div style={{fontWeight:"900", fontSize:"13px", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{p.title} {isActive && "▶️"}</div>
+              <div style={{fontSize:"11px", color:"#888"}}>{p.category} • 👁 {c.views} • ❤️ {c.loves} • 👍 {c.likes}</div>
+            </div>
+            <button onClick={(e)=>{e.stopPropagation(); playHub(p);}} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 10px", borderRadius:"10px", fontWeight:"900", fontSize:"11px"}}>▶️ Preview</button>
+            {(p.file_type==="music" || p.category==="Music") && <button onClick={(e)=>{e.stopPropagation(); locked ? buyHubTrack(p) : playHub(p);}} style={{background: locked ? "#D4AF37" : "#00ff88", color:"black", border:"none", padding:"8px 10px", borderRadius:"10px", fontWeight:"900", fontSize:"11px"}}>{locked ? "💰 Buy" : "✅ Owned"}</button>}
+            <button onClick={(e)=>{e.stopPropagation(); shareWorth(p);}} style={{background:"#1877F2", color:"white", border:"none", padding:"8px 10px", borderRadius:"10px", fontWeight:"900", fontSize:"11px"}}>📤</button>
+          </div>
+        );
+      })}
+      {hubShown.length===0 && <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No uploads in this folder yet</div>}
+    </div>
+  </>
+  )}
+</div>
+)}
+
+{bancTab==="forSale" && (<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px"}}>
+  {splitAssets(selectedUserProducts).forSale.map((p)=>(
+<div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:selectedUser.email, owner_handle:selectedUser.handle, isMine:false, status:p.status})} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: p.status==="pending" ? "1px solid #FF3B30" : p.status==="not_for_sale" ? "1px solid #FF7A00" : "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
+<img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", filter: p.status==="pending" ? "grayscale(80%)" : "none"}}/>
+<div style={{position:"absolute", inset:0, background:"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 35%, transparent 55%)"}}/>
+<div style={{position:"absolute", top:"6px", left:"6px", background: getStatusBadge(p.status).bg, color: getStatusBadge(p.status).color, fontSize:"8px", fontWeight:"900", padding:"3px 6px", borderRadius:"10px", border:"1px solid currentColor", zIndex:2}}>{getStatusBadge(p.status).text}</div>
+{p.status==="pending" && <div style={{position:"absolute", inset:0, background:"rgba(255,0,0,0.15)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:2}}><div style={{background:"#FF3B30", color:"white", fontWeight:"900", padding:"4px 10px", borderRadius:"20px", fontSize:"12px"}}>PENDING</div></div>}
+{p.status==="not_for_sale" && <div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:2}}><div style={{background:"#FF7A00", color:"black", border:"1px solid #FF7A00", fontWeight:"900", padding:"4px 10px", borderRadius:"20px", fontSize:"12px"}}>NOT FOR SALE</div></div>}
+<div style={{position:"absolute", bottom:0, left:0, right:0, padding:"10px 8px 8px", zIndex:3}}>
+<div style={{fontSize:"12px", fontWeight:"bold", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", color:"white", textShadow:"0 1px 3px black"}}>{p.title}</div>
+<div style={{fontWeight:"900", color: p.status==="pending" ? "#FF3B30" : p.status==="not_for_sale" ? "#FF7A00" : "#0A84FF", fontSize:"14px", textShadow:"0 1px 3px black"}}>${Number(p.price).toFixed(2)}</div>
+<div style={{fontSize:"9px", color:"#ccc", marginTop:"2px"}}>Tap to zoom + make offer 🔍</div>
+</div>
+</div>
+))}
+</div>)}
+</div>
+</div>
+)}
+{isAdmin && view==="admin" && (
+  <div style={{padding:"15px", background:"black", color:"white", minHeight:"100dvh"}}>
+    <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+      <div style={{fontWeight:"900", fontSize:"20px", color:"#D4AF37"}}>👑 ADMIN HUB</div>
+      <button onClick={()=>setView("settings")} style={{background:"#222", color:"white", padding:"8px 14px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Back</button>
+    </div>
+    <div style={{fontSize:"11px", color:"#aaa", marginTop:"4px"}}>@drevanwyk1 ONLY • Live from Supabase • {adminPendingMembers.length} signups • {adminPendingPayments.length} payments</div>
+    <button onClick={()=>loadAdminPending()} style={{background:"#111", color:"#D4AF37", padding:"10px", borderRadius:"8px", border:"1px solid #D4AF37", fontWeight:"900", width:"100%", marginTop:"12px"}}>🔄 Refresh Live</button>
+    <div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"14px", marginTop:"12px", background:"#001a0a"}}>
+  <div style={{color:"#00ff88", fontWeight:"900"}}>🧙 STORAGE MANAGER — LIFE WIZARD</div>
+  <div style={{color:"#aaa", fontSize:"11px", margin:"6px 0"}}>Step {wizardStep+1}/3 — Supabase + R2 live, not guesswork.</div>
+  <button onClick={()=>{loadGlobalStorage(); setWizardStep(0);}} style={{width:"100%", background:"#00ff88", color:"black", padding:"12px", borderRadius:"8px", border:"none", fontWeight:"900"}}>🔄 LOAD LIVE STORAGE</button>
+  <div style={{color:"white", fontSize:"12px", marginTop:"10px"}}>
+    R2 (Edge Function truth): {(r2Total/1024/1024/1024).toFixed(2)} GB / 9.90 GB<br/>
+    Supabase R2 files sum: {(globalSupa/1024/1024/1024).toFixed(2)} GB<br/>
+    Users on R2: {(globalR2/1024/1024).toFixed(1)} MB tracked • On Cloudinary SSD: {globalCloudUsers} users (their 25GB, not yours)<br/>
+    {r2Total > 9.9*1024*1024*1024 ? "🛑 GLOBAL CAP HIT — R2 uploads BLOCKED" : "✅ Under cap — uploads open"}
+  </div>
+  {wizardStep===0 && <button onClick={()=>setWizardStep(1)} style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", marginTop:"8px", fontWeight:"900"}}>Next → Check Orphans</button>}
+  {wizardStep===1 && <div style={{color:"#ffaa00", fontSize:"11px", marginTop:"8px"}}>Orphans = files in R2 with no product/proof. Scroll down to R2 Manager below, delete red orphans. <button onClick={()=>setWizardStep(2)} style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", marginTop:"8px", fontWeight:"900"}}>Next → Cap Check</button></div>}
+  {wizardStep===2 && <div style={{color:"#00ff88", fontSize:"11px", marginTop:"8px"}}>Cap = 9.9GB hard. At 9.9GB, presign + insert both block. Delete orphans or users must plug SSD. <button onClick={()=>setWizardStep(0)} style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", marginTop:"8px", fontWeight:"900"}}>↺ Restart Wizard</button></div>}
+</div>
+    <div style={{fontWeight:"900", marginTop:"16px"}}>📝 Pending Signups</div>
+    {adminPendingMembers.length===0 && (<div style={{color:"#666", fontSize:"12px", marginTop:"8px"}}>No pending signups</div>)}
+    {adminPendingMembers.map((m:any)=>(<div key={m.id} style={{background:"#111", border:"1px solid #333", padding:"12px", borderRadius:"12px", marginTop:"8px"}}>
+      <div style={{fontWeight:"900"}}>{m.handle} • {m.plan} • #{m.member_number || "—"}</div>
+      <div style={{fontSize:"11px", color:"#aaa"}}>📅 Signed up {fmtDate(m.created_at)} · {ageText(m.created_at)}</div>
+      <div style={{display:"flex", gap:"8px", marginTop:"8px"}}>
+        <button onClick={()=>adminApproveMember(m.id)} style={{flex:1, background:"#00ff88", color:"black", padding:"10px", borderRadius:"8px", fontWeight:"900", border:"none"}}>✅ APPROVE</button>
+        <button onClick={()=>adminRejectMember(m.id)} style={{flex:1, background:"#ff4444", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900", border:"none"}}>❌ REJECT</button>
+      </div>
+    </div>))}
+    <div style={{fontWeight:"900", marginTop:"16px"}}>💰 Pending Payments</div>
+    {adminPendingPayments.length===0 && (<div style={{color:"#666", fontSize:"12px", marginTop:"8px"}}>No pending payments</div>)}
+    {adminPendingPayments.map((p:any)=>(<div key={p.id} style={{background:"#111", border:"1px solid #333", padding:"12px", borderRadius:"12px", marginTop:"8px"}}>
+      <div style={{fontWeight:"900"}}>{p.handle} • R{p.amount} • {p.plan}</div>
+      <div style={{fontSize:"11px", color:"#aaa"}}>📅 Logged {fmtDate(p.created_at)} · {ageText(p.created_at)}</div>
+      <div style={{display:"flex", gap:"8px", marginTop:"8px"}}>
+        <button onClick={()=>adminApprovePayment(p.id)} style={{flex:1, background:"#00ff88", color:"black", padding:"10px", borderRadius:"8px", fontWeight:"900", border:"none"}}>✅ APPROVE</button>
+        <button onClick={()=>adminRejectPayment(p.id)} style={{flex:1, background:"#ff4444", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900", border:"none"}}>❌ REJECT</button>
+      </div>
+    </div>))}
+    {/* ===== WAKE SUPABASE + R2 MANAGER ===== */}
+<div style={{border:"2px solid #ff4444", borderRadius:"12px", padding:"14px", marginBottom:"12px", background:"#1a0a0a"}}>
+  <div style={{color:"#ff4444", fontWeight:"900", fontSize:"13px"}}>🚨 WAKE SUPABASE — If $hop is empty</div>
+  <div style={{color:"#888", fontSize:"11px", margin:"6px 0 10px"}}>Supabase Free sleeps after 7 days no activity. R2 does NOT sleep. If Supabase sleeps, $hop looks empty even though R2 files are still alive.</div>
+  <div style={{color:"white", fontWeight:"900", fontSize:"12px"}}>Status: {supaStatus}</div>
+  <button onClick={pingSupabase} style={{width:"100%", background:"#00ff88", color:"black", padding:"12px", borderRadius:"8px", border:"none", fontWeight:"900", marginTop:"8px"}}>📡 PING SUPABASE — Check if awake</button>
+  <button onClick={()=>window.open(`https://supabase.com/dashboard/project/${SUPABASE_PROJECT}`, "_blank")} style={{width:"100%", background:"#ff4444", color:"white", padding:"12px", borderRadius:"8px", border:"none", fontWeight:"900", marginTop:"8px"}}>↗️ OPEN SUPABASE → Tap RESUME PROJECT</button>
+  <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>That link opens your project in Supabase Dashboard. If it says PAUSED, tap Resume project, wait 2 min, then tap PING again.</div>
+</div>
+    <div style={{border:"2px solid #D4AF37", borderRadius:"12px", padding:"14px", marginBottom:"12px", background:"#0a0a00"}}>
+  <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px"}}>☁️ R2 LIVE STORAGE MANAGER</div>
+  <div style={{color:"#888", fontSize:"11px", margin:"6px 0 10px"}}>Live files in your R2 bucket. This is the truth — not what Supabase thinks. Orphan = file in R2 but no product in Banc = delete it to save space.</div>
+  <button onClick={loadR2Files} style={{width:"100%", background:"#D4AF37", color:"black", padding:"12px", borderRadius:"8px", border:"none", fontWeight:"900"}}>{r2Loading ? "Loading..." : "🔄 LOAD R2 FILES"}</button>
+  {r2Files.length>0 && (<div style={{color:"white", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>{r2Files.length} files • {(r2Total/1024/1024).toFixed(2)} MB total</div>)}
+  {r2Files.map((f:any)=>{
+    const inDB = products.some((p:any)=> (p.drive_file_id===f.key || p.img===f.url));
+    return (<div key={f.key} style={{display:"flex", gap:"8px", alignItems:"center", background:"#111", padding:"8px", borderRadius:"8px", marginTop:"8px", border: inDB ? "1px solid #222" : "1px solid #ff4444"}}>
+      <img src={f.url} style={{width:"48px", height:"48px", objectFit:"cover", borderRadius:"6px"}}/>
+      <div style={{flex:1, minWidth:0}}><div style={{color:"white", fontSize:"11px", wordBreak:"break-all"}}>{f.key}</div><div style={{color:"#888", fontSize:"10px"}}>{(f.size/1024).toFixed(0)} KB • {inDB ? "✅ Linked to a product" : "⚠️ ORPHAN — no product"}</div></div>
+      <button onClick={()=>deleteR2FileOnly(f.key)} style={{background:"#ff4444", color:"white", border:"none", padding:"8px 10px", borderRadius:"8px", fontWeight:"900"}}>🗑️</button>
+    </div>);
+  })}
+</div>
+    <button onClick={()=>setView("storage")} style={{width:"100%", background:"#222", color:"white", border:"1px solid #D4AF37", padding:"12px", borderRadius:"8px", fontWeight:"900", textAlign:"left", marginTop:"12px"}}>💾 Storage Manager — Drives + Quota →</button>
+  </div>
+)}
+  
+{view==="settings" && (
+<div style={{padding:"15px"}}>
+ 
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setView("profile")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>⚙️ $ETTING$</h2>
+<div style={{color:"#888", fontSize:"12px", marginLeft:"auto"}}>8 Pages</div><button onClick={()=>setIsLightMode(!isLightMode)} style={{background: theme.cardBg, border:"1px solid "+theme.cardBorder, color: theme.text, padding:"6px 10px", borderRadius:"20px", fontSize:"11px"}}>{isLightMode ? "☯︎ Dark" : "☯︎ Light"}</button>
+</div>
+
+<div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+<div style={{color:"white", fontWeight:"900", fontSize:"16px", marginBottom:"4px"}}>{email?.split("@")[0] || "user"}</div>
+<div style={{color:"#888", fontSize:"12px"}}>{email}</div>
+<div style={{color:"#D4AF37", fontWeight:"900", marginTop:"8px"}}>$ {Number(totalWorth||0).toFixed(0)} WORTH</div>
+</div>
+
+<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"12px", marginBottom:"16px", ...smoothGridStyle}}>
+<button onClick={()=>setView("about")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>ℹ️<br/>About<br/><span style={{fontSize:"11px", color:"#888"}}>$1M</span></button>
+<button onClick={()=>setView("clout")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👀<br/>Clout<br/><span style={{fontSize:"11px", color:"#888"}}>Visibility</span></button>
+<button onClick={()=>askPinForRoom("privacy", lockSettings)} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>🔒<br/>Privacy<br/><span style={{fontSize:"11px", color:"#888"}}>& Safety</span></button>
+<button onClick={()=>setView("blocked")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>🚫<br/>Blocked<br/><span style={{fontSize:"11px", color:"#888"}}>({blockedHandles.length}) Users</span></button>
+<button onClick={()=>setView("notifTones")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>🔔<br/>Tones<br/><span style={{fontSize:"11px", color:"#888"}}>Notification</span></button>
+<button onClick={()=>setView("storage")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💾<br/>Storage<br/><span style={{fontSize:"11px", color:"#888"}}>$SD</span></button>
+<button onClick={()=>setView("bank")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>🏦<br/>$1M<br/><span style={{fontSize:"11px", color:"#888"}}>Banc</span></button>
+<button onClick={()=>setView("worthprices")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>My<br/><span style={{fontSize:"11px", color:"#888"}}>Worth</span></button>
+</div>
+</div>)}
+  {view==="storage" && (<div style={{padding:"15px"}}><div style={{display:"flex", gap:"10px", alignItems:"center", marginBottom:"12px"}}><button onClick={()=>goBackInApp()} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>💾 My Storage</h2></div><div style={{color:"#888", fontSize:"11px", marginBottom:"12px"}}>Drive 1 = Default.</div><div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"12px", padding:"12px", marginBottom:"10px"}}><div style={{color:"#D4AF37", fontWeight:"900"}}>TOTAL: {worthDrives.reduce((s:any,d:any)=>s+Number(d?.quota_used_gb || 0),0).toFixed(1)}GB used / {worthDrives.reduce((s:any,d:any)=>s+Number(d?.quota_total_gb || 15),0)}GB</div><div style={{fontSize:"11px", color:"#888"}}>Total space - all Drives.</div></div>
+    {/* ===== STEP 1 - BYO SSD - TOP OF STORAGE TAB - GOOGLE 6 DRIVES STAY BELOW, DO NOT DELETE ===== */}
+<div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"14px", marginBottom:"12px", background:"#001a0a"}}>
+  <div style={{color:"#00ff88", fontWeight:"900", fontSize:"14px"}}>⚡ Plug In YOUR 25GB $SD FREE)</div>
+  <div style={{color:"#aaa", fontSize:"11px", margin:"6px 0 10px"}}>You're in Control.</div>
+  <button onClick={()=>window.open("https://cloudinary.com/users/register/free","_blank")} style={{width:"100%", background:"#00ff88", color:"black", padding:"12px", borderRadius:"8px", border:"none", fontWeight:"900"}}>☁️ Get $IM $torage Drive 25GB Free →</button>
+  <input value={myCloudName} onChange={(e)=>setMyCloudName(e.target.value)} placeholder="Cloud Name — e.g. uaop26pw" style={{width:"100%", background:"#111", color:"white", border:"1px solid #333", padding:"12px", borderRadius:"8px", marginTop:"10px", marginBottom:"10px"}} />
+  <input value={myCloudPreset} onChange={(e)=>setMyCloudPreset(e.target.value)} placeholder="im_upload" style={{width:"100%", background:"#111", color:"white", border:"1px solid #333", padding:"12px", borderRadius:"8px", marginBottom:"10px"}} />
+  <button onClick={saveMySSD} disabled={myCloudSaving} style={{width:"100%", background: myCloudName ? "#00ff88" : "#222", color: myCloudName ? "black" : "#888", padding:"12px", borderRadius:"8px", border:"none", fontWeight:"900"}}>{myCloudSaving ? "Saving..." : myCloudName ? `✅ Save My SSD — ${myCloudName}` : "Save My SSD"}</button>
+  {myCloudName ? <div style={{color:"#00ff88", fontSize:"11px", marginTop:"8px", fontWeight:"900"}}>● SSD Connected: {myCloudName} / {myCloudPreset}</div> : <div style={{color:"#ffaa00", fontSize:"11px", marginTop:"8px"}}>○ No SSD yet — 100MB only</div>}
+</div>
+{/* ===== OLD GOOGLE DRIVES - 6x IDE DRIVES - KEEP FOR LATER - DO NOT DELETE - STARTS NEXT LINE ===== */}
+{isAdmin && (<>
+{[1,2,3,4,5,6].map((slot:number)=>{ const d = worthDrives.find((x:any)=>x.slot===slot); const used =
+Number(d?.quota_used_gb || 0); const total = Number(d?.quota_total_gb || 15); const pct = Math.min(100, (used/total)*100); return (<div key={slot} style={{background:"#111", border: d?.is_default ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}><div style={{display:"flex", justifyContent:"space-between"}}><b>{d ? (d.drive_label||"Drive "+slot) : "Drive "+slot+" — Empty"}</b><span style={{fontSize:"11px", color:"#D4AF37"}}>{d?.is_default ? "⭐ DEFAULT" : ""}</span></div><div style={{fontSize:"11px", color:"#888"}}>{d ? d.gmail : "Not connected"}</div><div style={{height:"8px", background:"#222", borderRadius:"10px", marginTop:"8px", overflow:"hidden"}}><div style={{width: pct+"%", height:"100%", background: pct>=93 ? "#ff4444" : pct>=80 ? "#ffaa00" : "#D4AF37"}}></div></div><div style={{fontSize:"11px", color: pct>=93 ? "#ff4444" : "#888", marginTop:"4px"}}>{used.toFixed(1)}GB / {total}GB {pct>=93 ? "⚠️ FULL — connect another Drive" : pct>=80 ? "⚠️ Almost full" : ""}</div>{d ? (<button onClick={()=>disconnectDrive(slot)} style={{marginTop:"8px", background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>{d.is_default ? "Replace Default" : "Disconnect"}</button>) : (<button onClick={()=>connectDriveAuto(slot)} style={{marginTop:"8px", background:"#D4AF37", color:"black", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", border:"none"}}>+ Connect Gmail Drive</button>)}</div>); })}
+<div style={{color:"#888", fontSize:"11px", textAlign:"center"}}>Allow quota from Drive.</div>
+  </>)}
+</div>)}
+{view==="bank" && (<div style={{padding:"15px"}}><div style={{display:"flex", gap:"10px", alignItems:"center", marginBottom:"12px"}}><button onClick={()=>setView("settings")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🏦 Bank Account</h2></div><div style={{color:"#888", fontSize:"11px", marginBottom:"12px"}}>Withdrawals go here. Peach sends to this account. Make sure it matches your ID name.</div>
+<input placeholder="Bank name — Capitec / FNB / Standard" value={bankName} onChange={e=>setBankName(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}/><input placeholder="Account number" value={bankAccount} onChange={e=>setBankAccount(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}/><input placeholder="Account holder name" value={bankHolder} onChange={e=>setBankHolder(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}/><input placeholder="Branch code (optional)" value={bankBranch} onChange={e=>setBankBranch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"12px", marginBottom:"12px"}}/>
+<button onClick={saveBankAccount} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>💾 Save Bank Account</button></div>)}
+{view==="worthprices" && (<div style={{padding:"15px"}}><div style={{display:"flex", gap:"10px", alignItems:"center", marginBottom:"12px"}}><button onClick={()=>setView("settings")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>👑 My Worth Prices</h2></div><div style={{color:"#888", fontSize:"11px", marginBottom:"12px"}}>YOU decide what you're worth. Fan pays this → you get 75%, Worth Hub gets 25%. R0 = Free.</div>
+{["Music","Video","Art","Coding","Bricklayer","Sports","Cooking","Business"].map((cat:string)=>{ const pg = worthPages.find((x:any)=>x.category===cat); return (<div key={cat} style={{background:"#111", border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"10px", display:"flex", gap:"8px", alignItems:"center"}}><div style={{flex:1}}><b>{cat}</b><div style={{fontSize:"11px", color:"#888"}}>Current: R{Number(pg?.price||0).toFixed(2)} / month</div></div><input type="number" min={0} placeholder="R" defaultValue={pg?.price||0} id={"price-"+cat} style={{width:"90px", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"10px"}}/><button onClick={()=>saveWorthPrice(cat)} style={{background:"#D4AF37", color:"black", padding:"10px 14px", borderRadius:"10px", border:"none", fontWeight:"900"}}>Save</button></div>); })}
+</div>)}
+{view==="clout" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setView("settings")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>👑 CLOUT</h2></div>
+<div style={{color:"#888", fontSize:"12px", marginBottom:"15px"}}>You decide what shows on YOUR profile. OFF = button disappears for everyone.</div>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px", marginBottom:"8px"}}>🔒 WHO CAN VIEW YOUR PRIVATE ASSETS?</div>
+
+  <div style={{background:"#0a0a00", border: getClout(myHandle,"party_open") ? "2px solid #00ff88" : "2px solid #ff4444", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}><div style={{fontWeight:"900", fontSize:"14px", color: getClout(myHandle,"party_open") ? "#00ff88" : "#ff4444"}}>{getClout(myHandle,"party_open") ? "🎉 PARTY ON — House is OPEN" : "🔒 PARTY OFF — House is CLOSED"}</div><div style={{fontSize:"11px", color:"#888", margin:"6px 0 10px"}}>Only your Followers who follow YOU as Leader can see your Private. Friend / Family / Buyer / $eller does NOT unlock it. They must Follow you as Leader too.</div><button onClick={()=>toggleClout("party_open")} style={{width:"100%", background: getClout(myHandle,"party_open") ? "#ff4444" : "#00ff88", color: getClout(myHandle,"party_open") ? "white" : "black", padding:"12px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{getClout(myHandle,"party_open") ? "END PARTY — Lock Everyone Out" : "OPEN HOUSE — Let Followers In"}</button></div>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px", margin:"14px 0 8px"}}>⭕ WHO CAN CONTACT / FOLLOW / PAY YOU?</div>
+{[["receive_invites","Receive Circle Invites?","Invite Friend / Family buttons on your profile"],["follow_buyer","Follow you as Buyer?","Follow Buyer button"],["follow_seller","Follow you as Seller?","Follow $eller button"],["follow_leader","Follow you as Leader?","Follow Leader button"],["pay_you","Pay you?","💰 Pay Me button"],["visit_you","Visit You?","🗺️ Visit Me button"]].map((r:any)=>(
+<div key={r[0]} style={{display:"flex", justifyContent:"space-between", alignItems:"center", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222"}}><div><div style={{fontWeight:"900", fontSize:"13px"}}>{r[1]}</div><div style={{fontSize:"11px", color:"#888"}}>{r[2]}</div></div><button onClick={()=>toggleClout(r[0])} style={{background: getClout(myHandle, r[0]) ? "#00ff88" : "#222", color: getClout(myHandle, r[0]) ? "black" : "white", padding:"8px 14px", borderRadius:"20px", border:"none", fontWeight:"900", fontSize:"12px"}}>{getClout(myHandle, r[0]) ? "ON" : "OFF"}</button></div>))}
+</div>
+)}
+{view==="about" && (
+<div style={{padding:"16px", background:"#0a0a0a", color:"white", lineHeight:1.6, paddingBottom:"90px"}}>
+
+{/* BACK - GOES TO WHERE YOU WERE BEFORE */}
+<button onClick={()=>goBackInApp()} style={{background:"#111", color:"white", border:"1px solid #333", padding:"8px 16px", borderRadius:"20px", fontWeight:"900", cursor:"pointer"}}>← Back</button>
+
+{/* TOP */}
+<div style={{textAlign:"center", padding:"20px 0"}}>
+<h1 style={{fontSize:"32px", margin:0, color:"#FFD700"}}>$IM WORTH</h1>
+<p style={{fontSize:"16px", margin:"6px 0", color:"#ccc"}}>I Know My Worth. Now I Can Prove It.</p>
+<p style={{fontSize:"13px", color:"#999"}}>A bank for assets, not just cash.</p>
+</div>
+
+{/* WHAT IS IT */}
+<h2 style={{color:"#FFD700"}}>What Is $IM Worth?</h2>
+<p>Most people say "I Know My Worth" but they cannot prove it. $IM Worth lets you prove it.</p>
+<p>You post all your valuables, you put a price on them, and the app auto calculates how much you are worth. It is basically like a bank for assets instead of cash.</p>
+<p>In other banks, they decide your worth. They subtract and make you less worth. With SIM Worth, nobody is truly broke or worthless, and YOU decide your own worth.</p>
+
+<div style={{background:"#1a1a1a", border:"1px solid #FFD700", borderRadius:"12px", padding:"14px", margin:"14px 0"}}>
+<b style={{color:"#FFD700"}}>Example:</b>
+<p style={{margin:"6px 0"}}>You can have zero in a bank, but you own a $1m dollar house and a $1m dollar farm. That makes you broke in a bank, but in SIM Banc you are shown as a multi millionaire, which you really are.</p>
+</div>
+
+<p>So you can trade or get cash from other Asset holders on SIM Worth. It's also great for unemployment, people looking for entrepreneurs with big assets and companies to find jobs directly from the owners instead of going through assistants.</p>
+
+{/* ALL IN ONE */}
+<h2 style={{color:"#FFD700"}}>One App. Everything You Need.</h2>
+<ul style={{paddingLeft:"18px"}}>
+<li><b>Banking:</b> Your Worth, your assets, your value in one place.</li>
+<li><b>Dating:</b> Meet real people with real worth, not just photos.</li>
+<li><b>Buy and Sell:</b> Sell anything, from your shop to your farm.</li>
+<li><b>Offline Bluetooth Chat:</b> Chat when you have no data or wifi. No data needed with BT chat.</li>
+<li><b>SIM Maps:</b> Offline map plugin to view someone's location instantly to meet.</li>
+<li><b>Smart Calculator:</b> Not just for school. For business and kitchen. Figure out how many tea or table spoons is in a certain amount of grams.</li>
+<li><b>Notepad That Reads Back:</b> Your notepad can read back your notes offline. Good for the blind.</li>
+<li><b>Notes Never Lost:</b> Your notepad always keeps your notes safe, even if you delete the app or lose your phone.</li>
+</ul>
+
+{/* PROTECTION */}
+<h2 style={{color:"#FFD700"}}>Great Account Protection - WORTH PIN</h2>
+<p>Even if you lost your phone, locked in, and your email is also logged in on Chrome to reset password, you still need the WORTH PIN.</p>
+<ul style={{paddingLeft:"18px"}}>
+<li>Your tabs are lockable with PIN too.</li>
+<li>Even if someone is in your app, they cannot access what you have locked separately in the app.</li>
+<li>You can log into another device and kick all devices out that are logged into your account.</li>
+</ul>
+
+{/* SIM BANC */}
+<h2 style={{color:"#FFD700"}}>$IM Banc - 4 Blocks Inside House</h2>
+<p>$IM Banc lives in your House. Nobody else sees it. Customers only see your Shop list.</p>
+<p><b>1. Policy $tatement</b> - Gold / $ilver / Brons • Total payments add to Worth • Cannot delete / edit</p>
+<p><b>2. $hop $tatement</b> - 1 row = 1 SOLD item • Delete whole row only</p>
+<p><b>3. $IM Will</b> - Pick asset → Pick handle → Last message • Stays even if Policy lapses • Up to 6 people</p>
+<p><b>4. Memory Cross ✝️</b> - Coming soon</p>
+<div style={{background:"#1a1a1a", borderRadius:"12px", padding:"14px"}}>
+<p style={{margin:0}}><b style={{color:"#FFD700"}}>GOLD PLAN:</b> R600 once to unlock R10k cover, then R100 per month to keep it. Numbers 1-30.</p>
+<p style={{margin:"8px 0 0 0"}}><b style={{color:"#C0C0C0"}}>SILVER PLAN:</b> R300 once to unlock R5k cover, then R50 per month to keep it. Numbers 1-60.</p>
+<p style={{margin:"8px 0 0 0"}}><b style={{color:"#CD7F32"}}>BRONS PLAN - COMING SOON:</b> R20pm only for funeral tent, chairs and pots. Investment not made yet.</p>
+<p style={{margin:"8px 0 0 0", fontSize:"13px", color:"#ccc"}}>Golden Rule: always lowest freed number. Lapse = 2 months no approved payment. Claim = AT BRANCH ONLY.</p>
+</div>
+
+{/* WILL */}
+<h2 style={{color:"#FFD700"}}>Setup Your Will In SIM Worth</h2>
+<p>You never lose your Worth. You can setup a Will in SIM Worth so you decide what happens with your assets when you leave them behind.</p>
+<p>You can put up to <b>6 people</b> in your Will as proof for what you want to happen with your assets.</p>
+
+{/* FOUNDER - HARD CODED */}
+<div style={{background:"#1a1a0a", border:"1px solid #FFD700", borderRadius:"12px", padding:"14px", marginTop:"20px", textAlign:"center"}}>
+<div style={{fontSize:"28px"}}>👑</div>
+<div style={{color:"#FFD700", fontWeight:"900", fontSize:"18px", marginTop:"6px"}}>Dré Van Wyk</div>
+<div style={{color:"#ccc", fontSize:"13px"}}>Founder & Creator of $IM WORTH</div>
+<p style={{color:"#999", fontSize:"12px", margin:"8px 0 0 0"}}>Built for Value. Built for People who know their Worth.</p>
+</div>
+
+{/* BOTTOM */}
+<div style={{textAlign:"center", marginTop:"24px", padding:"16px", borderTop:"1px solid #333"}}>
+<p style={{fontSize:"18px", color:"#FFD700", margin:0}}>You Decide Your Own Worth.</p>
+<p style={{fontSize:"13px", color:"#999"}}>Nobody is broke. Nobody is worthless.</p>
+<button onClick={()=>setView("feed")} style={{background:"#FFD700", color:"black", border:"none", padding:"12px 28px", borderRadius:"10px", fontWeight:"bold", fontSize:"16px", marginTop:"10px", cursor:"pointer"}}>JOIN $IM Banc</button>
+</div>
+
+<div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"20px"}}>SIM-WORTH v1.0 • Made for Your Worth</div>
+
+</div>
+)}
+{view==="blocked" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>goBackInApp()} style={{background:"#111", color:"white", border:"1px solid #333", padding:"8px 16px", borderRadius:"20px", fontWeight:"900", cursor:"pointer"}}>← Back</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🚫 Blocked & Reports</h2>
+</div>
+
+<div style={{display:"flex", gap:"8px", marginBottom:"14px"}}>
+<button onClick={()=>setBlockedTab("blocked")} style={{flex:1, background:blockedTab==="blocked"?"#D4AF37":"#111", color:blockedTab==="blocked"?"black":"white", padding:"10px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900"}}>🚫 Blocked ({blockedHandles.length})</button>
+<button onClick={()=>setBlockedTab("reports")} style={{flex:1, background:blockedTab==="reports"?"#ff4444":"#111", color:blockedTab==="reports"?"white":"white", padding:"10px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900"}}>🚩 Scam Reports ({scamReports.length})</button>
+</div>
+
+{blockedTab==="blocked" && (<>
+{blockedHandles.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"30px", background:"#111", padding:"20px", borderRadius:"12px"}}>Nobody blocked yet.<br/><span style={{fontSize:"11px"}}>Tap 🚩 on any profile → Block</span></div>}
+{blockedHandles.map((h:string)=>{
+  const p = profiles.find((x:any)=>x.handle===h);
+  return (
+  <div key={h} style={{display:"flex", gap:"10px", alignItems:"center", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222"}}>
+    <img src={p?.avatar} style={{width:"40px", height:"40px", borderRadius:"50%"}}/>
+    <div style={{flex:1}}><div style={{fontWeight:"900"}}>{p?.name || h}</div><div style={{fontSize:"11px", color:"#888"}}>{h}</div></div>
+    <button onClick={()=>unblockUser(h)} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 14px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>Unblock</button>
+  </div>);
+})}
+</>)}
+
+{blockedTab==="reports" && (<>
+{scamReports.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"30px", background:"#111", padding:"20px", borderRadius:"12px"}}>No scam reports yet.<br/><span style={{fontSize:"11px"}}>Tap 🚩 on any profile → Report as scam / illegal</span></div>}
+{scamReports.map((r:any, i:number)=>(
+  <div key={i} style={{background:"#1a0000", border:"1px solid #ff4444", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}>
+    <div style={{display:"flex", gap:"10px", alignItems:"center"}}>
+      <img src={r.avatar} style={{width:"40px", height:"40px", borderRadius:"50%"}}/>
+      <div style={{flex:1}}><div style={{fontWeight:"900"}}>{r.name || r.handle}</div><div style={{fontSize:"11px", color:"#888"}}>{r.handle}</div></div>
+            <button onClick={()=>unreport(r.handle, r.at)} style={{background:"#222", color:"white", border:"1px solid #ff4444", padding:"8px 12px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>↩️ Unreport</button>
+    </div>
+    <div style={{marginTop:"8px", fontSize:"12px"}}><b style={{color:"#ff4444"}}>🚩 {r.reason}</b>{r.item ? <> • Item: {r.item}</> : null}</div>
+    {r.note ? <div style={{fontSize:"12px", color:"#ccc", marginTop:"4px"}}>{r.note}</div> : null}
+    <div style={{fontSize:"10px", color:"#666", marginTop:"6px"}}>{new Date(r.at).toLocaleString()}</div>
+  </div>
+))}
+</>)}
+</div>
+)}
+  {view==="notifTones" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>goBackInApp()} style={{background:"#111", color:"white", border:"1px solid #333", padding:"8px 16px", borderRadius:"20px", fontWeight:"900", cursor:"pointer"}}>← Back</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🔔 Notification Tones</h2>
+</div>
+
+<div style={{color:"#888", fontSize:"12px", marginBottom:"14px"}}>Plays when you get a new Follow / Offer / Message while the app is open.</div>
+
+{/* MASTER ON/OFF */}
+<button onClick={()=>setNotifSoundOn(!notifSoundOn)} style={{width:"100%", background:notifSoundOn?"#00ff88":"#222", color:notifSoundOn?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"10px"}}>{notifSoundOn ? "🔊 Sound ON — tap to mute" : "🔇 Sound OFF — tap to turn on"}</button>
+
+{/* YOUR TONE */}
+<button onClick={()=>{ setNotifTone("custom"); playTone("custom"); }} style={{width:"100%", background:notifTone==="custom"?"#D4AF37":"#222", color:notifTone==="custom"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"8px"}}>{notifTone==="custom"?"✓ ":""}🎵 My Tone — notif.mp3 {notifTone==="custom"?"• Tap to hear again":""}</button>
+
+{/* FALLBACKS IF FILE MISSING */}
+<button onClick={()=>{ setNotifTone("beep"); playTone("beep"); }} style={{width:"100%", background:notifTone==="beep"?"#D4AF37":"#222", color:notifTone==="beep"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"8px"}}>{notifTone==="beep"?"✓ ":""}🔔 Beep (built-in, always works)</button>
+<button onClick={()=>{ setNotifTone("vibrate"); playTone("vibrate"); }} style={{width:"100%", background:notifTone==="vibrate"?"#D4AF37":"#222", color:notifTone==="vibrate"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"8px"}}>{notifTone==="vibrate"?"✓ ":""}📳 Vibrate only</button>
+<button onClick={()=>{ setNotifTone("silent"); }} style={{width:"100%", background:notifTone==="silent"?"#D4AF37":"#222", color:notifTone==="silent"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left"}}>{notifTone==="silent"?"✓ ":""}🔇 Silent</button>
+
+<div style={{color:"#666", fontSize:"11px", marginTop:"16px", textAlign:"center"}}>If My Tone doesn't play, the file is not in<br/>public/sounds/notif.mp3 — or you forgot npx cap sync android</div>
+</div>
+)}
+{view==="privacy" && (
+<div style={{padding:"15px"}}>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setView("settings")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🔒 PRIVACY & $AFETY</h2>
+</div>
+
+<div style={{color:"#888", fontSize:"12px", marginBottom:"15px"}}>Your house. Your keys. No key = no entry to your rooms.</div>
+
+
+
+<div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"14px", marginBottom:"12px", background:"#0a1a0f"}}>
+<div style={{color:"#00ff88", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🔑 WORTH PIN SETUP</div>
+<div style={{color:"#888", fontSize:"11px", marginBottom:"10px"}}>4 digits. Needed to open Buyer room, Seller room & Pay Me. Even if someone has your phone.</div>
+<input value={worthPinInput} onChange={e=>setWorthPinInput(e.target.value.replace(/[^0-9]/g,"").slice(0,4))} placeholder="New WORTH PIN (4 digits)" maxLength={4} inputMode="numeric" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+<input value={confirmPinInput} onChange={e=>setConfirmPinInput(e.target.value.replace(/[^0-9]/g,"").slice(0,4))} placeholder="Confirm WORTH PIN" maxLength={4} inputMode="numeric" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"10px"}} />
+<button onClick={async()=>{
+if(worthPinInput.length!==4) return alert("PIN must be 4 digits bro");
+if(worthPinInput!==confirmPinInput) return alert("PINs don't match bro");
+const { data: { user } } = await supabase.auth.getUser();
+const {error: saveError} = await supabase.from("worth_pins").upsert({ user_id: user?.id, pin_hash: await hashPin(worthPinInput) });
+const {error: saveInfoError} = await supabase.from("profiles").update({ id_number: idNumberInput, phone_number: phoneNumberInput }).eq("email", email);
+if(saveError || saveInfoError) return alert("Save failed. Try again.");
+alert("WORTH PIN locked in! 🔐 House is locked.");
+setWorthPinInput(""); setConfirmPinInput("");
+}} style={{width:"100%", background:"#00ff88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900"}}>SAVE WORTH PIN</button>
+</div>
+{/* ===== HOUSE LOCKS - STEP 1 ===== */}
+<div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", marginBottom:"12px", background:"#0a0a00"}}>
+  <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"14px", marginBottom:"4px"}}>🔒 HOUSE LOCKS</div>
+  <div style={{color:"#888", fontSize:"11px", marginBottom:"12px"}}>Turn ON = that room asks for WORTH PIN. Turn OFF = open. Changing any lock needs PIN. Strike 3 = kicked out.</div>
+
+  {[
+    {label:"💬 $IM", value:lockSim, set:setLockSim},
+{label:"👑 Worth", value:lockWorth, set:setLockWorth},
+{label:"📦 $tore", value:lockShop, set:setLockShop},
+{label:"🏛️ Banc", value:lockBanc, set:setLockBanc},
+  ].map((item:any, i:number)=>(
+    <div key={i} style={{display:"flex", justifyContent:"space-between", alignItems:"center", padding:"10px 0", borderBottom:"1px solid #222"}}>
+      <div style={{color:"white", fontWeight:"900", fontSize:"13px"}}>{item.label} <span style={{color:item.value?"#00ff88":"#888", fontSize:"11px"}}>{item.value?"LOCKED 🔒":"OPEN 🔓"}</span></div>
+            <button onClick={async()=>{ 
+        const pinTry = prompt("Enter WORTH PIN to change this lock:");
+        if(pinTry === null) return;
+        // Check against saved PIN in profile - for now check local worthPinInput / stored pin
+        // We will wire to Supabase in Step 2, for now use prompt + count fails
+        const { data: pinOk } = await supabase.rpc("verify_worth_pin", { p_pin_hash: await hashPin(pinTry) });
+if(!pinOk){
+          const fails = (parseInt(localStorage.getItem("sim_pin_fails")||"0") + 1);
+          localStorage.setItem("sim_pin_fails", String(fails));
+          if(fails >= 3){
+            localStorage.removeItem("sim_pin_fails");
+            alert("❌ STRIKE 3! YOU OUT! Log in again with email + password.");
+                        await supabase.auth.signOut();
+            setLoggedIn(false);
+            return;
+          }
+          alert(`❌ Wrong PIN! Strike ${fails}/3`);
+          return;
+        }
+        localStorage.setItem("sim_pin_fails", "0");
+        const nextVal = !item.value;
+item.set(nextVal);
+const key = item.label.includes("$IM") ? "sim_lock_sim"
+  : item.label.includes("Worth") ? "sim_lock_worth"
+  : item.label.includes("$tore") ? "sim_lock_shop"
+  : "sim_lock_banc";
+localStorage.setItem(key, nextVal ? "1" : "0");
+        alert(`${item.label} is now ${!item.value ? "LOCKED 🔒" : "OPEN 🔓"}`);
+      }} style={{background:item.value?"#00ff88":"#333", color:item.value?"black":"white", border:"none", padding:"8px 16px", borderRadius:"20px", fontWeight:"900", fontSize:"12px", cursor:"pointer"}}>
+        {item.value ? "ON" : "OFF"}
+      </button>
+    </div>
+  ))}
+
+  {/* SETTINGS - ALWAYS LOCKED, NO SWITCH */}
+  <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", padding:"10px 0"}}>
+    <div style={{color:"white", fontWeight:"900", fontSize:"13px"}}>⚙️ Settings / Privacy <span style={{color:"#00ff88", fontSize:"11px"}}>ALWAYS LOCKED 🔒</span></div>
+    <div style={{background:"#D4AF37", color:"black", padding:"8px 16px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>ALWAYS ON</div>
+  </div>
+  <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>Settings can never be turned off. If thief gets in here, whole house is gone.</div>
+</div>
+{/* ===== END HOUSE LOCKS ===== */}
+
+{/* ===== PAY ME - COLLAPSE ===== */}
+<div style={{border:"1px solid #333", borderRadius:"10px", padding:"10px", marginBottom:"10px", background:"#0a0a0a"}}>
+  <div onClick={()=>setShowPayMe(!showPayMe)} style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px", cursor:"pointer", display:"flex", justifyContent:"space-between"}}>
+    <span>💰 Pay Me Setup - $IM ₿anc</span><span>{showPayMe ? "^" : "v"}</span>
+  </div>
+  {showPayMe && (<div style={{marginTop:"8px"}}>
+    <select value={payMethod} onChange={e=>setPayMethod(e.target.value)} style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px", marginBottom:"8px"}}>
+      <option value="capitec">Capitec</option><option value="payshap">PayShap</option><option value="bank">EFT</option><option value="fnb">FNB</option><option value="custom">Custom Link</option>
+    </select>
+    <input value={payHandle} onChange={e=>setPayHandle(e.target.value)} placeholder="Enter PayShap 082..." style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px", marginBottom:"8px"}}/>
+    <input value={payLink} onChange={e=>setPayLink(e.target.value)} placeholder="Direct link https://..." style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px"}}/>
+    <button onClick={saveBio} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none", marginTop:"8px"}}>Save Pay Me ✓</button>
+  </div>)}
+</div>
+
+{/* ===== VISIT ME - COLLAPSE ===== */}
+<div style={{border:"2px solid #D4AF37", borderRadius:"12px", padding:"12px", marginBottom:"12px", background:"#111"}}>
+  <div onClick={()=>setShowVisitMe(!showVisitMe)} style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px", cursor:"pointer", display:"flex", justifyContent:"space-between"}}>
+    <span>📍 Visit Me Setup - SIM MAPS</span><span>{showVisitMe ? "^" : "v"}</span>
+  </div>
+  {showVisitMe && (<div style={{marginTop:"10px"}}>
+    <div style={{color:"#aaa", fontSize:"11px", marginBottom:"8px"}}>Type your HOUSE address exactly as it is on your gate. No GPS. No coordinates. This is what $IM Maps will open offline.</div>
+    <input value={streetAddress} onChange={e=>setStreetAddress(e.target.value)} placeholder="29 Hans Cloete Street" style={{width:"100%", background:"black", color:"white", border:"1px solid #D4AF37", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
+    <input value={suburb} onChange={e=>setSuburb(e.target.value)} placeholder="Suburb - e.g. Richmond" style={{width:"100%", background:"black", color:"white", border:"1px solid #D4AF37", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
+    <select value={cityDisplay || city} onChange={e=>{setCityDisplay(e.target.value); setCity(e.target.value.split(",")[0].trim());}} style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}>
+      <option value="">📍 Pick your city - City first</option>
+      {SA_CITIES.map(c=><option key={c} value={c}>{c}</option>)}
+    </select>
+    {streetAddress && suburb && city ? (
+      <div style={{background:"black", border:"1px solid #333", padding:"8px", borderRadius:"8px", fontSize:"12px", color:"#D4AF37", marginBottom:"8px"}}>
+        Will open in $IM Maps:<br/><b style={{color:"white"}}>{streetAddress}, {suburb}, {city}</b>
+      </div>
+    ) : null}
+    <button onClick={saveBio} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none"}}>Save Location ✓</button>
+    <button onClick={async()=>{
+      try{
+        const Geo = (window as any).Capacitor?.Plugins?.Geolocation;
+        let lat="", lng="";
+        if(Geo){
+          let perm:any=null; try{ perm = await Geo.checkPermissions(); }catch{}
+          if(perm?.location !== "granted"){ try{ perm = await Geo.requestPermissions(); }catch{} }
+          if(perm?.location !== "granted") return alert("Location blocked.\n\nSettings > Apps > SIM Worth > Permissions > Location = Allow");
+          const pos = await Geo.getCurrentPosition({ enableHighAccuracy:true, timeout:10000 });
+          lat = String(pos.coords.latitude); lng = String(pos.coords.longitude);
+        } else {
+          const p:any = await new Promise((res, rej)=>navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy:true, timeout:10000}));
+          lat = String(p.coords.latitude); lng = String(p.coords.longitude);
+        }
+        const SIM_MAPS_PACKAGE = "app.organicmaps.web.debug";
+        const intentUrl = `intent://maps?ll=${lat},${lng}&q=${lat},${lng}(My Location)&z=18#Intent;action=android.intent.action.VIEW;package=${SIM_MAPS_PACKAGE};scheme=geo;end`;
+        let opened = false;
+        const onHide = () => { opened = true; };
+        document.addEventListener("visibilitychange", onHide, { once: true });
+        window.addEventListener("blur", onHide, { once: true });
+        window.location.href = intentUrl;
+        setTimeout(()=>{
+          document.removeEventListener("visibilitychange", onHide);
+          window.removeEventListener("blur", onHide);
+          if(!opened) alert("Please install $IM Maps first.");
+        }, 1500);
+      }catch(e:any){ return alert("GPS failed: "+(e?.message||e)+"\n\nTurn Location ON in quick settings"); }
+    }} style={{width:"100%", background:"#222", border:"1px solid #D4AF37", color:"#D4AF37", padding:"10px", borderRadius:"8px", fontWeight:"900", marginTop:"8px"}}>📍 Get My Location - Show Me On $IM Maps</button>
+    <div style={{color:"#888", fontSize:"10px", marginTop:"8px", textAlign:"center"}}>Make sure $IM Maps has South Africa map downloaded once on WiFi, then Visit Me works with no data.</div>
+  </div>)}
+</div>
+
+<div onClick={()=>setShowIdPhone(!showIdPhone)} style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px", cursor:"pointer", display:"flex", justifyContent:"space-between"}}>
+<span>🔒 ID + Phone - Privacy</span><span>{showIdPhone ? "▲" : "▼"}</span>
+</div>
+{showIdPhone && (<div style={{marginTop:"10px"}}>
+  
+<div style={{border:"1px solid #333", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+<div style={{color:"white", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🪪 ID NUMBER</div>
+<input value={idNumberInput} onChange={e=>setIdNumberInput(e.target.value)} placeholder="ID Number (only you see this)" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+<div style={{color:"#888", fontSize:"11px"}}>Used only to prove it's you if you get kicked out. Never shown to other users.</div>
+</div>
+
+<div style={{border:"1px solid #333", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+<div style={{color:"white", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>📱 PHONE NUMBER</div>
+<input value={phoneNumberInput} onChange={e=>setPhoneNumberInput(e.target.value)} placeholder="Phone Number (only you see this)" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+<div style={{color:"#888", fontSize:"11px"}}>Used only to kick out thieves from another device. Never shown to other users.</div>
+</div>
+<div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+  <div style={{color:"white", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>👤 Display Name</div>
+<div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>Shows instead of {myHandle}. Any name, Capitals + $ symbols allowed, NO emojis. Once every 7 days. Handle + Email never change — people find you by Email first, then Handle, Name, Display Name.</div>
+  <input value={realNameInput} onChange={e=>setRealNameInput(e.target.value)} placeholder="e.g. Dré Van Wyk" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+  <button onClick={saveRealName} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px", borderRadius:"8px", border:"none"}}>Save Profile Name ✓</button>
+  <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>{realNameHint}</div>
+</div>
+<button onClick={async()=>{
+  const {error} = await supabase.from("profiles").update({ id_number: idNumberInput, phone_number: phoneNumberInput }).eq("email", email);
+  if(error) return showSafeError("Save failed. Try again.", error);
+  alert("ID + Phone Saved ✓ - For WORTH PIN recovery only");
+}} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px", borderRadius:"8px", border:"none", marginTop:"8px"}}>
+  Save ID + Phone ✓
+</button>
+</div>)}  
+<div style={{border:"2px solid #ff4444", borderRadius:"12px", padding:"14px", background:"#1a0a0a"}}>
+<div style={{color:"#ff4444", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🚨 KICK OUT ALL DEVICES</div>
+<div style={{color:"#888", fontSize:"11px", marginBottom:"10px"}}>Lost your phone? From another phone, enter your WORTH PIN to lock everyone out.</div>
+<input value={kickPinInput} onChange={e=>setKickPinInput(e.target.value.replace(/[^0-9]/g,"").slice(0,4))} placeholder="Enter WORTH PIN to kick out" maxLength={4} inputMode="numeric" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"10px"}} />
+<button onClick={async()=>{
+if(!kickPinInput) return alert("Enter your PIN bro");
+const { data: pinOk } = await supabase.rpc("verify_worth_pin", { p_pin_hash: await hashPin(kickPinInput) });
+if(!pinOk) return alert("Wrong PIN. Can't kick out.");
+await supabase.auth.signOut();
+alert("Everyone kicked out. House locked. 🔒");
+window.location.reload();
+}} style={{width:"100%", background:"#ff4444", color:"white", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900"}}>KICK OUT EVERYONE</button>
+</div>
+{isAdmin && (<div onClick={()=>{ setView("admin"); loadAdminPending(); }} style={{fontSize:"11px", color:"#222", textAlign:"center", marginTop:"20px", cursor:"pointer"}}>•</div>)}
+</div>
+)}
+
+{view==="profile" && (
+<div style={{height:"100dvh", display:"flex", flexDirection:"column", overflow:"hidden", background:"black"}}>
+  <div style={{flexShrink:0, background:"black", zIndex:20, borderBottom:"1px solid #222"}}>
+    <div style={{height:"168px", overflow:"hidden"}}>
+      {coverSwapped ? <ProfileCoverBlock /> : (
+        <HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} myUserId={myId} myHandle={email?.split("@")[0] || "user"} displayName={displayNameOf(myHandle)} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} onAvatarClick={()=>openImageModal(avatarPreview, {handle: email?.split("@")[0] || "user", bio: bio, isMine:true, profile_status: profileStatus})} onSettingsClick={()=>setView("settings")} onCountClick={()=>setShowCalculator(true)} onNotesClick={()=>setShowNotes(true)} skills={skills} isMyProfile={true} onBancClick={() => { if(askPinForRoom("Banc", lockBanc)) setView("simBanc"); }} onAddressBookClick={async()=>{ await loadAddressBook(); setBookTab("recent"); setShowAddressBook(true); }} />
+      )}
+    </div>
+    <div style={{textAlign:"center", marginTop:"4px", background:"black", padding:"0 10px 6px"}}>
+      <div style={{color:"gold", fontWeight:"900", fontSize:"16px"}}>{displayNameOf(myHandle)}</div>
+      <div style={{color:"#888", fontSize:"12px"}}>@{email?.split("@")[0] || "user"}</div>
+      {skills && skills.length > 0 && <div style={{display:"flex", gap:"5px", justifyContent:"center", flexWrap:"wrap", marginTop:"5px"}}>{skills.map((s,i)=>(<span key={i} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"9px", fontWeight:"700", padding:"3px 8px", borderRadius:"12px"}}>{s}</span>))}</div>}
+    </div>
+    <div style={{display:"flex", justifyContent:"center", gap:"20px", marginTop:"6px", paddingBottom:"8px"}}>
+      <div><span style={{fontWeight:"900", color:"#D4AF37"}}>{leaderFollows.filter((f:any)=>f.following_handle===myHandle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leading</span></div>
+      <div><span style={{fontWeight:"900"}}>{leaderFollows.filter((f:any)=>f.follower_handle===myHandle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leaders</span></div>
+      <div style={{textAlign:"center", color:"#D4AF37", fontSize:"11px", fontWeight:"900", marginTop:"4px"}}>📅 Joined {fmtDate(profiles.find((p:any)=>p.handle===myHandle)?.created_at)} · {ageText(profiles.find((p:any)=>p.handle===myHandle)?.created_at)}</div>
+    </div>
+    <div style={{padding:"0 15px 8px 15px"}}>
+      <div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", alignItems:"center"}}>
+        <div style={{width:"28px", flexShrink:0}}></div>
+        <div onClick={()=>setShowWorthBox(!showWorthBox)} style={{flex:1, cursor:"pointer", textAlign:"center"}}>
+          <div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>$IM WORTH</div>
+          <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"26px"}}>{hideWorth ? "$ ****.**" : `$ ${totalWorth.toFixed(2)}`}</div>
+        </div>
+        <div style={{width:"28px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:"0px", flexShrink:0}}>
+          <span onClick={()=>setHideWorth(!hideWorth)} style={{fontSize:"16px", lineHeight:"1", cursor:"pointer", display:"block", transform:"translateY(-3px)"}}>{hideWorth ? "✊" : "✋"}</span>
+          <span onClick={()=>setShowWorthBox(!showWorthBox)} style={{color:"#D4AF37", fontSize:"12px", lineHeight:"1", cursor:"pointer", display:"block", transform:"translateY(-1px)"}}>{showWorthBox ? "▲" : "▼"}</span>
+        </div>
+      </div>
+      {showWorthBox && (
+        <div style={{marginTop:"8px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px"}}>
+          <div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>{hideWorth ? "$ ****" : `$ ${totalWorth.toFixed(2)}`}</div></div>
+          <div style={{display:"flex", gap:"8px"}}>
+            <div onClick={()=>setView("offers")} style={{cursor:"pointer", textAlign:"right", background: myOffersCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"6px 12px", borderRadius:"10px"}}>
+              <div style={{color:"#E8E8E8", fontSize:"10px"}}>OFFER$ {myOffersCount>0 && "🟢"}</div>
+              <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px"}}>{myOffersCount}</div>
+            </div>
+            <div onClick={()=>setView("notifications")} style={{cursor:"pointer", textAlign:"center", background: notifCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"6px 12px", borderRadius:"10px", position:"relative", minWidth:"52px"}}>
+              <div style={{color:"#E8E8E8", fontSize:"10px"}}>NOTIFS</div>
+              <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px"}}>🔔{notifCount>0 && <span style={{position:"absolute", top:"-6px", right:"-4px", background:"red", color:"white", fontSize:"10px", padding:"1px 6px", borderRadius:"10px", fontWeight:"900"}}>{notifCount}</span>}</div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+    <div style={{margin:"0 15px 10px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px"}}>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+        <div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"12px"}}>ABOUT ME</div>
+        <div style={{display:"flex", gap:"8px", alignItems:"center"}}>
+          {editingBio ? (<><div onClick={saveBio} style={{color:"black", background:"#D4AF37", fontSize:"12px", cursor:"pointer", border:"1px solid #D4AF37", padding:"4px 10px", borderRadius:"12px", fontWeight:"900"}}>Save ✓</div><div onClick={()=>setEditingBio(false)} style={{color:"white", fontSize:"12px", cursor:"pointer", border:"1px solid #333", padding:"4px 10px", borderRadius:"12px"}}>Cancel</div></>) : (<div onClick={()=>{ setShowAboutBox(true); setEditingBio(true); }} style={{color:"#D4AF37", fontSize:"12px", cursor:"pointer", border:"1px solid #D4AF37", padding:"4px 10px", borderRadius:"12px"}}>Edit Profile ✏️</div>)}
+          <div onClick={handleLogout} style={{color:"#ff4444", fontSize:"12px", cursor:"pointer", border:"1px solid #ff4444", padding:"4px 10px", borderRadius:"12px"}}>Logout ⎋</div>
+          <div onClick={()=>setShowAboutBox(!showAboutBox)} style={{color:"#D4AF37", fontSize:"14px", cursor:"pointer", fontWeight:"900"}}>{showAboutBox ? "▲" : "▼"}</div>
+        </div>
+      </div>
+      {showAboutBox && (
+        <div>
+          {editingBio ? (
+            <div style={{marginTop:"10px"}}>
+              <input value={bio} onChange={e=>setBio(e.target.value)} placeholder="Bio" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
+              <input value={about} onChange={e=>setAbout(e.target.value)} placeholder="About" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"12px"}}/>
+              <div style={{marginBottom:"12px"}}><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px", marginBottom:"6px"}}>🏷️ MY SKILLS - comma separated</div><input value={skillsInput} onChange={e=>{ setSkillsInput(e.target.value); setSkills(e.target.value.split(",").map(s=>s.trim()).filter(Boolean)); }} placeholder="e.g. Barber, CEO, DJ, Builder" style={{width:"100%", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/></div>
+              <div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"12px", marginBottom:"12px", background:"#0a1a0f"}}>
+                <div style={{color:"#00ff88", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>PROFILE $TATU$</div>
+                <div style={{display:"flex", gap:"6px", flexWrap:"wrap"}}>
+                  <button onClick={()=>setProfileStatus("free")} style={{background: profileStatus==="free" ? "#00ff88" : "#111", color: profileStatus==="free" ? "black" : "white", padding:"8px 12px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>✅ FREE!</button>
+                  <button onClick={()=>setProfileStatus("searching")} style={{background: profileStatus==="searching" ? "#ff4444" : "#111", color: "white", padding:"8px 12px", borderRadius:"10px", border:"1px solid #ff4444", fontWeight:"900", fontSize:"11px"}}>❤️ $earching</button>
+                  <button onClick={()=>setProfileStatus("taken")} style={{background: profileStatus==="taken" ? "#555" : "#111", color: "white", padding:"8px 12px", borderRadius:"10px", border:"1px solid #555", fontWeight:"900", fontSize:"11px"}}>💍 Taken</button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div style={{color:"white", fontSize:"13px", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflowY:"auto", maxHeight:"80px"}}>{bio}</div>
+<div style={{color:"#888", fontSize:"11px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflowY:"auto", maxHeight:"60px"}}>{about}</div>
+              <div style={{display:"flex", gap:"6px", marginTop:"10px"}}>
+                <button onClick={()=>setProfileStatusDirect("free")} style={{background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"none", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900"}}>FREE</button>
+                <button onClick={()=>setProfileStatusDirect("searching")} style={{background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"none", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900"}}>$earching</button>
+                <button onClick={()=>setProfileStatusDirect("taken")} style={{background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"none", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900"}}>Taken</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  </div>
+  <div style={{flex:1, overflowY:"auto", padding:"12px", scrollbarWidth:"none", msOverflowStyle:"none"}}>
+  <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}></div>
+  <div onTouchStart={coverSwapped ? onCoverTouchStart : undefined} onTouchEnd={coverSwapped ? onCoverTouchEnd : undefined} style={{height:"168px", overflow:"hidden", borderRadius:"12px", marginTop:"12px"}}>
+    {coverSwapped ? (
+      <HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} myUserId={myId} myHandle={email?.split("@")[0] || "user"} displayName={displayNameOf(myHandle)} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} onAvatarClick={()=>openImageModal(avatarPreview, {handle: email?.split("@")[0] || "user", bio: bio, isMine:true, profile_status: profileStatus})} onSettingsClick={()=>setView("settings")} onCountClick={()=>setShowCalculator(true)} onNotesClick={()=>setShowNotes(true)} skills={skills} isMyProfile={true} onBancClick={() => { if(askPinForRoom("Banc", lockBanc)) setView("simBanc"); }} onAddressBookClick={async()=>{ await loadAddressBook(); setBookTab("recent"); setShowAddressBook(true); }} />
+    ) : (<ProfileCoverBlock />)}
+  </div>
+  <div style={{height:"90px"}}></div>
+</div>
+</div>
+)}
+        
+{/* DELETE CONFIRM POPUP - Delete this Asset? */}
+{showDeleteConfirm && (
+<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:99999, padding:"20px"}}>
+<div style={{background:"#111", border:"2px solid #D4AF37", borderRadius:"20px", padding:"28px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
+<div style={{fontSize:"36px", marginBottom:"12px"}}>⚠️</div>
+<div style={{color:"white", fontWeight:"900", fontSize:"20px", marginBottom:"8px", fontFamily:"Orbitron"}}>Delete this Asset?</div>
+<div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>Are you sure you want to delete this item?<br/>This cannot be undone.</div>
+<div style={{display:"flex", gap:"12px"}}>
+<button onClick={()=>{ setShowDeleteConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
+<button onClick={async()=>{
+  if(deleteTargetId){
+    const t = products.find((x:any)=>x.id===deleteTargetId);
+    const key = (t as any)?.drive_file_id || (t as any)?.img;
+    // 1. R2 first — same Edge Function as uploadToR2, action:"delete" in clever-endpoint
+    try{
+      const { data:{session} } = await supabase.auth.getSession();
+      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+    }catch(e){}
+    // 2. Then DB + local
+    await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
+    await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
+    await supabase.from("products").delete().eq("id", deleteTargetId);
+    setProducts(products.filter(x=>x.id!==deleteTargetId));
+    loadFeed(); setShowDeleteConfirm(false); setDeleteTargetId(null);
+  }
+}} style={{flex:1, background:"#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor:"pointer"}}>YES, DELETE</button>
+</div>
+</div>
+</div>
+)}
+  {/* SOLD CONFIRM POPUP - SOLD & Delete, separate from Delete */}
+{showSoldConfirm && (
+<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:99999, padding:"20px"}}>
+<div style={{background:"#111", border:"2px solid #000000", borderRadius:"20px", padding:"28px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
+<div style={{fontSize:"36px", marginBottom:"12px"}}>⬛</div>
+<div style={{color:"white", fontWeight:"900", fontSize:"20px", marginBottom:"8px", fontFamily:"Orbitron"}}>Mark as SOLD & Remove?</div>
+<div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>This will mark it SOLD and remove it from For Sale.<br/>This cannot be undone.</div>
+<div style={{display:"flex", gap:"12px"}}>
+<button onClick={()=>{ setShowSoldConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
+<button onClick={async()=>{
+  if(deleteTargetId){
+    const t = products.find((x:any)=>x.id===deleteTargetId);
+    const key = (t as any)?.drive_file_id || (t as any)?.img;
+    try{
+      const { data:{session} } = await supabase.auth.getSession();
+      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+    }catch(e){}
+    await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
+    await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
+    await supabase.from("products").delete().eq("id", deleteTargetId);
+    setProducts(products.filter(x=>x.id!==deleteTargetId));
+    loadFeed(); setShowSoldConfirm(false); setDeleteTargetId(null);
+    alert("✅ Marked SOLD & Removed");
+  }
+}} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>SOLD ❌ DELETE</button>
+</div>
+</div>
+</div>
+)}
+{view==="accounts" && (
+<div>
+{/* STICKY $TORE HEADER - everything sticks, only items scroll */}
+<div style={{padding:"15px", borderBottom:"1px solid #222", background:"#0a0a0a", position:"sticky", top:0, zIndex:30}}>
+{storePage!==null && (<div style={{display:"flex", gap:"8px", alignItems:"center", marginBottom:"8px"}}><button onClick={()=>{setStorePage(null); setSearchTab("");}} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 14px", borderRadius:"20px", fontWeight:"900"}}>← Store</button><div style={{fontWeight:"900", color:"#D4AF37"}}>{storePage==="market" ? "💰 Buyers" : storePage==="users" ? "💳 Sellers" : storePage==="shop" ? "🛒 $hop" : storePage==="statement" ? "🧾 $hop $tatement" : storePage==="forsale" ? "🏷️ For $ale" : "👑 Worth Hub"}</div></div>)}
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>₿U$INE$$</h2><div style={{display:"flex", gap:"6px"}}><button onClick={loadFeed} style={{background: isMarketRefreshing ? "#0a84ff" : "#D4AF37", color: isMarketRefreshing ? "white" : "black", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", border:"none", cursor:"pointer"}}>{isMarketRefreshing ? "Refreshing..." : "↻ Refresh"}</button></div></div>
+{storePage===null && (<>
+
+<div key={spinKey} style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"12px", ...smoothGridStyle}}>
+{storeOrder.map((k:string)=>{
+  if(k==="buyers") return (<button key="buyers" onClick={()=>{setSearchTab("market"); setStorePage("market");}} style={{background:"#111", color:"white", border: searchTab==="market" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>💰<br/>Buyers<br/><span style={{fontSize:"11px"}}>({myBuyerFollowProfiles.length})</span></button>);
+  if(k==="sellers") return (<button key="sellers" onClick={()=>{setSearchTab("users"); setStorePage("users");}} style={{background:"#111", color:"white", border: searchTab==="users" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>💳<br/>Sellers<br/><span style={{fontSize:"11px"}}>({myFollowingProfiles.length})</span></button>);
+  if(k==="shop") return (<button key="shop" onClick={()=>{setSearchTab("shop"); setStorePage("shop");}} style={{background:"#111", color:"white", border: searchTab==="shop" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>🛒<br/>$hop<br/><span style={{fontSize:"11px"}}>({displayMarketItems.length})</span></button>);
+  if(k==="statement") return (<button key="statement" onClick={()=>{setSearchTab("statement"); setStorePage("statement");}} style={{background:"#111", color:"white", border: searchTab==="statement" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>🧾<br/>$hop $tatement<br/><span style={{fontSize:"11px"}}>({shopRows.length})</span></button>);
+  if(k==="forsale") return (<button key="forsale" onClick={()=>{setSearchTab("forsale"); setStorePage("forsale");}} style={{background:"#111", color:"white", border: searchTab==="forsale" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>🏷️<br/>For $ale<br/><span style={{fontSize:"11px"}}>({splitAssets(products).forSale.length})</span></button>);
+  return (<button key="worthhub" onClick={()=>{setSearchTab("worthhub"); setStorePage("worthhub");}} style={{background:"#111", color:"white", border: searchTab==="worthhub" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>👑<br/>Worth Hub<br/><span style={{fontSize:"11px"}}>({worthProof.length})</span></button>);
+})}
+</div>
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"12px"}}><button onPointerDown={()=>startRotateHold("store", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#222", color:"white", border:"2px solid #D4AF37"}}>↺</button><button onPointerDown={()=>startRotateHold("store", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#D4AF37", color:"black", border:"none"}}>↻</button></div>
+</>)}
+{searchTab==="shop" && (<>
+<input placeholder="🔍 Search items by name..." value={marketSearch} onChange={e=>setMarketSearch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #D4AF37", color:"white", padding:"12px", borderRadius:"12px", marginTop:"12px", marginBottom:"12px"}}/>
+<div style={{display:"flex", gap:"8px"}}>
+<button onClick={()=>setMarketView("new")} style={{flex:1, background: marketView==="new" ? "#D4AF37" : "#111", color: marketView==="new" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>⬆️ New $tock</button>
+<button onClick={()=>setMarketView("trending")} style={{flex:1, background: marketView==="trending" ? "#D4AF37" : "#111", color: marketView==="trending" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>👁️ Trending</button>
+</div>
+</>)}
+  {searchTab==="worthhub" && (<div style={{marginTop:"14px"}}>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"16px"}}>👑 Worth Hub — Proof, Not Talk</div>
+<div style={{color:"#888", fontSize:"11px", marginBottom:"10px"}}>Stream from creator's own Drive. Locked = 30 sec preview. Sub = full stream.</div>
+{/* MY PROOF — Add Proof */}
+<div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"14px", marginBottom:"12px"}}>
+<div style={{fontWeight:"900", marginBottom:"8px"}}>+ $how Your Worth</div>
+<input placeholder="Title — e.g. My New Beat" value={proofTitle} onChange={e=>setProofTitle(e.target.value)} style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"10px", marginBottom:"8px"}}/>
+<label style={{width:"100%", background:"#222", padding:"12px", borderRadius:"10px", display:"block", textAlign:"center"}}>📷🎬🎵 Pick from Phone — Photo / Video / Music<input type="file" accept="image/*,video/*,audio/*" style={{display:"none"}} onChange={e=>setProofFile(e.target.files?.[0]||null)} /></label><div>{proofFile ? "Picked: "+proofFile.name : "No file picked yet"}</div>
+<div style={{display:"flex", gap:"8px", marginBottom:"8px"}}><select value={proofCat} onChange={e=>setProofCat(e.target.value)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px"}}>{["Music","Video","Art","Coding","Bricklayer","Sports","Cooking","Business"].map(c=><option key={c}>{c}</option>)}</select><select value={proofType} onChange={e=>setProofType(e.target.value)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px"}}><option value="music">🎵 Music</option><option value="video">🎬 Video</option><option value="photo">📸 Photo / Art</option></select></div>
+<label style={{fontSize:"12px", color:"#888"}}><input type="checkbox" checked={proofFree} onChange={e=>setProofFree(e.target.checked)} /> Preview</label>
+<button onClick={uploadProofFromPhone} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"10px"}}>⬆️ Upload in Worth Hub</button>
+<div style={{fontSize:"11px", color:"#888", marginTop:"6px"}}>Upload to Drive.</div></div>
+{/* ALL PROOF — Vault, all Drives */}
+    <div style={{display:"flex", gap:"8px", overflowX:"auto", paddingBottom:"8px"}}>{["All", ...Array.from(new Set(worthProof.map((p:any)=>p.category||"Music")))].map((f:any)=>(<button key={f} onClick={()=>setStoreWorthFolder(f)} style={{whiteSpace:"nowrap", background: storeWorthFolder===f ? "#D4AF37" : "#222", color: storeWorthFolder===f ? "black" : "white", border:"none", padding:"8px 14px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>📁 {f} ({f==="All" ? worthProof.length : worthProof.filter((p:any)=>(p.category||"Music")===f).length})</button>))}</div>
+{worthProof.length===0 ? (<div style={{color:"#666", textAlign:"center", background:"#111", padding:"20px", borderRadius:"12px"}}>No proof yet — add your first beat / video / art above</div>) : worthProof.filter((p:any)=> storeWorthFolder==="All" || (p.category||"Music")===storeWorthFolder).map((p:any)=>{ const locked = isLockedPreview(p); const c = worthCounts[p.id] || { views:0, loves:0, likes:0 }; return (<div key={p.id} style={{background:"#111", border:"1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px", display:"flex", gap:"10px", alignItems:"center"}}><div style={{fontSize:"28px"}}>{p.file_type==="video" ? "🎬" : p.file_type==="photo" ? "📸" : "🎵"}</div><div style={{flex:1}}><b>{p.title}</b><div style={{fontSize:"11px", color:"#888"}}>{displayNameOf(p.owner_handle)} • {p.owner_handle} • {p.category} • {locked ? "🔒 Locked — 30 sec preview" : "🔓 Full stream"}</div><div style={{fontSize:"11px", color:"#888", marginTop:"4px"}}>👁 {c.views} • ❤️ {c.loves} • 👍 {c.likes}</div></div><button onClick={()=>openPlayer(p)} style={{background:"#D4AF37", color:"black", padding:"10px 14px", borderRadius:"20px", border:"none", fontWeight:"900"}}>▶️ Play</button></div>); })}
+</div>)}
+  {searchTab==="market" && (<>
+<input placeholder="Search @username..." value={search} onChange={e=>setSearch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #D4AF37", color:"white", padding:"12px", borderRadius:"12px", marginTop:"12px", marginBottom:"12px"}}/>
+<div style={{display:"flex", gap:"8px"}}>
+
+</div>
+</>)}
+{searchTab==="users" && (
+<input placeholder="Search @username..." value={search} onChange={e=>setSearch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"12px", marginTop:"12px", marginBottom:"0px"}}/>
+)}
+</div>
+
+{searchTab==="users" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+
+{filteredProfiles.map((u:any)=>(
+<div key={u.handle} style={{display:"flex", gap:"10px", background: u.handle===myHandle ? "#1a1a0a" : "#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border: u.handle===myHandle ? "1px solid #D4AF37" : "1px solid #333"}}>
+<div style={{display:"flex", gap:"10px", flex:1, cursor:"pointer"}} onClick={()=>{ if(u.handle===myHandle){ setView("profile"); } else { loadPublicUser(u); } }}>
+<img src={u.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.name} {u.handle===myHandle && "(You)"}</div><div style={{fontSize:"11px", color:"#888"}}>{u.handle} • {follows.filter(f=>f.following_handle===u.handle).length} followers</div></div>
+<div style={{color:"#D4AF37", fontWeight:"bold"}}>${Number(u.total_worth||0).toFixed(2)}</div>
+</div>
+{u.handle !== myHandle && (<div style={{display:"flex", gap:"6px"}}>{getClout(u.handle,"follow_seller") && (<button onClick={(e)=>{ e.stopPropagation(); handleFollow(u.handle); }} style={{background: follows.some(f=> f.follower_handle===myHandle && f.following_handle===u.handle) ? "#222" : "#D4AF37", color: follows.some(f=> f.follower_handle===myHandle && f.following_handle===u.handle) ? "white" : "black", fontWeight:"900", padding:"6px 12px", borderRadius:"20px", border:"none", fontSize:"11px", cursor:"pointer"}}>{follows.some(f=> f.follower_handle===myHandle && f.following_handle===u.handle) ? "✓ $eller" : "+ Follow $eller"}</button>)}{getClout(u.handle,"follow_buyer") && (<button onClick={(e)=>{ e.stopPropagation(); toggleFollowBuyer(u.handle); }} style={{background: buyerFollows.some(f=> f.follower_handle===myHandle && f.following_handle===u.handle) ? "#00ff88" : "#111", color: buyerFollows.some(f=> f.follower_handle===myHandle && f.following_handle===u.handle) ? "black" : "white", fontWeight:"900", padding:"6px 12px", borderRadius:"20px", border:"1px solid #333", fontSize:"11px", cursor:"pointer"}}>{buyerFollows.some(f=> f.follower_handle===myHandle && f.following_handle===u.handle) ? "✓ Buyer" : "+ Follow Buyer"}</button>)}</div>)}
+  {u.handle!==myHandle && <BlockReportBtn u={u} />}
+</div>
+))}
+</div>
+)}
+
+{searchTab==="market" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+<>
+
+
+<div style={{color:"#00ff88", fontWeight:"900", fontSize:"14px", marginBottom:"12px"}}>🟢 Buyers - People YOU Follow as Buyer</div>
+{myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.toLowerCase()) || u.display_name?.toLowerCase().includes(search.toLowerCase()) || u.name?.toLowerCase().includes(search.toLowerCase()) || u.email?.toLowerCase().includes(search.toLowerCase()) || u.search_text?.toLowerCase().includes(search.toLowerCase()))).length===0 ? (
+<div style={{textAlign:"center", color:"#666", marginTop:"30px", background:"#111", padding:"20px", borderRadius:"12px"}}>No Buyers followed yet<br/><span style={{fontSize:"11px"}}>Tap + Follow Buyer on any profile to add them here</span></div>
+) : (
+myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.toLowerCase()) || u.display_name?.toLowerCase().includes(search.toLowerCase()) || u.name?.toLowerCase().includes(search.toLowerCase()) || u.email?.toLowerCase().includes(search.toLowerCase()) || u.search_text?.toLowerCase().includes(search.toLowerCase()))).map((u:any)=>(
+<div key={u.handle} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222"}}>
+<div style={{display:"flex", gap:"10px", flex:1, cursor:"pointer"}} onClick={()=>{ if(u.handle===myHandle){ setView("profile"); } else { loadPublicUser(u); } }}>
+<img src={u.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.display_name || u.name}</div><div style={{fontSize:"11px", color:"#00ff88"}}>{u.handle} • YOU Follow as Buyer 🟢</div></div>
+<div style={{color:"#D4AF37", fontWeight:"bold"}}>${Number(u.total_worth||0).toFixed(2)}</div>
+</div>
+<button onClick={(e)=>{ e.stopPropagation(); toggleFollowBuyer(u.handle); }} style={{background:"#00ff88", color:"black", fontWeight:"900", padding:"6px 12px", borderRadius:"20px", border:"none", fontSize:"11px", cursor:"pointer", alignSelf:"center"}}>✓ Buyer</button>
+  {u.handle!==myHandle && <BlockReportBtn u={u} />}
+</div>
+))
+)}
+</>
+</div>
+)}
+
+{searchTab==="shop" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+
+<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px"}}>
+{displayMarketItems.map((p:any)=>{
+  const owner = profiles.find(pr=> pr.email===p.owner_email);
+  const isMine = p.owner_email===email;
+  return (
+  <div key={p.id} onClick={()=>{ setImageZoom(1); const ownerProfile = profiles.find(pr=> pr.email===p.owner_email); const ownerHandle = ownerProfile?.handle || p.owner_email; openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:p.owner_email, owner_handle: ownerHandle, isMine: p.owner_email===email, status:p.status}); }} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
+<img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover"}}/>
+<div style={{position:"absolute", inset:0, background:"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 35%, transparent 55%)"}}/>
+<div style={{position:"absolute", bottom:"6px", left:"6px", background:"rgba(0,0,0,0.7)", color:"#D4AF37", fontSize:"10px", fontWeight:"900", padding:"3px 6px", borderRadius:"10px", zIndex:2}}>${Number(p.price).toFixed(2)}</div>
+{getAdExpiry(p) && <div style={{position:"absolute", top:"28px", left:"6px", background: isAdExpired(p) ? "#ff4444" : "rgba(0,0,0,0.75)", color:"white", fontSize:"9px", fontWeight:"900", padding:"3px 6px", borderRadius:"10px", zIndex:2}}>⏳ {formatAdLeft(p)}</div>}
+<div style={{position:"absolute", top:"6px", right:"6px", background:"rgba(0,0,0,0.7)", color:"white", fontSize:"9px", fontWeight:"900", padding:"3px 6px", borderRadius:"10px", zIndex:2}}>👁️ {p.views || 0}</div>
+
+<div style={{position:"absolute", bottom:0, left:0, right:0, padding:"10px 8px 8px", zIndex:3}}>
+<div style={{fontSize:"12px", fontWeight:"bold", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", color:"white", textShadow:"0 1px 3px black"}}>{p.title}</div>
+<div style={{fontSize:"10px", color:"#ccc"}}>{owner ? owner.handle : p.owner_email?.split("@")[0]} • Tap to zoom 🔍</div>
+<div style={{fontSize:"10px", color:"#D4AF37"}}>📍 {p.city_display || owner?.city_display || owner?.location || "No city"}</div>
+{isMine && (
+<div style={{display:"flex", gap:"4px", marginTop:"6px"}}>
+<button onClick={(e)=>{ e.stopPropagation(); handleRenameProduct(p); }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"5px 0", borderRadius:"8px", fontSize:"9px", fontWeight:"900", cursor:"pointer"}}>✏️ Rename</button>
+<button onClick={(e)=>{ e.stopPropagation(); handleRenamePrice(p); }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"5px 0", borderRadius:"8px", fontSize:"9px", fontWeight:"900", cursor:"pointer"}}>💲 Price</button>
+
+</div>
+)}
+</div>
+</div>
+  );
+})}
+</div>
+</div>
+  )}
+    {searchTab==="statement" && (<div style={{padding:"15px", paddingBottom:"90px"}}>
+<div style={{marginTop:"16px", border:"1px solid #333", borderRadius:"12px", padding:"14px"}}>
+<div style={{display:"flex", justifyContent:"space-between"}}><div><div style={{color:"#aaa", fontSize:"11px"}}>$HOP TOTAL SOLD</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>R{shopTotal}</div></div><div style={{fontSize:"11px", color:"#888", textAlign:"right"}}>Total = sum of rows<br/>Delete row = total drops</div></div>
+<div style={{color:"#666", fontSize:"12px", marginTop:"10px"}}>Each row = 1 SOLD item • Date | Item | Amount | Buyer • Delete whole row only, no edit</div>
+{shopRows.length===0 && <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No sold items yet. Press $0LD! on an item to create a row here.</div>}
+{shopRows.map((r:any)=>(
+<div key={r.id} style={{background:"#0a0a0a", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"8px"}}>
+<div style={{display:"flex", justifyContent:"space-between"}}><div style={{fontWeight:"900"}}>{r.item_title}</div><div style={{fontWeight:"900", color:"#D4AF37"}}>R{r.amount}</div></div>
+<div style={{fontSize:"11px", color:"#888"}}>{new Date(r.created_at).toLocaleString()} • Buyer: {r.buyer_name || r.buyer_handle || "No buyer yet"}</div>
+<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>setShopBuyer(r)} style={{flex:1, background:"#D4AF37", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Choose Buyer</button><button onClick={()=>deleteShopRow(r.id)} style={{flex:1, background:"#ff4444", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900", color:"white"}}>Delete Row</button></div>
+</div>))}
+</div>
+</div>)}
+
+    {searchTab==="forsale" && storePage==="forsale" && (<div style={{padding:"15px", paddingBottom:"90px"}}><div style={{color:"#D4AF37", fontWeight:"900", marginBottom:"12px"}}>🏷️ For $ale — Pick from phone</div><div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px"}}>
+      {(bancTab==="private" ? splitAssets(products).privateAssets : splitAssets(products).forSale).map((p)=>(
+        <div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:email, isMine:true, status:p.status})} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: p.status==="pending" ? "1px solid #ff4444" : p.status==="not_for_sale" ? "1px solid #555" : "1px solid #2a2a2a", position:"relative", height:"220px", cursor:"pointer"}}>
+          <img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", filter: p.status==="pending" ? "grayscale(60%)" : "none"}}/>
+          <div style={{position:"absolute", inset:0, background:"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 35%, transparent 55%)", pointerEvents:"none"}}/>
+          <div style={{position:"absolute", top:"6px", left:"6px", background: getStatusBadge(p.status).bg, color: getStatusBadge(p.status).color, fontSize:"7px", fontWeight:"900", padding:"2px 5px", borderRadius:"10px", border:"1px solid currentColor", zIndex:2, pointerEvents:"none"}}>{getStatusBadge(p.status).text}</div>
+          {getAdExpiry(p) && <div style={{position:"absolute", top:"26px", left:"6px", background: isAdExpired(p) ? "#ff4444" : "rgba(0,0,0,0.75)", color:"white", fontSize:"9px", fontWeight:"900", padding:"3px 6px", borderRadius:"10px", zIndex:2}}>⏳ {formatAdLeft(p)}</div>}
+{isAdExpired(p) && <div onClick={(e)=>{ e.stopPropagation(); setAdExpiredChoiceId(p.id); }} style={{position:"absolute", bottom:"62px", left:"6px", right:"6px", background:"#ff4444", color:"white", fontSize:"10px", fontWeight:"900", padding:"8px", borderRadius:"8px", textAlign:"center", zIndex:5, cursor:"pointer"}}>⏰ AD EXPIRED - Tap: Delete or Re-post</div>}
+          
+          <div style={{position:"absolute", bottom:0, left:0, right:0, padding:"10px 8px 8px", zIndex:3}}>
+                        <div style={{fontSize:"12px", fontWeight:"bold", color:"white", textShadow:"0 1px 3px black", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{p.title}</div>
+                        <div style={{fontWeight:"900", fontSize:"12px", color: p.status==="pending.." ? "#FFA500" : p.status==="not_for_sale" ? "#888" : "#D4AF37", textShadow:"0 1px 3px black"}}>$ {Number(p.price).toFixed(2)}</div>
+            <div style={{display:"flex", gap:"3px", marginTop:"6px"}}>
+              <button onClick={(e)=>{e.stopPropagation(); if(assetsFull){ alert("Assets full (12/12) — delete or $ell one"); return; } if(!confirm("Send To Your A$$ET$? 📦")) return; setProductStatusDirect(p.id, "not_for_sale");}} style={{flex:1, background:"#FF7A00", color:"black", border:"none", borderRadius:"6px", padding:"4px 2px", fontSize:"8px", fontWeight:"900"}}>📦 A$$ET$</button>
+              <button onClick={(e)=>{e.stopPropagation(); if(!confirm("Waiting for buyer? ⏳")) return; setProductStatus(p.id, "pending")}} style={{flex:1, background: p.status==="pending" ? "#FF3B30" : "#222", color:"white", border:"none", borderRadius:"6px", padding:"4px 2px", fontSize:"8px", fontWeight:"900"}}>Pending</button>
+              <button onClick={(e)=>{e.stopPropagation(); setDeleteTargetId(p.id); setShowSoldConfirm(true);}} style={{flex:1, background:"#000000", color:"white", border:"1px solid white", borderRadius:"6px", padding:"4px 2px", fontSize:"8px", fontWeight:"900"}}>$OLD!❌</button>
+            </div>
+          </div>
+        </div>
+      ))}
+      <div onClick={addProduct} style={{background:"#0a0a0a", border:"2px dashed #D4AF37", borderRadius:"14px", height:"220px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer"}}>+ Add</div>
+        </div></div>)}
+</div>
+)}
+  {view==="notifications" && (
+<div style={{padding:"12px", paddingBottom:"90px"}}>
+  <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}>
+    <div style={{fontWeight:"900", fontSize:"20px", color:"#D4AF37"}}>🔔 Notifications</div>
+    <div onClick={()=>setView("profile")} style={{cursor:"pointer", color:"#888"}}>← Back</div>
+  </div>
+  <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}>
+    {(["all","follow","offer","message","squat"] as any[]).map((t:any)=>(
+      <button key={t} onClick={()=>setNotifFilter(t)} style={{flex:1, padding:"8px", borderRadius:"20px", border:"1px solid #333", background: notifFilter===t ? "#D4AF37" : "#111", color: notifFilter===t ? "black" : "white", fontWeight:"900", fontSize:"11px"}}>{t.toUpperCase()}</button>
+    ))}
+  </div>
+  {shownNotifs.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"40px"}}>No notifications yet 🔔<br/>New followers, offers & messages will show here.</div>}
+  {shownNotifs.map((n:any)=>(
+    <div key={n.id} onClick={()=>{ if(n.type==="squat"){ openQuadFromNotif(n.sqat_id, n.sqat_post_id); } else { const u=profiles.find((p:any)=>p.handle===n.handle); if(u) loadPublicUser(u); } }} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222", cursor:"pointer"}}>
+      <div style={{fontSize:"22px"}}>{n.icon}</div>
+      <div style={{flex:1}}>
+        <div style={{fontSize:"13px", color:"white"}}>{n.text}</div>
+        <div style={{fontSize:"10px", color:"#666"}}>{n.time ? new Date(n.time).toLocaleString() : ""} • Tap to view</div>
+      </div>
+    </div>
+  ))}
+</div>
+)}
+{view==="feed" && (
+<div>
+{/* STICKY HEADER - title + refresh + search NEVER scroll */}
+<div style={{padding:"15px", borderBottom:"1px solid #222", background:"#0a0a0a", position:"sticky", top:0, zIndex:30}}>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🏆 W0RTH 👑 LI$T 🏆</h2>
+<div style={{display:"flex", gap:"8px", marginTop:"8px", alignItems:"center"}}>
+<div onClick={loadFeed} style={{background: isMarketRefreshing ? "#0a84ff" : "#D4AF37", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", color: isMarketRefreshing ? "white" : "black", fontWeight:"900", cursor:"pointer", whiteSpace:"nowrap"}}>{isMarketRefreshing ? "↻ Syncing Live..." : "↻ Refresh Real-Time"}</div>
+<input placeholder="🔍 Search name or @handle..." value={worthSearch} onChange={e=>setWorthSearch(e.target.value)} style={{flex:1, background:"#111", border:"1px solid #D4AF37", color:"white", padding:"10px 12px", borderRadius:"20px", fontSize:"13px"}}/>
+{worthSearch && <div onClick={()=>setWorthSearch("")} style={{color:"#D4AF37", fontWeight:"900", cursor:"pointer", fontSize:"16px"}}>✕</div>}
+</div>
+</div>
+<div style={{padding:"12px", paddingBottom:"90px"}}>
+{profiles.filter((p:any)=>!isHidden(p.handle)).map((p:any)=>({ ...p, followersCount: follows.filter((f:any)=> f.following_handle===p.handle).length })).sort((a:any,b:any)=> b.followersCount - a.followersCount).map((u:any, idx:number)=>({ ...u, rank: idx+1 })).filter((u:any)=> worthSearch==="" || (u.display_name||"").toLowerCase().includes(worthSearch.toLowerCase()) || (u.name||"").toLowerCase().includes(worthSearch.toLowerCase()) || (u.handle||"").toLowerCase().includes(worthSearch.toLowerCase()) || (u.email||"").toLowerCase().includes(worthSearch.toLowerCase()) || (u.search_text||"").toLowerCase().includes(worthSearch.toLowerCase())).map((u:any)=>(
+<div key={u.handle} onClick={()=>{ if(u.handle===myHandle){ setView("profile"); } else { loadPublicUser(u); } }} style={{ display:"flex", gap:"12px", background:"#0f0f0f", padding:"14px", borderRadius:"14px", marginBottom:"10px", border:"1px solid #222", cursor:"pointer", alignItems:"center"}}>
+<div style={{ width:"32px", height:"32px", borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", background: u.rank===1 ? "#D4AF37" : "#222", color: u.rank===1 ? "black" : "white", fontWeight:"900"}}>{u.rank===1 ? "👑" : `#${u.rank}`}</div>
+<img src={u.avatar} style={{width:"48px", height:"48px", borderRadius:"50%", objectFit:"cover"}}/>
+<div style={{flex:1, minWidth:0}}><div style={{fontWeight:"900", display:"flex", gap:"6px", alignItems:"center", flexWrap:"wrap"}}>{u.display_name || u.name} <span style={{background: getProfileBadge(u.profile_status).bg, color: getProfileBadge(u.profile_status).color, fontSize:"7px", padding:"2px 5px", borderRadius:"10px"}}>{getProfileBadge(u.profile_status).text}</span></div><div style={{fontSize:"11px", color:"#888"}}>{u.handle} • {u.followersCount} followers</div></div>
+  {u.handle!==myHandle && <BlockReportBtn u={u} />}
+<div style={{textAlign:"right", minWidth:"78px"}}>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px"}}>${Number(feedProducts.filter((p:any)=> p.owner_email===u.email && p.status!=="sold" && p.status!=="not_for_sale").reduce((s:any,p:any)=> s+Number(p.price||0),0)).toFixed(2)} $IM</div>
+<div style={{color:"#888", fontSize:"10px", fontWeight:"700"}}>Net ${Number(u.total_worth||0).toFixed(2)}</div>
+<div style={{color:"#00ff88", fontSize:"9px", fontWeight:"700"}}>● LIVE</div>
+<button onClick={(e)=>{e.stopPropagation(); setWorthAssetsOpen(u.handle);}} style={{background:"#222", color:"#D4AF37", border:"1px solid #D4AF37", padding:"4px 8px", borderRadius:"20px", fontSize:"10px", fontWeight:"900", marginTop:"4px"}}>📦 Assets ({feedProducts.filter((p:any)=>p.owner_email===u.email && p.status!=="sold").length})</button>
+</div>
+</div>
+))}
+{worthAssetsOpen && (()=>{ const au = profiles.find((p:any)=>p.handle===worthAssetsOpen); const al = feedProducts.filter((p:any)=>p.owner_email===au?.email && p.status!=="sold"); const aFor = al.filter((p:any)=>p.status==="for_sale" || p.status==="pending" || !p.status).reduce((s:any,p:any)=>s+Number(p.price||0),0); const aAssets = al.filter((p:any)=>p.status==="not_for_sale" || p.status==="draft").reduce((s:any,p:any)=>s+Number(p.price||0),0); return (<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}><div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"16px", width:"100%", maxWidth:"360px", maxHeight:"80vh", overflow:"auto"}}><div style={{display:"flex", justifyContent:"space-between"}}><b>📦 {au?.display_name || au?.name} — Assets</b><button onClick={()=>setWorthAssetsOpen(null)} style={{background:"#222", color:"white", border:"1px solid #333", padding:"6px 10px", borderRadius:"20px", fontWeight:"900"}}>✕</button></div><div style={{fontSize:"12px", color:"#888", marginTop:"6px"}}>For Sale: ${aFor.toFixed(2)} • Assets: ${aAssets.toFixed(2)} • Total: ${(aFor+aAssets).toFixed(2)}</div><div style={{fontSize:"11px", color:"#888"}}>Net Worth on card: ${Number(au?.total_worth||0).toFixed(2)}</div>{au?.handle===myHandle && <button onClick={()=>{setWorthAssetsOpen(null); setView("simBanc");}} style={{width:"100%", background:"#D4AF37", color:"black", padding:"10px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"8px"}}>⬆️ Upload / Edit Assets in $IM Banc</button>}{al.length===0 ? <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No assets yet</div> : al.map((p:any)=>(<div key={p.id} style={{display:"flex", justifyContent:"space-between", background:"#0a0a0a", padding:"10px", borderRadius:"10px", marginTop:"8px", border:"1px solid #333"}}><span style={{fontWeight:"900", fontSize:"12px"}}>{p.title} <span style={{color:"#888", fontSize:"10px"}}>{p.status==="not_for_sale" || p.status==="draft" ? "📦 Assets" : "🏷️ For Sale"}</span></span><span style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px"}}>${Number(p.price||0).toFixed(2)}</span></div>))}</div></div>); })()}
+</div>
+</div>
+)}
+  {reportTarget && (
+<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
+<div style={{background:"#111", border:"2px solid #ff4444", borderRadius:"20px", padding:"20px", width:"100%", maxWidth:"340px"}}>
+<div style={{fontWeight:"900", fontSize:"16px", color:"#ff4444"}}>🚩 Report / Block</div>
+<div style={{fontSize:"13px", color:"white", marginTop:"6px"}}>{reportTarget.name} • {reportTarget.handle}</div>
+<div style={{fontSize:"11px", color:"#888", marginTop:"6px"}}>Why are you reporting?</div>
+{["Scam / Fake item","Illegal item","Fake profile / Catfish","Harassment / Threats","Spam / Stealing photos"].map((r:string)=>(
+  <button key={r} onClick={()=>setReportReason(r)} style={{display:"block", width:"100%", textAlign:"left", marginTop:"6px", background:reportReason===r?"#ff4444":"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900", fontSize:"12px"}}>{reportReason===r?"✓ ":""}{r}</button>
+))}
+<input placeholder="Which item? (optional)" value={reportItem} onChange={e=>setReportItem(e.target.value)} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"10px", marginTop:"10px"}}/>
+<input placeholder="What happened? (optional)" value={reportNote} onChange={e=>setReportNote(e.target.value)} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"10px", marginTop:"8px"}}/>
+<div style={{display:"flex", gap:"10px", marginTop:"14px"}}>
+<button onClick={()=>setReportTarget(null)} style={{flex:1, background:"#222", color:"white", padding:"12px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700"}}>Cancel</button>
+<button onClick={()=>{ blockUser(reportTarget.handle); setReportTarget(null); }} style={{flex:1, background:"#222", color:"white", padding:"12px", borderRadius:"12px", border:"1px solid #ff4444", fontWeight:"900"}}>Block Only</button>
+<button onClick={submitReport} style={{flex:1, background:"#ff4444", color:"white", padding:"12px", borderRadius:"12px", border:"none", fontWeight:"900"}}>Report + Block</button>
+</div>
+</div>
+</div>
+)}
+  {view==="circle" && (
+<div style={{padding:"15px", paddingBottom:"90px", overflowX:"clip", width:"100%", maxWidth:"100%", boxSizing:"border-box"}}>
+{circleTab==="hub" && (
+<div>
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>⭕ Circle</h2><div style={{color:"#888", fontSize:"12px"}}>8 Pages</div></div>
+
+<div key={spinKey} style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"12px", marginBottom:"16px", ...smoothGridStyle}}>
+{circleOrder.map((k:string)=> k==="family" ? <button key="family" onClick={()=>setCircleTab("family")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>❤️<br/>FAMILY<br/><span style={{fontSize:"11px"}}>({circleFamilyAccepted.length})</span></button> : k==="friends" ? <button key="friends" onClick={()=>setCircleTab("friends")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>FRIENDS<br/><span style={{fontSize:"11px"}}>({circleFriendsAccepted.length})</span></button> : k==="leaders" ? <button key="leaders" onClick={()=>setCircleTab("leaders")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADERS<br/><span style={{fontSize:"11px"}}>({myLeaderFollowProfiles.length})</span></button> : k==="leading" ? <button key="leading" onClick={()=>setCircleTab("leading")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADING<br/><span style={{fontSize:"11px"}}>({myLeadingProfiles.length})</span></button> : k==="myquads" ? <button key="myquads" onClick={()=>{setCircleTab("myquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>MY $QUAT$<br/><span style={{fontSize:"11px"}}>({myQuads.length}/10)</span></button> : k==="joinedquads" ? <button key="joinedquads" onClick={()=>{setCircleTab("joinedquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>JOINED $QUAT$<br/><span style={{fontSize:"11px"}}>({joinedQuads.length})</span></button> : k==="supporters" ? <button key="supporters" onClick={()=>setCircleTab("supporters")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>SUPPORTERS<br/><span style={{fontSize:"11px"}}>({mySupporterProfiles.length})</span></button> : <button key="page" onClick={()=>{loadMyPage(); setCircleTab("page");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>📄<br/>PAGE<br/><span style={{fontSize:"11px"}}>({pagePosts.filter((p:any)=>p.status==="approved").length})</span></button>)}
+</div>
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}><button onPointerDown={()=>startRotateHold("circle", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#222", color:"white", border:"2px solid #D4AF37"}}>↺</button><button onPointerDown={()=>startRotateHold("circle", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#D4AF37", color:"black", border:"none"}}>↻</button></div>
+</div>
+)}
+{circleTab==="leaders" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.leaders ? `url(${circleCover.leaders})` : "linear-gradient(135deg,#111,#D4AF37)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>👑 LEADERS</div><div style={{fontSize:"11px", color:"#D4AF37"}}>People YOU Follow as Leader</div></div>
+<button onClick={()=>changeCircleCover("leaders")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"14px", marginBottom:"12px"}}>👑 Leaders I Follow - People YOU Follow as Leader</div>
+{myLeaderFollowProfiles.length===0 ? (<div style={{textAlign:"center", color:"#666", marginTop:"30px", background:"#111", padding:"20px", borderRadius:"12px"}}>No Leaders followed yet<br/><span style={{fontSize:"11px"}}>Tap Follow Leader on any profile to add them here</span></div>) : myLeaderFollowProfiles.map((u:any)=>(
+<div key={u.handle} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222"}}>
+<div style={{display:"flex", gap:"10px", flex:1, cursor:"pointer"}} onClick={()=>{ if(u.handle===myHandle){ setView("profile"); } else { loadPublicUser(u); } }}>
+<img src={u.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.name}</div><div style={{fontSize:"11px", color:"#D4AF37"}}>{u.handle} • YOU Follow as Leader 👑</div></div>
+<div style={{color:"#D4AF37", fontWeight:"bold"}}>${Number(u.total_worth||0).toFixed(2)}</div>
+</div>
+<button onClick={(e)=>{ e.stopPropagation(); toggleFollowLeader(u.handle); }} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"6px 12px", borderRadius:"20px", border:"none", fontSize:"11px", cursor:"pointer", alignSelf:"center"}}>✓ Leader</button>
+</div>))}
+</div>)}
+{circleTab==="friends" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.friends ? `url(${circleCover.friends})` : "linear-gradient(135deg,#001a00,#25D366)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💚 FRIENDS</div><div style={{fontSize:"11px", color:"#99ff99"}}>Mutual • Both Must Accept</div></div>
+<button onClick={()=>changeCircleCover("friends")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+<div style={{color:"#25D366", fontWeight:"900", fontSize:"14px", marginBottom:"12px"}}>💚 Friends - Mutual, Both Must Accept</div>
+<button onClick={()=>{ const h = prompt("Invite Friend - type @handle"); if(!h) return; sendCircleInvite(h, "friend"); }} style={{width:"100%", background:"#25D366", color:"white", padding:"12px", borderRadius:"12px", border:"none", fontWeight:"900", marginBottom:"10px"}}>+ Invite Friend by @handle</button>
+{circleFriendsIncoming.map((inv:any)=>{ const u = profiles.find((p:any)=>p.handle===inv.from_handle); return (<div key={inv.id} style={{background:"#0a1a00", border:"1px solid #25D366", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}><div style={{fontWeight:"900"}}>{u?.name || inv.from_handle} wants to be your Friend 💚</div><div style={{fontSize:"11px", color:"#888"}}>{inv.from_handle}</div><div style={{display:"flex", gap:"8px", marginTop:"8px"}}><button onClick={()=>respondCircleInvite(inv.id, "accepted")} style={{flex:1, background:"#25D366", color:"white", padding:"10px", borderRadius:"20px", border:"none", fontWeight:"900"}}>✓ Accept</button><button onClick={()=>respondCircleInvite(inv.id, "declined")} style={{flex:1, background:"#222", color:"white", padding:"10px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900"}}>✕ Decline</button></div></div>); })}
+{circleFriendsOutgoing.map((inv:any)=>{ const u = profiles.find((p:any)=>p.handle===inv.to_handle); return (<div key={inv.id} style={{background:"#111", border:"1px solid #222", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}><div style={{fontSize:"13px"}}>Waiting on {u?.name || inv.to_handle} • Friend invite sent ⏳</div><div style={{fontSize:"11px", color:"#888"}}>{inv.to_handle}</div></div>); })}
+{circleFriendsAccepted.length===0 && circleFriendsIncoming.length===0 && circleFriendsOutgoing.length===0 ? (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>No Friends yet — invite someone, they must Accept</div>) : circleFriendsAccepted.map((h:string)=>{ const u = profiles.find((p:any)=>p.handle===h); return (<div key={h} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222", alignItems:"center"}}><img src={u?.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/><div style={{flex:1, cursor:"pointer"}} onClick={()=>{ if(u){ if(u.handle===myHandle) setView("profile"); else loadPublicUser(u); } }}><div style={{fontWeight:"bold"}}>{u?.name || h}</div><div style={{fontSize:"11px", color:"#25D366"}}>{h} • Friend 💚 • Mutual</div></div><button onClick={()=>removeCirclePerson(h, "friend")} style={{background:"#222", color:"white", padding:"6px 10px", borderRadius:"20px", border:"1px solid #333", fontSize:"11px"}}>Remove</button></div>); })}
+</div>)}
+{circleTab==="family" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.family ? `url(${circleCover.family})` : "linear-gradient(135deg,#1a0000,#ff4444)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>❤️ FAMILY</div><div style={{fontSize:"11px", color:"#ff9999"}}>Mutual • Both Must Accept</div></div>
+<button onClick={()=>changeCircleCover("family")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+<div style={{color:"#ff4444", fontWeight:"900", fontSize:"14px", marginBottom:"12px"}}>❤️ Family - Mutual, Both Must Accept</div>
+<button onClick={()=>{ const h = prompt("Invite Family - type @handle"); if(!h) return; sendCircleInvite(h, "family"); }} style={{width:"100%", background:"#ff4444", color:"white", padding:"12px", borderRadius:"12px", border:"none", fontWeight:"900", marginBottom:"10px"}}>+ Invite Family by @handle</button>
+{circleFamilyIncoming.map((inv:any)=>{ const u = profiles.find((p:any)=>p.handle===inv.from_handle); return (<div key={inv.id} style={{background:"#1a0000", border:"1px solid #ff4444", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}><div style={{fontWeight:"900"}}>{u?.name || inv.from_handle} wants to be your Family ❤️</div><div style={{fontSize:"11px", color:"#888"}}>{inv.from_handle}</div><div style={{display:"flex", gap:"8px", marginTop:"8px"}}><button onClick={()=>respondCircleInvite(inv.id, "accepted")} style={{flex:1, background:"#ff4444", color:"white", padding:"10px", borderRadius:"20px", border:"none", fontWeight:"900"}}>✓ Accept</button><button onClick={()=>respondCircleInvite(inv.id, "declined")} style={{flex:1, background:"#222", color:"white", padding:"10px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900"}}>✕ Decline</button></div></div>); })}
+{circleFamilyOutgoing.map((inv:any)=>{ const u = profiles.find((p:any)=>p.handle===inv.to_handle); return (<div key={inv.id} style={{background:"#111", border:"1px solid #222", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}><div style={{fontSize:"13px"}}>Waiting on {u?.name || inv.to_handle} • Family invite sent ⏳</div><div style={{fontSize:"11px", color:"#888"}}>{inv.to_handle}</div></div>); })}
+{circleFamilyAccepted.length===0 && circleFamilyIncoming.length===0 && circleFamilyOutgoing.length===0 ? (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>No Family yet — invite someone, they must Accept</div>) : circleFamilyAccepted.map((h:string)=>{ const u = profiles.find((p:any)=>p.handle===h); return (<div key={h} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222", alignItems:"center"}}><img src={u?.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/><div style={{flex:1, cursor:"pointer"}} onClick={()=>{ if(u){ if(u.handle===myHandle) setView("profile"); else loadPublicUser(u); } }}><div style={{fontWeight:"bold"}}>{u?.name || h}</div><div style={{fontSize:"11px", color:"#ff4444"}}>{h} • Family ❤️ • Mutual</div></div><button onClick={()=>removeCirclePerson(h, "family")} style={{background:"#222", color:"white", padding:"6px 10px", borderRadius:"20px", border:"1px solid #333", fontSize:"11px"}}>Remove</button></div>); })}
+</div>)}
+{/* ===== $QUAT$ FULL - FIXED ===== */}
+{circleTab==="leading" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.leading ? `url(${circleCover.leading})` : "linear-gradient(135deg,#111,#D4AF37)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>👑 LEADING</div><div style={{fontSize:"11px", color:"#D4AF37"}}>People who follow YOU as Leader</div></div>
+<button onClick={()=>changeCircleCover("leading")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+{myLeadingProfiles.length===0 ? (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>Nobody follows you as Leader yet</div>) : myLeadingProfiles.map((u:any)=>(
+<div key={u.handle} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222", alignItems:"center", cursor:"pointer"}} onClick={()=>{ if(u.handle===myHandle) setView("profile"); else loadPublicUser(u); }}>
+<img src={u.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.name}</div><div style={{fontSize:"11px", color:"#D4AF37"}}>{u.handle} • Follows YOU as Leader 👑</div></div>
+</div>))}
+</div>)}
+{circleTab==="supporters" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.supporters ? `url(${circleCover.supporters})` : "linear-gradient(135deg,#001a00,#00ff88)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💚 SUPPORTERS</div><div style={{fontSize:"11px", color:"#99ff99"}}>Follow you as Buyer / Seller</div></div>
+<button onClick={()=>changeCircleCover("supporters")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+{mySupporterProfiles.length===0 ? (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>No Supporters yet</div>) : mySupporterProfiles.map((u:any)=>(
+<div key={u.handle} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222", alignItems:"center", cursor:"pointer"}} onClick={()=>{ if(u.handle===myHandle) setView("profile"); else loadPublicUser(u); }}>
+<img src={u.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.name}</div><div style={{fontSize:"11px", color:"#00ff88"}}>{u.handle} • Supporter 💚</div></div>
+</div>))}
+</div>)}
+{circleTab==="page" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.page ? `url(${circleCover.page})` : "linear-gradient(135deg,#111,#0a84ff)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>📄 PAGE</div><div style={{fontSize:"11px", color:"#99ccff"}}>Your wall — Page posts only, no items</div></div>
+<button onClick={()=>changeCircleCover("page")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+<div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}>
+<input value={pageText} onChange={e=>setPageText(e.target.value)} placeholder="Post on your Page..." style={{width:"100%", background:"#222", color:"white", padding:"12px", borderRadius:"20px", border:"1px solid #333", marginBottom:"8px"}}/>
+<div style={{display:"flex", gap:"8px"}}><label style={{flex:1, background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900", textAlign:"center", cursor:"pointer"}}>📷 {pageImage ? "Photo added ✓" : "Add Photo"}<input type="file" accept="image/*" style={{display:"none"}} onChange={async (e:any)=>{ const f=e.target.files?.[0]; if(!f) return; try{ const { publicUrl } = await uploadToR2(f); setPageImage(publicUrl); }catch(err:any){ alert("Photo failed: " + err.message); } }} /></label><button onClick={postToMyPage} style={{flex:1, background:"#D4AF37", color:"black", padding:"10px", borderRadius:"8px", fontWeight:"900", border:"none"}}>POST TO PAGE</button></div>
+</div>
+<div style={{fontWeight:"900", marginBottom:"10px"}}>Wall posts waiting for you ({pagePosts.filter((p:any)=>p.status==="pending").length})</div>
+{pagePosts.filter((p:any)=>p.status==="pending").map((p:any)=>(<div key={p.id} style={{background:"#1a1a00", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #D4AF37"}}><div style={{fontWeight:"900"}}>{p.author_handle} • ⏳ Waiting</div><div style={{color:"#aaa", fontSize:"13px", marginTop:"4px"}}>{p.text}</div>{p.image_url && <img src={p.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"8px"}}/>}<div style={{display:"flex", gap:"8px", marginTop:"8px"}}><button onClick={()=>approveWallPost(p.id)} style={{flex:1, background:"#00ff88", color:"black", padding:"8px", borderRadius:"8px", fontWeight:"900", border:"none"}}>✓ Approve</button><button onClick={()=>deletePagePost(p.id)} style={{flex:1, background:"red", color:"white", padding:"8px", borderRadius:"8px", fontWeight:"900", border:"none"}}>✕ Delete</button></div></div>))}
+<div style={{fontWeight:"900", marginBottom:"10px"}}>Your Page ({pagePosts.filter((p:any)=>p.status==="approved").length})</div>
+{pagePosts.filter((p:any)=>p.status==="approved").length===0 ? (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>Nothing on your Page yet — post above</div>) : pagePosts.filter((p:any)=>p.status==="approved").map((p:any)=>(<div key={p.id} style={{background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222"}}><div style={{fontWeight:"900"}}>{p.author_handle} {p.author_handle===myHandle ? "• You" : "• On your wall"}</div><div style={{color:"#aaa", fontSize:"13px", marginTop:"4px"}}>{p.text}</div>{p.image_url && <img src={p.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"8px"}}/>}<div style={{fontSize:"11px", color:"#888", marginTop:"6px"}}>{p.created_at ? new Date(p.created_at).toLocaleString() : ""} {p.author_handle===myHandle && (<button onClick={()=>deletePagePost(p.id)} style={{background:"none", border:"none", color:"red", marginLeft:"8px"}}>✕ Delete</button>)}</div></div>))}
+</div>)}
+{circleTab==="myquads" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.myquads ? `url(${circleCover.myquads})` : "linear-gradient(135deg,#111,#3a2a00)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💬 MY $QUAT$</div><div style={{fontSize:"11px", color:"#D4AF37"}}>Groups YOU created</div></div>
+<button onClick={()=>changeCircleCover("myquads")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+<button onClick={()=>setShowCreateQuad(true)} style={{width:"100%", background:"#00ff88", color:"black", padding:"14px", borderRadius:"12px", fontWeight:"900", border:"none", marginBottom:"12px"}}>+ CREATE NEW $QUAT</button>
+{showCreateQuad && (<div style={{background:"#111", padding:"14px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}>
+<input value={quadName} onChange={e=>setQuadName(e.target.value)} placeholder="Group name" style={{width:"100%", background:"#222", color:"white", padding:"12px", borderRadius:"8px", border:"1px solid #333", marginBottom:"8px"}}/>
+<textarea value={quadDesc} onChange={e=>setQuadDesc(e.target.value)} placeholder="What is this $QUAT$ about?" style={{width:"100%", background:"#222", color:"white", padding:"12px", borderRadius:"8px", border:"1px solid #333", marginBottom:"8px"}}/>
+<div style={{display:"flex", gap:"8px", marginBottom:"8px"}}>
+<button onClick={()=>setQuadPrivacy("public")} style={{flex:1, background:quadPrivacy==="public"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>🌍 Public</button>
+<button onClick={()=>setQuadPrivacy("private")} style={{flex:1, background:quadPrivacy==="private"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>🔒 Private</button>
+</div>
+<div style={{display:"flex", gap:"8px", marginBottom:"8px"}}>
+<button onClick={()=>setQuadWhoCanPost("everyone")} style={{flex:1, background:quadWhoCanPost==="everyone"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>Everyone can post</button>
+<button onClick={()=>setQuadWhoCanPost("admin_only")} style={{flex:1, background:quadWhoCanPost==="admin_only"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>Admin only</button>
+</div>
+<label style={{display:"flex", gap:"8px", alignItems:"center", color:"white", fontSize:"13px", marginBottom:"12px"}}><input type="checkbox" checked={quadRequireApproval} onChange={e=>setQuadRequireApproval(e.target.checked)}/> Require Post Approval</label>
+<button onClick={createQuad} style={{width:"100%", background:"#D4AF37", color:"black", padding:"12px", borderRadius:"8px", fontWeight:"900", border:"none"}}>CREATE GROUP</button>
+</div>)}
+{myQuads.map((s:any)=>(
+<div key={s.id} onClick={()=>openQuadGroup(s)} style={{background:"#111", border:"1px solid #333", padding:"14px", borderRadius:"12px", marginBottom:"10px"}}>
+<div style={{fontWeight:"900", fontSize:"16px"}}>{s.name} {quadNotifs.filter((n:any)=>n.sqat_id===s.id).length>0 && (<span style={{background:"#ff4444", color:"white", fontSize:"10px", padding:"2px 7px", borderRadius:"20px", fontWeight:"900", marginLeft:"6px"}}>● {quadNotifs.filter((n:any)=>n.sqat_id===s.id).length} NEW</span>)}</div>
+<div style={{color:"#888", fontSize:"12px"}}>{s.privacy==="private"?"🔒 Private":"🌍 Public"} · {s.who_can_post==="admin_only"?"Admin only":"Everyone can post"} · {s.creator_handle}</div>
+<div style={{color:"#D4AF37", fontSize:"11px", marginTop:"4px"}}>📅 Created {fmtDate(s.created_at)} · {ageText(s.created_at)}</div>
+<div style={{color:"#aaa", fontSize:"13px", marginTop:"6px"}}>{s.description}</div>
+<div style={{color:"#D4AF37", fontSize:"12px", marginTop:"8px"}}>Tap to open →</div>
+</div>))}
+{myQuads.length===0 && (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>You haven't created a $QUAT$ yet</div>)}
+</div>)}
+{circleTab==="joinedquads" && (<div>
+<div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.joinedquads ? `url(${circleCover.joinedquads})` : "linear-gradient(135deg,#111,#3a2a00)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
+<button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💬 JOINED $QUAT$</div><div style={{fontSize:"11px", color:"#D4AF37"}}>Groups you joined + public to join</div></div>
+<button onClick={()=>changeCircleCover("joinedquads")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
+</div>
+</div>
+{joinedQuads.map((s:any)=>(
+<div key={s.id} onClick={()=>openQuadGroup(s)} style={{background:"#111", border:"1px solid #333", padding:"14px", borderRadius:"12px", marginBottom:"10px"}}>
+<div style={{fontWeight:"900", fontSize:"16px"}}>{s.name} {quadNotifs.filter((n:any)=>n.sqat_id===s.id).length>0 && (<span style={{background:"#ff4444", color:"white", fontSize:"10px", padding:"2px 7px", borderRadius:"20px", fontWeight:"900", marginLeft:"6px"}}>● {quadNotifs.filter((n:any)=>n.sqat_id===s.id).length} NEW</span>)}</div>
+<div style={{color:"#888", fontSize:"12px"}}>{s.privacy==="private"?"🔒 Private":"🌍 Public"} · {s.who_can_post==="admin_only"?"Admin only":"Everyone can post"} · {s.creator_handle}</div>
+<div style={{color:"#D4AF37", fontSize:"11px", marginTop:"4px"}}>📅 Created {fmtDate(s.created_at)} · {ageText(s.created_at)}</div>
+<div style={{color:"#aaa", fontSize:"13px", marginTop:"6px"}}>{s.description}</div>
+<div style={{color:"#D4AF37", fontSize:"12px", marginTop:"8px"}}>Tap to open →</div>
+</div>))}
+{pendingQuads.map((s:any)=>(
+<div key={s.id} style={{background:"#1a1a00", border:"1px solid #D4AF37", padding:"14px", borderRadius:"12px", marginBottom:"10px"}}><div style={{fontWeight:"900"}}>{s.name} — ⏳ Request Pending</div></div>
+))}
+{publicQuadsToJoin.map((s:any)=>(
+<div key={s.id} style={{background:"#111", border:"1px solid #333", padding:"14px", borderRadius:"12px", marginBottom:"10px"}}>
+<div style={{fontWeight:"900"}}>{s.name} <span style={{color:"#888", fontSize:"11px"}}>🌍 Public · by {s.creator_handle}</span></div>
+<div style={{color:"#D4AF37", fontSize:"11px", marginTop:"4px"}}>📅 Created {fmtDate(s.created_at)} · {ageText(s.created_at)}</div>
+<button onClick={()=>joinQuad(s)} style={{background:"#00ff88", color:"black", padding:"10px 16px", borderRadius:"8px", fontWeight:"900", border:"none", marginTop:"8px"}}>JOIN $QUAT$</button>
+</div>))}
+{joinedQuads.length===0 && pendingQuads.length===0 && publicQuadsToJoin.length===0 && (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>No joined $QUAT$ yet</div>)}
+</div>)}
+
+{/* ===== OPEN $QUAT$ ===== */}
+{circleTab==="quads" && openQuad && (<div style={{width:"calc(100% + 30px)", maxWidth:"none", boxSizing:"border-box", margin:"-15px -15px 0 -15px", padding:"0 8px", background: theme.bg}}>
+<div style={{position:"sticky", top:0, zIndex:30, margin:"-15px -15px 12px -15px", width:"calc(100% + 30px)", height:"170px", backgroundImage: quadCoverFor(openQuad.id) ? `url(${quadCoverFor(openQuad.id)})` : "linear-gradient(135deg,#111,#3a2a00)", backgroundSize:"cover", backgroundPosition:"center", overflow:"hidden"}}>
+<div style={{position:"absolute", inset:0, background:"linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0.75))"}}></div>
+<div style={{position:"relative", display:"flex", alignItems:"flex-start", gap:"10px", padding:"12px", paddingTop:"14px"}}>
+<button onClick={()=>{ const back = openQuad.creator_handle===myHandle ? "myquads" : "joinedquads"; setOpenQuad(null); setCircleTab(back); }} style={{background:"rgba(0,0,0,0.6)", color:"white", padding:"10px 14px", borderRadius:"8px", border:"1px solid #fff", fontWeight:"900", flexShrink:0}}>← Back</button>
+<div style={{flex:1, minWidth:0}}><div style={{fontWeight:"900", fontSize:"22px", color:"white", lineHeight:"1.1", wordBreak:"break-word"}}>{openQuad.name}</div><div style={{fontSize:"11px", color:"#D4AF37", marginTop:"4px"}}>{openQuad.privacy==="private"?"🔒 Private":"🌍 Public"} • {openQuad.who_can_post==="admin_only"?"Admin only":"Everyone can post"} • Code: {openQuad.invite_code || "—"}</div><div style={{fontSize:"11px", color:"#aaa", marginTop:"4px"}}>📅 Created {fmtDate(openQuad.created_at)} · {ageText(openQuad.created_at)} • by {openQuad.creator_handle}</div></div>
+<button onClick={()=>changeQuadCover(openQuad.id)} style={{background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", flexShrink:0}}>📷 Cover</button>
+</div>
+</div>
+  
+  
+  <div style={{color:"#aaa", fontSize:"13px", margin:"8px 0"}}>{openQuad.description}</div>
+  <button onClick={()=>{ if(navigator.clipboard) navigator.clipboard.writeText("Join my $QUAT$ "+openQuad.name+" Code: "+(openQuad.invite_code||"")); alert("Invite code copied!"); }} style={{background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900", marginBottom:"12px"}}>📤 Invite by Link / Code</button>
+
+  <div style={{display:"flex", gap:"6px", marginBottom:"12px", overflowX:"auto", maxWidth:"100%", boxSizing:"border-box", WebkitOverflowScrolling:"touch"}}>
+    {["feed","media","events","polls","members", ...(isQuadAdminOrMod ? ["admin"] : [])].map((t:any)=>(<button key={t} onClick={()=>setQuadInnerTab(t)} style={{background:quadInnerTab===t?"#D4AF37":"#222", color:quadInnerTab===t?"black":"white", padding:"10px 12px", borderRadius:"20px", fontWeight:"900", border:"none", whiteSpace:"nowrap", textTransform:"capitalize"}}>{t}</button>
+    ))}
+  </div>
+
+  {quadInnerTab==="feed" && (<input value={quadSearch} onChange={e=>setQuadSearch(e.target.value)} placeholder="🔍 Search in this $QUAT$..." style={{width:"100%", background:"#222", color:"white", padding:"12px", borderRadius:"20px", border:"1px solid #333", marginBottom:"12px"}}/>)}
+
+  
+
+  {/* POST BOX */}
+  {quadInnerTab==="feed" && !isMuted && (<div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}>
+    <div style={{display:"flex", gap:"8px"}}>
+      <input value={quadPostText} onChange={e=>setQuadPostText(e.target.value)} placeholder="Post in this $QUAT$..." style={{flex:1, background:"#222", color:"white", padding:"12px", borderRadius:"20px", border:"1px solid #333"}}/>
+      <label style={{background:"#222", color:"white", padding:"12px", borderRadius:"20px", border:"1px solid #333", cursor:"pointer"}}>📷<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>handleQuadImage(e)}/></label>
+      <button onClick={postInQuad} style={{background:"#D4AF37", color:"black", padding:"12px 16px", borderRadius:"20px", fontWeight:"900", border:"none"}}>POST</button>
+    </div>
+    {/* BACKGROUND PICKER - Facebook style */}
+<div style={{display:"flex", gap:"6px", marginTop:"10px", flexWrap:"wrap", paddingBottom:"4px"}}>
+  {Object.keys(QUAD_BGS).map((key:any)=>{
+    const b = QUAD_BGS[key];
+    return (<button key={key} onClick={()=>setQuadPostBg(key)} style={{width:"42px", height:"42px", borderRadius:"12px", border: quadPostBg===key ? "3px solid white" : "1px solid #333", background: b.bg, fontSize:"20px", cursor:"pointer"}}>{key==="none" ? "⬜" : b.emoji}</button>);
+  })}
+</div>
+{quadPostBg!=="none" && (<div style={{color:"#888", fontSize:"11px", marginTop:"4px"}}>Background: {QUAD_BGS[quadPostBg].name}</div>)}
+    {quadPostImage && (<div style={{marginTop:"8px"}}><img src={quadPostImage} style={{width:"100%", borderRadius:"8px"}}/><button onClick={()=>setQuadPostImage("")} style={{background:"red", color:"white", padding:"6px 10px", borderRadius:"8px", border:"none", marginTop:"6px"}}>Remove Photo ✕</button></div>)}
+    {isQuadAdminOrMod && (<label style={{display:"flex", gap:"6px", alignItems:"center", color:"#aaa", fontSize:"12px", marginTop:"8px"}}><input type="checkbox" checked={quadPostAsAnnouncement} onChange={e=>setQuadPostAsAnnouncement(e.target.checked)}/> 📢 Post as Announcement</label>)}
+  </div>)}
+  {isMuted && (<div style={{background:"#3a0000", padding:"12px", borderRadius:"12px", marginBottom:"12px", color:"white"}}>🔇 You are muted until {isMuted}</div>)}
+
+  {/* PENDING POSTS */}
+  {isQuadAdminOrMod && pendingQuadPosts.length>0 && quadInnerTab==="feed" && (<div style={{background:"#1a1a00", padding:"12px", borderRadius:"12px", border:"1px solid #D4AF37", marginBottom:"12px"}}><div style={{fontWeight:"900"}}>⏳ Pending Posts ({pendingQuadPosts.length})</div>{pendingQuadPosts.map((p:any)=>(<div key={p.id} style={{background:"#111", padding:"10px", borderRadius:"8px", marginTop:"8px"}}><div style={{color:"white"}}>{p.text}</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>approveQuadPost(p.id)} style={{background:"#00ff88", color:"black", padding:"8px", borderRadius:"8px", fontWeight:"900"}}>Approve</button><button onClick={()=>deleteQuadPost(p.id)} style={{background:"red", color:"white", padding:"8px", borderRadius:"8px", fontWeight:"900"}}>Decline</button></div></div>))}</div>)}
+
+  {/* FEED */}
+  {quadInnerTab==="feed" && filteredQuadPosts.map((p:any)=>(
+    <div key={p.id} style={{background:"#111", border:p.is_pinned?"2px solid #D4AF37":"1px solid #333", padding:"12px", borderRadius:"12px", marginBottom:"10px"}}>
+      {p.is_pinned && (<div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"900"}}>📌 PINNED</div>)}
+      {p.is_announcement && (<div style={{color:"#00ff88", fontSize:"11px", fontWeight:"900"}}>📢 ANNOUNCEMENT</div>)}
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><div onClick={(e)=>{e.stopPropagation(); if(p.author_handle===myHandle){setView("profile");} else { const u=profiles.find((p2:any)=>p2.handle===p.author_handle); if(u) loadPublicUser(u); }}} style={{display:"flex", gap:"8px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p2:any)=>p2.handle===p.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><div><div style={{fontWeight:"900", color:"#D4AF37", fontSize:"13px"}}>{p.author_handle}</div><div style={{fontSize:"10px", color:"#888"}}>Tap to view profile</div></div></div><div style={{color:"#666", fontSize:"11px"}}>{p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</div></div>
+            <div onClick={()=>openQuadPostViewer(p)} style={{cursor:"pointer"}}>
+        {renderQuadBg(p.bg || "none", p.text, false)}
+        {p.image_url && (<img src={p.image_url} style={{width:"100%", borderRadius:"8px", marginBottom:"8px"}}/>)}
+        <div style={{color:"#888", fontSize:"11px", textAlign:"center", marginBottom:"6px"}}>Tap to open full post 👆</div>
+      </div>
+      <div style={{display:"flex", gap:"6px", marginBottom:"8px"}}>
+        <button onClick={()=>reactQuadPost(p.id,"like")} style={{flex:1, background: myQuadPostReaction(p.id)==="like"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>💪 {countQuadPostReaction(p.id,"like")}</button>
+        <button onClick={()=>reactQuadPost(p.id,"love")} style={{flex:1, background: myQuadPostReaction(p.id)==="love"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>❤️ {countQuadPostReaction(p.id,"love")}</button>
+        <button onClick={()=>reactQuadPost(p.id,"dislike")} style={{flex:1, background: myQuadPostReaction(p.id)==="dislike"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>😂 {countQuadPostReaction(p.id,"dislike")}</button>
+        <button onClick={()=>{setOpenCommentsPostId(openCommentsPostId===p.id?null:p.id); loadQuadComments(p.id);}} style={{flex:1, background:"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>💬 {quadComments.filter((c:any)=>c.sqat_post_id===p.id && !c.parent_comment_id).length}</button>
+        <button onClick={()=>shareQuadPost(p)} style={{flex:1, background:"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>↗️ {quadShares.filter((s:any)=>s.sqat_post_id===p.id).length}</button>
+      </div>
+      <div style={{display:"flex", gap:"6px"}}>
+        {isQuadAdminOrMod && (<button onClick={()=>togglePinQuadPost(p)} style={{background:"#222", color:"white", padding:"6px 10px", borderRadius:"8px", border:"none", fontSize:"11px"}}>{p.is_pinned?"Unpin":"📌 Pin"}</button>)}
+        {(isQuadAdminOrMod || p.author_handle===myHandle) && (<button onClick={()=>deleteQuadPost(p.id)} style={{background:"#222", color:"red", padding:"6px 10px", borderRadius:"8px", border:"none", fontSize:"11px"}}>Delete</button>)}
+        <button onClick={()=>{const r=prompt("Report reason: spam / hate / scam"); if(r) reportQuadPost(p,r);}} style={{background:"#222", color:"#888", padding:"6px 10px", borderRadius:"8px", border:"none", fontSize:"11px"}}>🚩 Report</button>
+      </div>
+      {openCommentsPostId===p.id && (<div style={{marginTop:"12px", borderTop:"1px solid #222", paddingTop:"10px"}}>
+        {quadComments.filter((c:any)=>c.sqat_post_id===p.id && !c.parent_comment_id).map((c:any)=>(
+          <div key={c.id} style={{marginBottom:"10px"}}>
+            <div style={{background:"#222", padding:"10px", borderRadius:"10px"}}><div onClick={(e)=>{e.stopPropagation(); if(c.author_handle===myHandle){setView("profile");} else { const u=profiles.find((p:any)=>p.handle===c.author_handle); if(u) loadPublicUser(u); }}} style={{display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===c.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"24px", height:"24px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><span style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{c.author_handle}</span></div><div style={{color:"white", fontSize:"13px"}}>{c.text}</div>{c.image_url && (<img src={c.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+              <div style={{display:"flex", gap:"6px", marginTop:"8px", flexWrap:"wrap"}}>
+                <button onClick={()=>reactQuadComment(c.id,"like")} style={{background:myQuadCommentReaction(c.id)==="like"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>💪 {countQuadCommentReaction(c.id,"like")}</button>
+                <button onClick={()=>reactQuadComment(c.id,"middle")} style={{background:myQuadCommentReaction(c.id)==="middle"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>🖕 {countQuadCommentReaction(c.id,"middle")}</button>
+                <button onClick={()=>reactQuadComment(c.id,"love")} style={{background:myQuadCommentReaction(c.id)==="love"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>❤️ {countQuadCommentReaction(c.id,"love")}</button>
+                <button onClick={()=>reactQuadComment(c.id,"laugh")} style={{background:myQuadCommentReaction(c.id)==="laugh"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>😂 {countQuadCommentReaction(c.id,"laugh")}</button>
+                <button onClick={()=>setReplyToCommentId(replyToCommentId===c.id?null:c.id)} style={{background:"transparent", color:"#888", border:"none", fontSize:"11px"}}>Reply</button>
+                {(isQuadAdminOrMod || c.author_handle===myHandle) && (<button onClick={()=>deleteQuadComment(c.id)} style={{background:"transparent", color:"red", border:"none", fontSize:"11px"}}>Delete</button>)}
+              </div>
+            </div>
+            {quadComments.filter((r:any)=>r.parent_comment_id===c.id).map((r:any)=>(
+              <div key={r.id} style={{marginLeft:"20px", marginTop:"6px", background:"#1a1a1a", padding:"10px", borderRadius:"10px", borderLeft:"2px solid #D4AF37"}}>
+                <div style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{r.author_handle} <span style={{color:"#888", fontWeight:"400"}}>replied</span></div>
+                <div style={{color:"white", fontSize:"13px"}}>{r.text}</div>
+                {r.image_url && (<img src={r.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+                {(isQuadAdminOrMod || r.author_handle===myHandle) && (<button onClick={()=>deleteQuadComment(r.id)} style={{background:"transparent", color:"red", border:"none", fontSize:"11px"}}>Delete</button>)}
+              </div>
+            ))}
+            {replyToCommentId===c.id && (<div style={{marginLeft:"20px", marginTop:"6px", display:"flex", gap:"6px"}}><input value={replyText} onChange={e=>setReplyText(e.target.value)} placeholder="Reply..." style={{flex:1, background:"#222", color:"white", padding:"10px", borderRadius:"20px", border:"1px solid #333"}}/><button onClick={()=>postQuadReply(p.id,c.id)} style={{background:"#D4AF37", color:"black", padding:"10px 14px", borderRadius:"20px", fontWeight:"900", border:"none"}}>Reply</button></div>)}
+          </div>
+        ))}
+        <div style={{display:"flex", gap:"6px", marginTop:"10px"}}><input value={quadCommentText} onChange={e=>setQuadCommentText(e.target.value)} placeholder="Write a comment..." style={{flex:1, background:"#222", color:"white", padding:"10px", borderRadius:"20px", border:"1px solid #333"}}/><label style={{background:"#222", color:"white", padding:"10px", borderRadius:"20px", border:"1px solid #333", cursor:"pointer"}}>📷<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>handleQuadCommentImage(e)}/></label><button onClick={()=>postQuadComment(p.id)} style={{background:"#D4AF37", color:"black", padding:"10px 14px", borderRadius:"20px", fontWeight:"900", border:"none"}}>Post</button></div>
+        {quadCommentImage && (<img src={quadCommentImage} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+        
+      </div>)}
+    </div>
+  ))}
+
+  {quadInnerTab==="media" && (<div><div style={{fontWeight:"900", marginBottom:"10px"}}>🖼️ Photos ({quadPosts.filter((x:any)=>x.image_url).length})</div><div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"6px"}}>{quadPosts.filter((x:any)=>x.image_url).map((x:any)=>(<img key={x.id} src={x.image_url} style={{width:"100%", aspectRatio:"1", objectFit:"cover", borderRadius:"8px"}}/>))}</div></div>)}
+
+  {quadInnerTab==="events" && (<div>
+    {isQuadAdminOrMod && (<div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}><input value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="Event title" style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", marginBottom:"6px"}}/><input type="date" value={eventDate} onChange={e=>setEventDate(e.target.value)} style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", marginBottom:"6px"}}/><input value={eventLocation} onChange={e=>setEventLocation(e.target.value)} placeholder="Location" style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", marginBottom:"8px"}}/><button onClick={createQuadEvent} style={{width:"100%", background:"#D4AF37", color:"black", padding:"12px", borderRadius:"8px", fontWeight:"900", border:"none"}}>CREATE EVENT</button></div>)}
+    {quadEvents.map((ev:any)=>(<div key={ev.id} style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"10px"}}><div style={{fontWeight:"900"}}>{ev.title}</div><div style={{color:"#888", fontSize:"12px"}}>📅 {ev.event_date} · 📍 {ev.location}</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>rsvpEvent(ev.id,"going")} style={{flex:1, background: myRsvp(ev.id)==="going"?"#00ff88":"#222", color:"white", padding:"8px", borderRadius:"8px", fontWeight:"900"}}>Going ({countRsvp(ev.id,"going")})</button><button onClick={()=>rsvpEvent(ev.id,"interested")} style={{flex:1, background: myRsvp(ev.id)==="interested"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"8px", fontWeight:"900"}}>Interested ({countRsvp(ev.id,"interested")})</button></div></div>))}
+  </div>)}
+
+  {quadInnerTab==="polls" && (<div>
+    <div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}><input value={pollQuestion} onChange={e=>setPollQuestion(e.target.value)} placeholder="Poll question" style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", marginBottom:"6px"}}/><input value={pollOptions} onChange={e=>setPollOptions(e.target.value)} placeholder="Options comma separated: Yes, No, Maybe" style={{width:"100%", background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333", marginBottom:"8px"}}/><button onClick={createQuadPoll} style={{width:"100%", background:"#D4AF37", color:"black", padding:"12px", borderRadius:"8px", fontWeight:"900", border:"none"}}>CREATE POLL</button></div>
+    {quadPolls.map((pl:any)=>(<div key={pl.id} style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"10px"}}><div style={{fontWeight:"900"}}>{pl.question}</div>{quadPollOptions.filter((o:any)=>o.poll_id===pl.id).map((o:any)=>{const votes=quadPollVotes.filter((v:any)=>v.option_id===o.id).length; const total=quadPollVotes.filter((v:any)=>v.poll_id===pl.id).length; const pct=total?Math.round(votes/total*100):0; return (<div key={o.id} onClick={()=>votePoll(pl.id,o.id)} style={{background: myPollVote(pl.id)===o.id?"#D4AF37":"#222", padding:"10px", borderRadius:"8px", marginTop:"6px", cursor:"pointer"}}><div style={{display:"flex", justifyContent:"space-between"}}><span>{o.option_text}</span><span>{votes} • {pct}%</span></div><div style={{height:"6px", background:"#333", borderRadius:"3px", marginTop:"6px"}}><div style={{width:pct+"%", height:"100%", background:"#00ff88", borderRadius:"3px"}}></div></div></div>);})}</div>))}
+  </div>)}
+
+  {quadInnerTab==="members" && (<div>
+    <div style={{fontWeight:"900", marginBottom:"10px"}}>👥 Members ({approvedQuadMembers.length})</div>
+    {approvedQuadMembers.map((m:any)=>(<div key={m.id} style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"8px", display:"flex", justifyContent:"space-between", alignItems:"center"}}><div><div style={{fontWeight:"900"}}>{m.member_handle} {m.role==="admin"?"👑 Admin":m.is_moderator?"🛡️ Mod":""}</div></div>{isQuadAdmin && m.member_handle!==myHandle && (<div style={{display:"flex", gap:"6px"}}><button onClick={()=>toggleModerator(m)} style={{background:"#222", color:"white", padding:"6px 10px", borderRadius:"8px", border:"none", fontSize:"11px"}}>{m.is_moderator?"Remove Mod":"Make Mod"}</button><button onClick={()=>muteQuadMember(m.member_handle)} style={{background:"#222", color:"white", padding:"6px 10px", borderRadius:"8px", border:"none", fontSize:"11px"}}>🔇 Mute</button><button onClick={()=>blockQuadMember(m.member_handle)} style={{background:"red", color:"white", padding:"6px 10px", borderRadius:"8px", border:"none", fontSize:"11px"}}>Block</button></div>)}</div>))}
+    {isQuadAdminOrMod && pendingQuadMembers.length>0 && (<div style={{marginTop:"16px"}}><div style={{fontWeight:"900"}}>⏳ Join Requests ({pendingQuadMembers.length})</div>{pendingQuadMembers.map((m:any)=>(<div key={m.id} style={{background:"#1a1a00", padding:"12px", borderRadius:"12px", border:"1px solid #D4AF37", marginTop:"8px"}}><div style={{fontWeight:"900"}}>{m.member_handle}</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>approveMember(m.id)} style={{background:"#00ff88", color:"black", padding:"8px", borderRadius:"8px", fontWeight:"900"}}>Approve</button><button onClick={()=>declineMember(m.id)} style={{background:"red", color:"white", padding:"8px", borderRadius:"8px", fontWeight:"900"}}>Decline</button></div></div>))}</div>)}
+  </div>)}
+
+  {quadInnerTab==="admin" && isQuadAdminOrMod && (<div>
+      {/* RULES - moved from Feed, now in Admin tab */}
+  <div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}>
+    <div style={{fontWeight:"900", marginBottom:"8px"}}>📜 $quat Rule$</div>
+    {quadRules.map((r:any)=>(<div key={r.id} style={{color:"#aaa", fontSize:"13px", marginBottom:"4px"}}>• <b style={{color:"white"}}>{r.title}</b> — {r.description} {isQuadAdminOrMod && (<button onClick={()=>deleteQuadRule(r.id)} style={{background:"none", border:"none", color:"red"}}>✕</button>)}</div>))}
+    {isQuadAdminOrMod && (<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={newRuleTitle} onChange={e=>setNewRuleTitle(e.target.value)} placeholder="Rule title" style={{flex:1, minWidth:0, background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333"}}/><input value={newRuleDesc} onChange={e=>setNewRuleDesc(e.target.value)} placeholder="Desc" style={{flex:1, minWidth:0, background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333"}}/><button onClick={addQuadRule} style={{background:"#D4AF37", color:"black", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>ADD</button></div>)}
+  </div>
+    {!isQuadAdminOrMod && (<div style={{color:"#888", textAlign:"center", padding:"20px"}}>Only Admin / Mod can see this.</div>)}
+    {isQuadAdminOrMod && (<>
+      <div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}><div style={{fontWeight:"900"}}>⚙️ Group Settings</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>setQuadPrivacySetting("public")} style={{flex:1, background:openQuad.privacy==="public"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>🌍 Public</button><button onClick={()=>setQuadPrivacySetting("private")} style={{flex:1, background:openQuad.privacy==="private"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>🔒 Private</button></div><div style={{display:"flex", gap:"6px", marginTop:"6px"}}><button onClick={()=>setQuadWhoCanPostSetting("everyone")} style={{flex:1, background:openQuad.who_can_post==="everyone"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>Everyone posts</button><button onClick={()=>setQuadWhoCanPostSetting("admin_only")} style={{flex:1, background:openQuad.who_can_post==="admin_only"?"#D4AF37":"#222", color:"white", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>Admin only</button></div><label style={{display:"flex", gap:"6px", color:"white", fontSize:"13px", marginTop:"8px"}}><input type="checkbox" checked={!!openQuad.require_post_approval} onChange={e=>updateQuadSetting("require_post_approval", e.target.checked)}/> Require Post Approval</label></div>
+      <div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}><div style={{fontWeight:"900", marginBottom:"8px"}}>❓ Join Questions</div>{quadJoinQuestions.map((q:any)=>(<div key={q.id} style={{color:"white", fontSize:"13px"}}>• {q.question} <button onClick={()=>deleteJoinQuestion(q.id)} style={{background:"none", border:"none", color:"red"}}>✕</button></div>))}<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={newJoinQuestion} onChange={e=>setNewJoinQuestion(e.target.value)} placeholder="e.g. Where you from?" style={{flex:1, background:"#222", color:"white", padding:"10px", borderRadius:"8px", border:"1px solid #333"}}/><button onClick={addJoinQuestion} style={{background:"#D4AF37", color:"black", padding:"10px", borderRadius:"8px", fontWeight:"900"}}>ADD</button></div></div>
+      <div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"12px"}}><div style={{fontWeight:"900"}}>🚩 Reports ({quadReports.filter((r:any)=>r.status==="pending").length})</div>{quadReports.filter((r:any)=>r.status==="pending").map((r:any)=>(<div key={r.id} style={{background:"#222", padding:"10px", borderRadius:"8px", marginTop:"8px"}}><div style={{color:"white", fontSize:"13px"}}>{r.reporter_handle} — {r.reason}</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>resolveReport(r.id,"kept")} style={{background:"#222", color:"white", padding:"8px", borderRadius:"8px"}}>Keep</button><button onClick={()=>resolveReport(r.id,"deleted")} style={{background:"red", color:"white", padding:"8px", borderRadius:"8px"}}>Delete Post</button></div></div>))}</div>
+      <div style={{background:"#111", padding:"12px", borderRadius:"12px", border:"1px solid #333"}}><div style={{fontWeight:"900"}}>📋 Activity Log</div>{quadLogs.slice(0,20).map((l:any)=>(<div key={l.id} style={{color:"#aaa", fontSize:"12px", padding:"6px 0", borderBottom:"1px solid #222"}}>{l.created_at ? new Date(l.created_at).toLocaleString() : ""} — <b style={{color:"white"}}>{l.actor_handle}</b> {l.action} {l.detail}</div>))}</div>
+    </>)}
+  </div>)}
+</div>)}
+</div>
+)}
+  {view==="simBanc" && (
+<div style={{padding:"15px", paddingBottom:"90px"}}>
+{simBancBlock==="hub" && (
+<div>
+  
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setView("profile")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>$IM Banc</h2>
+</div>
+<div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"900", opacity:0.6}}>$IM Banc • Private - House only</div>
+  
+<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"14px"}}>
+{bancOrder.map((k:string)=> k==="gold" ? <button key="gold" onClick={()=>{setPolicyPlan("GOLD"); setSimBancBlock("gold");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>Gold<br/>$tatu$<br/><span style={{fontSize:"11px"}}>({goldCount}/30)</span></button> : k==="silver" ? <button key="silver" onClick={()=>{setPolicyPlan("SILVER"); setSimBancBlock("silver");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>$ilver<br/>$tatu$<br/><span style={{fontSize:"11px"}}>({silverCount}/60)</span></button> : k==="bronze" ? <button key="bronze" onClick={()=>{setPolicyPlan("BRONZE"); setSimBancBlock("bronze");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>Bron$<br/>$tatu$<br/><span style={{fontSize:"11px"}}>SOON</span></button> : k==="will" ? <button key="will" onClick={()=>setSimBancBlock("will")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>$IM<br/>Will<br/><span style={{fontSize:"11px"}}>({willRows.length})</span></button> : k==="memory" ? <button key="memory" onClick={()=>setSimBancBlock("memory")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>Memory<br/>Cross ✝️</button> : k==="assets" ? <button key="assets" onClick={()=>setSimBancBlock("assets")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>A$$ET$<br/><span style={{fontSize:"11px"}}>({products.length})</span></button> : k==="balance" ? <button key="balance" onClick={()=>setSimBancBlock("balance")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>💰<br/>Balance<br/><span style={{fontSize:"11px"}}>R{policyBalance}</span></button> : <button key="statement" onClick={()=>setSimBancBlock("statement")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>🧾<br/>$tatement<br/><span style={{fontSize:"11px"}}>({myApproved.length})</span></button>)}
+</div>
+    <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"16px"}}><button onPointerDown={()=>startRotateHold("banc", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#222", color:"white", border:"2px solid #D4AF37"}}>↺</button><button onPointerDown={()=>startRotateHold("banc", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#D4AF37", color:"black", border:"none"}}>↻</button></div>
+</div>
+)}
+
+{(simBancBlock==="gold" || simBancBlock==="silver" || simBancBlock==="bronze") && (
+<div>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>{policyPlan==="GOLD" ? "Gold $tatu$" : policyPlan==="SILVER" ? "$ilver $tatu$" : "Bron$ $tatu$"}</h2>
+</div>
+<div style={{marginTop:"16px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px"}}>
+  <div style={{fontWeight:"900", color:"#D4AF37", fontSize:"14px"}}>{policyPlan==="GOLD" ? "Gold $tatu$ • LIVE" : policyPlan==="SILVER" ? "$ilver $tatu$ • LIVE" : "Bron$ $tatu$ • LIVE"} • {POLICY_PLANS[policyPlan].label}</div>
+
+<div style={{display:"flex", justifyContent:"space-between"}}>
+<div><div style={{color:"#aaa", fontSize:"11px"}}>POLICY BALANCE</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>{myPolicy && myPlanPending ? "🔒 LOCKED" : "R"+policyBalance}</div><div style={{color:"#D4AF37", fontSize:"11px"}}>#{policyNumber} • {POLICY_PLANS[policyPlan].label}</div></div>
+<div style={{textAlign:"right"}}><div style={{color:"#aaa", fontSize:"11px"}}>{policyPlan==="BRONZE" ? "COVER" : "PAYOUT"}</div><div style={{color:"#D4AF37", fontSize:"24px", fontWeight:"900"}}>{policyPlan==="BRONZE" ? "TCP" : "R"+POLICY_PLANS[policyPlan].payout}</div><div style={{color:"white", fontSize:"11px"}}>Signup R{POLICY_PLANS[policyPlan].signup} • R{POLICY_PLANS[policyPlan].monthly}/pm</div></div>
+</div>
+{!myPolicy && policyPage==="signup" && (
+<div style={{marginTop:"12px", background:"#0a0a0a", padding:"12px", borderRadius:"12px", border:"1px solid #333"}}>
+<div style={{fontWeight:"900", marginBottom:"8px"}}>Sign Up — Locked After Signup</div>
+<input value={policyName} onChange={(e:any)=>setPolicyName(e.target.value)} placeholder="Full Real Name" style={{width:"100%", padding:"12px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px", marginBottom:"8px"}} />
+<input value={policyId} onChange={(e:any)=>setPolicyId(e.target.value)} placeholder="ID Number" style={{width:"100%", padding:"12px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px", marginBottom:"8px"}} />
+<input value={policyPhone} onChange={(e:any)=>setPolicyPhone(e.target.value)} placeholder="Phone" style={{width:"100%", padding:"12px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px", marginBottom:"8px"}} />
+<input value={policyAddress} onChange={(e:any)=>setPolicyAddress(e.target.value)} placeholder="Address" style={{width:"100%", padding:"12px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px", marginBottom:"8px"}} />
+<div style={{background:"#222", padding:"10px", borderRadius:"10px", fontSize:"13px", marginBottom:"10px"}}>Reference: <b style={{color:"#D4AF37"}}>{policyRef || "SIMPOLICY NAME 1234"}</b></div>
+<div style={{display:"flex", gap:"8px"}}>
+{policyPlan==="GOLD" && (<button onClick={()=>signupPolicy("GOLD",600)} disabled={goldCount>=30} style={{flex:1, padding:"14px", background:goldCount>=30?"#333":"#D4AF37", color:goldCount>=30?"#888":"black", border:"none", borderRadius:"12px", fontWeight:"900"}}>GOLD R600 • {30-goldCount} left</button>)}
+{policyPlan==="SILVER" && (<button onClick={()=>signupPolicy("SILVER",300)} disabled={silverCount>=60} style={{flex:1, padding:"14px", background:silverCount>=60?"#333":"#c0c0c0", color:"black", border:"none", borderRadius:"12px", fontWeight:"900"}}>SILVER R300 • {60-silverCount} left</button>)}
+  {policyPlan==="BRONZE" && (<button onClick={()=>signupPolicy("BRONZE",120)} style={{flex:1, padding:"14px", background:"#cd7f32", color:"black", border:"none", borderRadius:"12px", fontWeight:"900"}}>BRON$ R120 • {999-bronzeCount} left</button>)}
+</div>
+<div style={{fontSize:"11px", color:"#888", marginTop:"8px"}}>You get lowest freed number. If #4 lapsed, you become #4.</div>
+</div>
+)}
+  
+{myPolicy && myPlanApproved && policyPage==="statement" && (
+<div style={{marginTop:"12px"}}>
+<div style={{background:"#222", padding:"10px", borderRadius:"10px", fontSize:"13px"}}>PayShap Ref: <b style={{color:"#D4AF37"}}>{myPolicy.reference}</b> <button onClick={()=>navigator.clipboard?.writeText(myPolicy.reference)} style={{background:"#D4AF37", border:"none", padding:"6px 10px", borderRadius:"8px", fontWeight:"900"}}>Copy</button></div>
+<div style={{display:"flex", gap:"6px", marginTop:"10px", flexWrap:"wrap"}}>
+<button onClick={()=>payPolicy(myPolicy.plan==="GOLD"?100:50,"monthly")} style={{flex:1, padding:"12px", background:"#222", color:"white", border:"1px solid #333", borderRadius:"10px", fontWeight:"900"}}>{myPolicy.plan==="GOLD"?"R100 Monthly":"R50 Monthly"}</button>
+<button onClick={()=>payPolicy(200,"final")} style={{flex:1, padding:"12px", background:"#222", color:"white", border:"1px solid #333", borderRadius:"10px", fontWeight:"900"}}>R200 Final</button>
+<button onClick={()=>changePlan("SILVER",50,"downgrade")} style={{flex:1, padding:"12px", background:"#222", color:"white", border:"1px solid #333", borderRadius:"10px", fontWeight:"900"}}>R50 Downgrade</button>
+<button onClick={()=>changePlan("GOLD",400,"upgrade")} style={{flex:1, padding:"12px", background:"#222", color:"white", border:"1px solid #333", borderRadius:"10px", fontWeight:"900"}}>R400 Upgrade</button>
+</div>
+<div style={{fontSize:"11px", color:"#888", marginTop:"6px"}}>If not approved after 2 days, call / WhatsApp SIM Banc. Leah checks real Capitec statement, not screenshot.</div>
+</div>
+)}
+  {myPolicy && myPlanPending && policyPage==="pending" && (<div style={{marginTop:"16px", background:"#1a1200", border:"1px solid #ff9900", padding:"14px", borderRadius:"12px"}}><div style={{fontWeight:"900", color:"#ff9900"}}>🟠 PENDING — {myPolicy.plan} R{myPolicy.plan==="GOLD"?600:myPolicy.plan==="SILVER"?300:120}</div><div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>Leah checks real Capitec statement. No cancel, no edit. If not approved after 2 days, call / WhatsApp SIM Banc.</div><div style={{fontSize:"12px", color:"#D4AF37", marginTop:"6px"}}>Ref: {myPolicy.reference}</div></div>)}
+{policyPage==="statement" && (<div style={{fontWeight:"900", marginTop:"16px", marginBottom:"8px"}}>Statement — Approved only counts</div>)}
+{policyPayments.filter((p:any)=>p.handle===myHandle).map((p:any)=>(
+<div key={p.id} style={{background:"#0a0a0a", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"8px"}}>
+<div style={{display:"flex", justifyContent:"space-between"}}><div style={{fontWeight:"900"}}>R{p.amount} — {p.payment_type} • #{p.member_number}</div><div style={{fontWeight:"900", color:p.status==="approved"?"#2ecc71":p.status==="pending"?"#ff9900":"#ff4444"}}>{p.status==="approved"?"🟢 APPROVED / LOCKED":p.status==="pending"?"🟠 PENDING":"🔴 REJECTED"}</div></div>
+<div style={{fontSize:"11px", color:"#888"}}>{new Date(p.created_at).toLocaleString()} • Ref: {p.reference}</div>
+{p.admin_note && <div style={{fontSize:"12px", color:"#D4AF37", marginTop:"6px"}}>Correction: {p.admin_note}</div>}
+{p.status==="pending" && <div style={{fontSize:"11px", color:"#888"}}>Locked — Cannot cancel / edit pending.</div>}
+{myHandle==="leah" && p.status==="pending" && (<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>approvePolicyPayment(p)} style={{flex:1, background:"#2ecc71", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Approve</button><button onClick={()=>rejectPolicyPayment(p)} style={{flex:1, background:"#ff4444", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900", color:"white"}}>Reject</button></div>)}
+{myHandle==="leah" && p.status==="approved" && (<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={correctionNote} onChange={(e:any)=>setCorrectionNote(e.target.value)} placeholder="Correction note below line only" style={{flex:1, padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px"}} /><button onClick={()=>addCorrection(p)} style={{background:"#D4AF37", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Add Note</button></div>)}
+</div>
+))}
+{policyPayments.filter((p:any)=>p.handle===myHandle).length===0 && <div style={{color:"#888", fontSize:"13px"}}>No policy payments yet.</div>}
+<button onClick={()=>window.print()} style={{width:"100%", marginTop:"12px", background:"#222", color:"white", padding:"12px", borderRadius:"10px", border:"1px solid #333", fontWeight:"900"}}>Download / Print PDF Statement</button>
+<div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"8px"}}>Claim = AT BRANCH ONLY • PayShap • Ref: SIMPOLICY NAME + ID last 4</div>
+</div>
+</div>
+)}
+
+
+
+{simBancBlock==="will" && (
+<div>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>$IM Will</h2>
+</div>
+<div style={{marginTop:"16px", border:"1px solid #333", borderRadius:"12px", padding:"14px"}}>
+<div style={{color:"white", fontWeight:"900"}}>$IM Will • Columns, not just textbox</div>
+<div style={{color:"#aaa", fontSize:"12px", marginTop:"6px"}}>Pick Private Asset → Pick Handle who gets it → Last Message. Will stays even if Policy lapses.</div>
+<div style={{marginTop:"12px", fontWeight:"900"}}>Beneficiaries — Up to 6 • #1 first if alive</div>
+{beneRows.map((b:any, idx:number)=>(
+<div key={b.id} style={{display:"flex", justifyContent:"space-between", background:"#0a0a0a", padding:"10px", borderRadius:"10px", border:"1px solid #333", marginBottom:"6px"}}><div><div style={{fontWeight:"900"}}>#{idx+1} {b.real_name || b.handle}</div><div style={{fontSize:"11px", color:"#888"}}>{b.handle} • ID: {b.id_number || "-"}</div></div><button onClick={()=>deleteBene(b.id)} style={{background:"#ff4444", border:"none", padding:"8px 12px", borderRadius:"10px", fontWeight:"900", color:"white"}}>Delete</button></div>
+))}
+<div style={{display:"flex", gap:"6px", marginTop:"8px", flexWrap:"wrap"}}>
+<input value={beneHandle} onChange={(e:any)=>setBeneHandle(e.target.value)} placeholder="Beneficiary handle" style={{flex:1, padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px"}} />
+<input value={beneName} onChange={(e:any)=>setBeneName(e.target.value)} placeholder="Real Name" style={{flex:1, padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px"}} />
+<input value={beneId} onChange={(e:any)=>setBeneId(e.target.value)} placeholder="ID" style={{flex:1, padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px"}} />
+<button onClick={addBene} style={{background:"#D4AF37", border:"none", padding:"10px 16px", borderRadius:"10px", fontWeight:"900"}}>Add Beneficiary</button>
+</div>
+<div style={{fontWeight:"900", marginTop:"16px"}}>Will — Who Gets What</div>
+<div style={{display:"flex", gap:"6px", marginTop:"8px", flexWrap:"wrap"}}>
+<select value={willAsset} onChange={(e:any)=>setWillAsset(e.target.value)} style={{flex:1, padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px"}}>
+<option value="">Pick Private Asset</option>
+{products.filter((p:any)=>p.status==="not_for_sale").map((p:any)=>(<option key={p.id} value={p.title}>{p.title} — R{p.price}</option>))}
+<option value="House">House</option><option value="Car">Car</option><option value="Farm">Farm</option>
+</select>
+<input value={willToHandle} onChange={(e:any)=>setWillToHandle(e.target.value)} placeholder="To handle — e.g. thabo" style={{flex:1, padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px"}} />
+</div>
+<input value={willMessage} onChange={(e:any)=>setWillMessage(e.target.value)} placeholder="Last message for family..." style={{width:"100%", padding:"10px", background:"#111", color:"white", border:"1px solid #333", borderRadius:"10px", marginTop:"8px"}} />
+<button onClick={addWillRow} style={{width:"100%", background:"#D4AF37", border:"none", padding:"12px", borderRadius:"10px", fontWeight:"900", marginTop:"8px"}}>Add Will Row</button>
+{willRows.map((w:any)=>(
+<div key={w.id} style={{background:"#0a0a0a", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginTop:"8px"}}>
+<div style={{fontWeight:"900"}}>{w.asset_title} → {w.to_name || w.to_handle}</div>
+{w.last_message && <div style={{fontSize:"12px", color:"#aaa", marginTop:"4px"}}>Message: {w.last_message}</div>}
+<button onClick={()=>deleteWillRow(w.id)} style={{background:"#ff4444", border:"none", padding:"8px 12px", borderRadius:"10px", fontWeight:"900", color:"white", marginTop:"8px"}}>Delete</button>
+</div>
+))}
+</div>
+</div>
+)}
+
+{simBancBlock==="memory" && (
+<div>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>Memory Cross ✝️</h2>
+</div>
+<div style={{marginTop:"16px", border:"1px solid #333", borderRadius:"12px", padding:"14px"}}>
+
+<div style={{color:"#aaa", fontSize:"12px", marginTop:"6px"}}>Tombstone donations</div>
+</div>
+</div>
+)}
+    {simBancBlock==="assets" && (
+<div>
+<div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
+<button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button>
+<h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>A$$ET$</h2>
+</div>
+<div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"900", opacity:0.6}}>Your 12 A$$ET$ — Private only, no For Sale / $hop</div>
+<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"14px"}}>
+{splitAssets(products).privateAssets.map((p:any)=>(
+<div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:email, owner_handle:myHandle, isMine:true, status:p.status, drive_file_id:p.drive_file_id})} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border:"1px solid #2a2a2a", position:"relative", height:"220px", cursor:"pointer"}}>
+<img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover"}}/>
+<div style={{position:"absolute", inset:0, background:"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 35%, transparent 55%)"}}/>
+<div style={{position:"absolute", bottom:0, left:0, right:0, padding:"10px 8px 8px", zIndex:3}}>
+<div style={{fontSize:"12px", fontWeight:"bold", color:"white", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{p.title}</div>
+<div style={{fontWeight:"900", color:"#D4AF37", fontSize:"14px"}}>${Number(p.price).toFixed(2)}</div>
+<div style={{fontSize:"9px", color:"#ccc"}}>{p.status || "for_sale"}</div>
+</div>
+</div>))}
+</div>
+{splitAssets(products).privateAssets.length===0 && (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px", marginTop:"14px"}}>Limited to 12 Assets</div>)}
+</div>
+)}
+ {simBancBlock==="balance" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>💰 Balance</h2></div>
+<div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"20px", textAlign:"center"}}><div style={{color:"#aaa", fontSize:"11px"}}>AVAILABLE BALANCE — YOUR 75% ONLY</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>R{walletBalance.toFixed(2)}</div><div style={{color:"#888", fontSize:"11px", marginTop:"6px"}}>Lifetime earned: R{walletLifetime.toFixed(2)} • This month: R{walletMonth.toFixed(2)}</div><div style={{color:"#D4AF37", fontSize:"11px"}}>All money sits in Peach • Balance = what Peach owes you</div></div>
+{isAdmin && (<div style={{background:"#0a1a00", border:"1px solid #00ff88", borderRadius:"16px", padding:"16px", marginTop:"12px", textAlign:"center"}}><div style={{color:"#00ff88", fontSize:"11px"}}>🏛️ ADMIN — WORTH HUB 25% POT</div><div style={{color:"white", fontSize:"28px", fontWeight:"900"}}>R{adminPlatformBalance.toFixed(2)}</div><div style={{color:"#888", fontSize:"11px"}}>Sum of all 25% shares • Admin only</div></div>)}
+<div style={{display:"flex", gap:"10px", marginTop:"14px"}}><button onClick={()=>setSimBancBlock("statement")} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>🧾 View $tatement</button><button onClick={requestWithdraw} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>💸 Withdraw</button></div>
+<div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"10px"}}>Transfer from $IM Banc</div></div>)}
+{simBancBlock==="statement" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🧾 $tatement</h2><button onClick={downloadStatementPDF} style={{marginLeft:"auto", background:"#222", color:"white", border:"1px solid #D4AF37", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>⬇️ PDF</button></div>
+<div style={{display:"flex", gap:"8px", marginBottom:"12px"}}><input placeholder="🔍 Search by handle / category" value={stmtSearch} onChange={e=>setStmtSearch(e.target.value)} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}/><select value={stmtFilter} onChange={e=>setStmtFilter(e.target.value)} style={{background:"#111", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"12px"}}><option value="all">All</option><option value="in">Received</option><option value="out">Withdrawn</option></select></div>
+{filteredWallet.length===0 ? (<div style={{color:"#666", textAlign:"center", background:"#111", padding:"20px", borderRadius:"12px"}}>No transactions yet — sell a sub, your Statement fills itself</div>) : filteredWallet.map((t:any)=>(<div key={t.id} style={{display:"flex", justifyContent:"space-between", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222"}}><div><div style={{fontWeight:"900", fontSize:"13px"}}>{t.type==="withdraw" ? "💸 Withdraw" : "💰 Sub — "+(t.category||"Worth Hub")}</div><div style={{fontSize:"11px", color:"#888"}}>{t.from_handle ? "From "+t.from_handle+" • " : ""}{new Date(t.created_at).toLocaleDateString()} • {t.peach_ref||"Peach"}</div></div><div style={{fontWeight:"900", color: t.type==="withdraw" ? "#ff4444" : "#00ff88"}}>{t.type==="withdraw" ? "- R"+Number(t.amount_creator||0).toFixed(2) : "+ R"+Number(t.amount_creator||0).toFixed(2)}</div></div>))}
+</div>)} 
+</div>
+  )}
+  {checkoutPage && (<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}><div style={{background:"#111", border:"2px solid #D4AF37", borderRadius:"20px", padding:"20px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
+<div style={{fontSize:"32px"}}>🧾</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", margin:"8px 0"}}>Worth Hub Checkout</div>
+<div style={{textAlign:"left", background:"#222", borderRadius:"12px", padding:"12px", fontSize:"13px", color:"white"}}><div><b>Pay to:</b> {checkoutPage.creator_handle}</div><div><b>Page:</b> {checkoutPage.category}</div><div><b>Price:</b> R{Number(checkoutPage.price||0).toFixed(2)} / month</div><div style={{marginTop:"8px", color:"#888", fontSize:"11px"}}>Worth Hub (Pty) Ltd<br/>Checkout opens here</div><div style={{marginTop:"8px", color:"#00ff88", fontSize:"11px"}}>Creator gets 75% = R{(Number(checkoutPage.price||0)*0.75).toFixed(2)} • Worth Hub gets 25% = R{(Number(checkoutPage.price||0)*0.25).toFixed(2)}</div></div>
+<div style={{display:"flex", gap:"10px", marginTop:"16px"}}><button onClick={()=>setCheckoutPage(null)} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700"}}>Cancel</button><button onClick={confirmPeachPayV1} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>💳 Pay R{Number(checkoutPage.price||0).toFixed(2)}</button></div>
+</div></div>)}
+{showDriveGate && (<div style={{position:"fixed", inset:0, background:"#000", zIndex:999999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px", textAlign:"center"}}><div><div style={{fontSize:"40px"}}>💾</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px", margin:"10px 0"}}>Connect Your Drive First</div><div style={{color:"#888", fontSize:"13px", marginBottom:"16px"}}>Signup = Gmail + Drive permission.<br/>Your Drive = Your $torage.<br/>Your Files.</div><button onClick={()=>connectDriveAuto(1, email)} style={{background:"#D4AF37", color:"black", padding:"14px 22px", borderRadius:"12px", border:"none", fontWeight:"900"}}>✅ Connect Drive 1 — {email}</button><div style={{color:"#888", fontSize:"11px", marginTop:"10px"}}>Allow Worth Hub $torage Acsess.</div><button onClick={()=>setView("feed")} style={{background:"#222", color:"white", padding:"12px 20px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", marginTop:"10px", width:"100%"}}>Skip for now — Browse Only</button></div></div>)}
+        {nowPlaying && nowPlaying.id && getLiveDriveUrl(nowPlaying) && (<div style={{position:"fixed", top:0, left:0, right:0, height:"50vh", background:"rgba(0,0,0,0.95)", zIndex:999999, display:"flex", flexDirection:"column", padding:"16px", borderBottom:"2px solid #D4AF37", overflow:"auto"}}>
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><b style={{color:"white"}}>{isLockedPreview(nowPlaying) ? "🔒 Preview — 30 sec" : "▶️ Now Playing"}</b><button onClick={closePlayer} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 14px", borderRadius:"20px", fontWeight:"900"}}>✕ Close</button></div>
+<div style={{color:"white", fontWeight:"900", marginTop:"8px"}}>{nowPlaying.title}</div>
+<div style={{fontSize:"12px", color:"#888"}}>{displayNameOf(nowPlaying.owner_handle)} • {nowPlaying.owner_handle} • {nowPlaying.category}</div>
+<div style={{fontSize:"11px", color:"#888", marginTop:"4px"}}>👁 {(worthCounts[nowPlaying.id]?.views || 0)} • ❤️ {(worthCounts[nowPlaying.id]?.loves || 0)} • 👍 {(worthCounts[nowPlaying.id]?.likes || 0)}</div>
+{isLockedPreview(nowPlaying) && (<div style={{background:"#331a00", border:"1px solid #ffaa00", borderRadius:"12px", padding:"12px", marginTop:"10px", textAlign:"center"}}><div style={{color:"#ffaa00", fontWeight:"900", fontSize:"13px"}}>🔒 Locked — Subscribe to unlock full</div><button onClick={()=>{ const pg = {category:nowPlaying.category, price:worthPages.find((x:any)=>x.category===nowPlaying.category)?.price||0, creator_handle:nowPlaying.owner_handle}; closePlayer(); openCheckout(pg, nowPlaying.owner_handle); }} style={{background:"#D4AF37", color:"black", padding:"12px 20px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"8px"}}>🔓 Subscribe — Unlock Full</button></div>)}
+{nowPlaying.file_type==="video" ? (<video key={nowPlaying.id} src={getLiveDriveUrl(nowPlaying)} controls autoPlay playsInline onPlay={()=>addWorthView(nowPlaying.id)} style={{width:"100%", borderRadius:"16px", marginTop:"14px", background:"#000", height: hubCollapsed ? "50vh" : "85vh", objectFit:"contain", transform:`rotate(${hubRotate}deg)`}} onTimeUpdate={(e:any)=>{ if(isLockedPreview(nowPlaying) && e.target.currentTime>30){ e.target.currentTime=30; e.target.pause(); alert("Preview over — 30 sec only bro. Subscribe to hear full."); } }} onSeeked={(e:any)=>{ if(isLockedPreview(nowPlaying) && e.target.currentTime>30){ e.target.currentTime=30; e.target.pause(); } }} />)
+: nowPlaying.file_type==="photo" ? (<img src={getLiveDriveUrl(nowPlaying)} alt={nowPlaying.title} style={{width:"100%", borderRadius:"16px", marginTop:"14px", height: hubCollapsed ? "50vh" : "85vh", objectFit:"contain", background:"#000", transform:`rotate(${hubRotate}deg)`}} />)
+: (<div style={{background:"#111", borderRadius:"16px", padding:"20px", marginTop:"14px", textAlign:"center", transform:`rotate(${hubRotate}deg)`}}><div style={{fontSize:"48px"}}>🎵</div><audio key={nowPlaying.id} src={getLiveDriveUrl(nowPlaying)} controls autoPlay onPlay={()=>addWorthView(nowPlaying.id)} style={{width:"100%", marginTop:"12px"}} onTimeUpdate={(e:any)=>{ setPlayerPos(e.target.currentTime); if(isLockedPreview(nowPlaying) && e.target.currentTime>30){ e.target.currentTime=30; e.target.pause(); alert("Preview over — 30 sec only bro. Subscribe to hear full."); } }} onSeeked={(e:any)=>{ if(isLockedPreview(nowPlaying) && e.target.currentTime>30){ e.target.currentTime=30; e.target.pause(); } }} /><div style={{color:"#888", fontSize:"11px", marginTop:"8px"}}>{isLockedPreview(nowPlaying) ? "Preview: 0:00 — 0:30 • No seek past 30s • " : ""}Playing: {Math.floor(playerPos)}s • Stream: R2 → Phone</div><div style={{display:"flex", gap:"8px", marginTop:"12px"}}><button onClick={()=>{ const idx = worthProof.findIndex((x:any)=>x.id===nowPlaying.id); const next = worthProof[(idx+1)%worthProof.length]; if(next) openPlayer(next); }} style={{flex:1, background:"#222", color:"white", padding:"12px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>⏭️ Next</button><button onClick={()=>{ const idx = worthProof.findIndex((x:any)=>x.id===nowPlaying.id); const prev = worthProof[(idx-1+worthProof.length)%worthProof.length]; if(prev) openPlayer(prev); }} style={{flex:1, background:"#222", color:"white", padding:"12px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>⏮️ Prev</button></div></div>)}
+<div style={{display:"flex", gap:"8px", marginTop:"12px"}}>
+  <button onClick={()=>shareWorth(nowPlaying)} style={{flex:1, background:"#1877F2", color:"white", border:"none", padding:"12px", borderRadius:"12px", fontWeight:"900"}}>📤 Share to Facebook</button>
+  {isLockedPreview(nowPlaying) && <button onClick={()=>{ const pg={category:nowPlaying.category, price:worthPages.find((x:any)=>x.category===nowPlaying.category)?.price||0, creator_handle:nowPlaying.owner_handle}; closePlayer(); openCheckout(pg, nowPlaying.owner_handle); }} style={{flex:1, background:"#D4AF37", color:"black", border:"none", padding:"12px", borderRadius:"12px", fontWeight:"900"}}>💰 Buy / Subscribe</button>}
+</div>
+<div style={{display:"flex", gap:"8px", marginTop:"12px"}}><button onClick={()=>startWorthVoiceComment(nowPlaying.id)} style={{flex:1, background: isRecordingVoice ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"12px", borderRadius:"12px", fontWeight:"900"}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s — tap to send" : "🎙️ Voice Comment"}</button></div>
+<div style={{position:"fixed", right:"8px", top:"45%", zIndex:10000, display:"flex", flexDirection:"column", gap:"8px"}}>
+  <button onClick={(e)=>{e.stopPropagation(); setHubCollapsed(!hubCollapsed);}} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"white", border:"1px solid #555", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0}}>{hubCollapsed ? "🔼" : "🔽"}</button>
+  <button onClick={(e)=>{e.stopPropagation(); setHubRotate((hubRotate+90)%360);}} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"#D4AF37", border:"1px solid #D4AF37", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0}}>🔄</button>
+  <button onClick={(e)=>{e.stopPropagation(); closePlayer();}} style={{width:"36px", height:"36px", borderRadius:"50%", background:"rgba(0,0,0,0.7)", color:"white", border:"1px solid #555", fontSize:"16px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0}}>✕</button>
+</div>
+</div>)}
+
+
+<div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
+<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
+<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
+<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
+    <div onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
+<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
+</div>
+{adPopupId && (
+<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
+<div style={{background:"#111", border:"2px solid #D4AF37", borderRadius:"20px", padding:"20px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
+<div style={{fontSize:"32px"}}>⏳</div>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", margin:"8px 0"}}>How long should this ad run?</div>
+<div style={{color:"white", fontSize:"28px", fontWeight:"900"}}>{adHours===168 ? "7 days" : adHours>=24 ? `${Math.round(adHours/24)} day${adHours>24 ? "s" : ""} (${adHours}h)` : `${adHours}h`}</div>
+<div style={{color:"#888", fontSize:"11px", marginBottom:"12px"}}>Slide 24h to 7 days • Live countdown on every item</div>
+<input type="range" min={24} max={168} step={1} value={adHours} onChange={e=>setAdHours(Number(e.target.value))} style={{width:"100%", accentColor:"#D4AF37"}} />
+<div style={{display:"flex", justifyContent:"space-between", fontSize:"10px", color:"#888", marginBottom:"16px"}}><span>24h</span><span>3 days</span><span>7 days</span></div>
+<div style={{display:"flex", gap:"10px"}}>
+<button onClick={()=>setAdPopupId(null)} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700"}}>Cancel</button>
+<button onClick={confirmAdTimer} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>POST AD ✅</button>
+</div>
+</div>
+</div>
+)}
+{adExpiredChoiceId && (
+<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
+<div style={{background:"#111", border:"2px solid #ff4444", borderRadius:"20px", padding:"20px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
+<div style={{fontSize:"32px"}}>⏰</div>
+<div style={{color:"white", fontWeight:"900", fontSize:"18px", margin:"8px 0"}}>Your ad time is up bro</div>
+<div style={{color:"#888", fontSize:"13px", marginBottom:"16px"}}>This item was removed from the $hop.<br/>Delete it, or re-post it with a new timer?</div>
+<div style={{display:"flex", flexDirection:"column", gap:"10px"}}>
+<button onClick={()=>repostExpiredAd(adExpiredChoiceId)} style={{background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>🔁 RE-POST WITH NEW TIMER</button>
+<button onClick={()=>deleteExpiredAd(adExpiredChoiceId)} style={{background:"#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>🗑️ DELETE AD</button>
+<button onClick={()=>setAdExpiredChoiceId(null)} style={{background:"#222", color:"white", padding:"12px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700"}}>Keep in ₿anc for now</button>
+</div>
+</div>
+</div>
+)}
+{showSplash && (
+  <div style={{ height: '100vh', width: '100vw', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', position: 'fixed', top: 0, left: 0, zIndex: 9999 }}>
+    <img src="/splash.png" style={{ width: '100vw', height: '100vh', objectFit: 'cover' }} alt="splash" />
+  </div>
+)}
+{showCommentsFull && (
+<div style={{position:"fixed", inset:0, background: theme.bg, zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"100%", margin:"0 auto", boxSizing:"border-box"}}>
+<div style={{display:"flex", alignItems:"center", gap:"12px", padding:"14px", borderBottom:"1px solid #222", background: theme.cardBg}}>
+<div onClick={()=>setShowCommentsFull(false)} style={{fontSize:"22px", cursor:"pointer"}}>←</div>
+<div style={{fontWeight:"900", fontSize:"16px"}}>Comments ({comments.length})</div>
+</div>
+<div style={{flex:1, overflowY:"auto", padding:"12px"}}>
+{comments.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"40px"}}>No comments yet. Be first! 💬</div>}
+{comments.map((c:any)=>{
+  const commenter = profiles.find((p:any)=> p.handle===c.commenter_handle);
+  return (
+  <div key={c.id} style={{background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222"}}>
+    <div style={{display:"flex", gap:"8px", alignItems:"center"}}>
+      <img src={commenter?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%"}} />
+      <div style={{flex:1}}>
+        <div style={{display:"flex", gap:"6px", alignItems:"center"}}>
+          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); const u=profiles.find((p:any)=>p.handle===c.commenter_handle); if(u) loadPublicUser(u); }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
+{c.commenter_handle!==myHandle && <BlockReportBtn u={{handle:c.commenter_handle, name:displayNameOf(c.commenter_handle), avatar:commenter?.avatar_url || commenter?.avatar || ""}} />}
+          <span style={{fontSize:"10px", color:"#666"}}>{new Date(c.created_at).toLocaleDateString()}</span>
+        </div>
+        {c.voice_url ? <audio controls src={c.voice_url} style={{width:"100%", marginTop:"4px"}} /> : <div style={{fontSize:"13px", color:"white", marginTop:"4px", wordBreak:"break-word", whiteSpace:"pre-wrap"}}>{c.text}</div>}
+{c.voice_duration_sec ? <div style={{fontSize:"10px", color:"#888"}}>🎙️ Voice • {c.voice_duration_sec}s</div> : null}
+        <div style={{display:"flex", gap:"6px", marginTop:"8px"}}>
+  {["💪","🖕","❤️","😂"].map((em:any)=>{
+    const cr = commentReactions[c.id] || { counts:{}, mine:null };
+    const count = cr.counts?.[em] || 0;
+    const isMine = cr.mine===em;
+    return (
+      <button key={em} onClick={()=>handleCommentReaction(c.id, em)} style={{background: isMine ? "#D4AF37" : "#222", color: isMine ? "black" : "white", border:"1px solid #333", padding:"4px 8px", borderRadius:"20px", fontSize:"12px", fontWeight:"900"}}>
+        {em} {count>0 ? count : ""}
+      </button>
+    );
+  })}
+</div>
+      </div>
+    </div>
+  </div>
+  );
+})}
+</div>
+<div style={{flex:"none", padding:"12px", paddingBottom:"20px", borderTop:"1px solid #222", background: theme.cardBg, display:"flex", gap:"8px"}}>
+<input value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Add a comment... @handle" style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"20px"}} onKeyDown={(e:any)=> e.key==='Enter' && handleAddComment()} />
+<button onClick={()=>startVoiceComment(modalInfo?.id)} style={{background: isRecordingVoice ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"12px", borderRadius:"20px", fontWeight:"900"}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
+<button onClick={handleAddComment} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px 20px", borderRadius:"20px", border:"none"}}>Post</button>
+</div>
+</div>
+)}
+{showCalculator && (
+<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", zIndex:10001, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
+<div style={{background:"#111", border:"2px solid #D4AF37", borderRadius:"16px", padding:"16px", width:"280px"}}>
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}>
+<div style={{fontWeight:"900", color:"#D4AF37", fontSize:"12px"}}>$1M Count • ${zarRate} • {["cm","mm","in","ft"][cmCycle]}</div>
+<div onClick={()=>{setShowCalculator(false); setConvertedZAR(""); setCmCycle(0);}} style={{cursor:"pointer", color:"white", fontSize:"22px", fontWeight:"900"}}>❌</div>
+</div>
+
+<div style={{background:"black", color:"#D4AF37", padding:"12px", borderRadius:"10px", textAlign:"right", fontSize:"28px", fontWeight:"900", marginBottom:"4px", minHeight:"48px", wordBreak:"break-all", border:"1px solid #222"}}>{calcDisplay}</div>
+
+{convertedZAR && (
+  <div style={{background:"#0a2a0a", color:"#00ff88", padding:"8px 12px", borderRadius:"8px", textAlign:"right", fontSize:"12px", fontWeight:"900", marginBottom:"12px", border:"1px solid #00ff88", whiteSpace:"pre-line", lineHeight:"1.4"}}>
+    {convertedZAR}
+  </div>
+)}
+
+<div style={{display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:"8px"}}>
+{[
+  {l:["cm→mm","mm→in","in→ft","ft→cm"][cmCycle], c:"#1a1a3a", v:"CM", t:"cycle"},
+  {l:"lb→kg", c:"#1a1a3a", v:"LB"},
+  {l:"kg→cup", c:"#1a1a3a", v:"KGCUP"},
+  {l:"g→tsp", c:"#1a1a3a", v:"GTSP"},
+
+  {l:"C", c:"#333", v:"C"}, {l:"⌫", c:"#333", v:"⌫"}, {l:"%", c:"#333", v:"%"}, {l:"➗", c:"#D4AF37", v:"/"},
+  {l:"7", c:"#222", v:"7"}, {l:"8", c:"#222", v:"8"}, {l:"9", c:"#222", v:"9"}, {l:"✖️", c:"#D4AF37", v:"*"},
+  {l:"4", c:"#222", v:"4"}, {l:"5", c:"#222", v:"5"}, {l:"6", c:"#222", v:"6"}, {l:"➖", c:"#D4AF37", v:"-"},
+  {l:"1", c:"#222", v:"1"}, {l:"2", c:"#222", v:"2"}, {l:"3", c:"#222", v:"3"}, {l:"➕", c:"#D4AF37", v:"+"},
+  {l:"0", c:"#222", v:"0"}, {l:"●", c:"#222", v:"."}, {l:"$→R", c:"#00c875", v:"$→R"}, {l:"🟰", c:"#D4AF37", v:"="},
+].map((b,i)=>{
+  return (
+  <button key={i} onClick={async()=>{
+    const num = parseFloat(calcDisplay);
+    if(b.v==="C") { setCalcDisplay("0"); setConvertedZAR(""); setCmCycle(0); }
+    else if(b.v==="⌫") { setCalcDisplay(p=> p.length>1 ? p.slice(0,-1) : "0"); setConvertedZAR(""); }
+    else if(b.v==="="){ 
+      try{ 
+        let exp = calcDisplay.replace(/%/g,"/100"); 
+        let r = Function('"use strict";return ('+exp+')')(); 
+        let res = String(r).slice(0,10);
+        setCalcDisplay(res);
+        if(!isNaN(parseFloat(res))) {
+          try {
+            let resp = await fetch("https://api.exchangerate-api.com/v4/latest/USD");
+            let data = await resp.json();
+            let rate = data.rates.ZAR || 18.72;
+            setZarRate(rate.toFixed(2));
+            setConvertedZAR(`🇿🇦 R ${(parseFloat(res) * rate).toFixed(2)}`);
+          } catch { setConvertedZAR(`🇿🇦 R ${(parseFloat(res) * zarRate).toFixed(2)}`); }
+        }
+      }catch{ setCalcDisplay("Error"); } 
+    }
+    else if(b.v==="CM"){
+      if(isNaN(num)) return;
+      if(cmCycle===0){ // cm -> mm
+        setConvertedZAR(`📏 ${num} cm = ${num*10} mm`);
+        setCmCycle(1);
+      } else if(cmCycle===1){ // mm -> inch (assuming input was original cm, but now we show mm to inch logic)
+        setConvertedZAR(`📏 ${num} cm = ${(num/2.54).toFixed(2)} inch\n= ${(num*10/25.4).toFixed(2)} inch (from mm)`);
+        setCmCycle(2);
+      } else if(cmCycle===2){ // inch -> feet
+        let inch = num/2.54;
+        setConvertedZAR(`📏 ${num} cm = ${inch.toFixed(2)} in = ${(inch/12).toFixed(3)} ft`);
+        setCmCycle(3);
+      } else { // ft -> cm (cycle back)
+        let inch = num/2.54;
+        let ft = inch/12;
+        setConvertedZAR(`📏 ${num} cm = ${ft.toFixed(4)} ft\nCycle back → cm`);
+        setCmCycle(0);
+      }
+    }
+    else if(b.v==="LB"){ if(isNaN(num)) return; setConvertedZAR(`⚖️ ${num} lb = ${(num*0.453592).toFixed(3)} kg`); }
+    else if(b.v==="KGCUP"){ if(isNaN(num)) return; setConvertedZAR(`🥣 ${num} kg ≈ ${(num*4.22675).toFixed(2)} cups`); }
+    else if(b.v==="GTSP"){ if(isNaN(num)) return; setConvertedZAR(`🥄 ${num} g = ${(num/5).toFixed(1)} tsp = ${(num/15).toFixed(1)} tbsp`); }
+    else if(b.v==="$→R"){
+      if(isNaN(num)) return;
+      try {
+        let resp = await fetch("https://api.exchangerate-api.com/v4/latest/USD");
+        let data = await resp.json();
+        let rate = data.rates.ZAR || 18.72;
+        setZarRate(rate.toFixed(2));
+        setConvertedZAR(`🇿🇦 R ${(num * rate).toFixed(2)}`);
+      } catch { setConvertedZAR(`🇿🇦 R ${(num * zarRate).toFixed(2)}`); }
+    }
+    else {
+      setCalcDisplay(p=> { if(p==="0" && ![".", "%", "/", "*", "-", "+"].includes(b.v)) return b.v; if(p==="Error") return b.v; setConvertedZAR(""); return p + b.v; });
+    }
+  }} style={{
+    background:b.c, color: b.c==="#D4AF37" || b.c==="#00c875" ? "black" : "white", 
+    border: b.c==="#1a1a3a" ? "1px solid #5555ff" : "1px solid #333", 
+    padding: b.v==="CM"||b.v==="LB"||b.v==="KGCUP"||b.v==="GTSP" ? "10px 0" : "14px 0", 
+    borderRadius:"10px", fontWeight:"900", 
+    fontSize: b.v==="CM" ? "10px" : b.v==="LB"||b.v==="KGCUP"||b.v==="GTSP" ? "10px" : b.l==="$→R" ? "13px" : "18px", 
+    cursor:"pointer"
+  }}>{b.l}</button>
+  );
+})}
+</div>
+<div style={{textAlign:"center", color:"#666", fontSize:"9px", marginTop:"10px"}}>Tap cm button to cycle: cm → mm → inch → feet • ❌ to close</div>
+</div>
+</div>
+)}
+{/* ===== PIN DOOR POPUP ===== */}
+{showPinPrompt && (
+  <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"rgba(0,0,0,0.9)", zIndex:9999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
+    <div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"20px", width:"100%", maxWidth:"320px", textAlign:"center"}}>
+      <div style={{fontSize:"40px"}}>🔒</div>
+      <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"16px", margin:"10px 0"}}>LOCKED ROOM</div>
+      <div style={{color:"white", fontSize:"13px", marginBottom:"12px"}}>Enter WORTH PIN to open<br/><b>{pinPromptRoom}</b><br/><span style={{color:"#ff4444", fontSize:"11px"}}>Strikes: {pinFails}/3 - Strike 3 = YOU OUT</span></div>
+      <input value={pinInput} onChange={(e)=>setPinInput(e.target.value.replace(/[^0-9]/g,"").slice(0,4))} placeholder="••••" inputMode="numeric" style={{width:"100%", padding:"14px", fontSize:"22px", textAlign:"center", letterSpacing:"8px", background:"#222", color:"white", border:"1px solid #333", borderRadius:"10px", marginBottom:"12px"}} />
+      <button onClick={checkPinAndUnlock} style={{width:"100%", padding:"14px", background:"#00ff88", color:"black", border:"none", borderRadius:"10px", fontWeight:"900", fontSize:"14px", cursor:"pointer"}}>UNLOCK 🔓</button>
+      <button onClick={()=>{setShowPinPrompt(false); setPinInput("");}} style={{width:"100%", padding:"12px", background:"transparent", color:"#888", border:"none", fontWeight:"700", fontSize:"12px", marginTop:"6px", cursor:"pointer"}}>Go Back</button>
+    </div>
+  </div>
+)}
+{/* ===== END PIN DOOR ===== */}
+  {selectedQuadPost && (
+    <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"#000", zIndex:9999, display:"flex", flexDirection:"column", height:"100dvh", overflow:"hidden"}}>
+      {/* TOP BAR */}
+      <div style={{flex:"none", display:"flex", alignItems:"center", justifyContent:"space-between", padding:"10px 12px", borderBottom:"1px solid #222"}}>
+        <button onClick={()=>setSelectedQuadPost(null)} style={{background:"#222", color:"white", border:"none", borderRadius:"50%", width:"36px", height:"36px", fontSize:"16px"}}>✕</button>
+        <div style={{fontWeight:"900", color:"#D4AF37", fontSize:"13px"}}>{openQuad?.name || "$QUAT$"}</div>
+        <div style={{width:"36px"}}></div>
+      </div>
+
+      {/* POST - STUCK TOP ~30% - NEVER SCROLLS AWAY */}
+      <div style={{flex:"none", maxHeight:"30dvh", overflowY:"auto", padding:"12px", borderBottom:"1px solid #222", background:"#0a0a0a"}}>
+        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><div onClick={()=>{ if(selectedQuadPost.author_handle===myHandle){setSelectedQuadPost(null); setView("profile");} else { const u=profiles.find((p:any)=>p.handle===selectedQuadPost.author_handle); if(u) loadPublicUser(u); }}} style={{display:"flex", gap:"8px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===selectedQuadPost.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><div><div style={{fontWeight:"900", color:"#D4AF37", fontSize:"13px"}}>{selectedQuadPost.author_handle}</div><div style={{fontSize:"10px", color:"#888"}}>Tap to view profile</div></div></div><div style={{color:"#666", fontSize:"11px"}}>{selectedQuadPost.created_at ? new Date(selectedQuadPost.created_at).toLocaleDateString() : ""}</div></div>
+        {selectedQuadPost.is_pinned && (<div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"900"}}>📌 PINNED</div>)}
+        {selectedQuadPost.is_announcement && (<div style={{color:"#00ff88", fontSize:"11px", fontWeight:"900"}}>📢 ANNOUNCEMENT</div>)}
+        {renderQuadBg(selectedQuadPost.bg || "none", selectedQuadPost.text, false)}
+        {selectedQuadPost.image_url && (<img src={selectedQuadPost.image_url} style={{width:"100%", maxHeight:"22dvh", objectFit:"contain", borderRadius:"8px", background:"#111"}}/>)}
+      </div>
+
+      {/* REACTIONS ROW - STUCK UNDER POST */}
+      <div style={{flex:"none", display:"flex", gap:"6px", padding:"8px 12px", borderBottom:"1px solid #222", background:"#000"}}>
+        <button onClick={()=>reactQuadPost(selectedQuadPost.id,"like")} style={{flex:1, background: myQuadPostReaction(selectedQuadPost.id)==="like"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>💪 {countQuadPostReaction(selectedQuadPost.id,"like")}</button>
+        <button onClick={()=>reactQuadPost(selectedQuadPost.id,"love")} style={{flex:1, background: myQuadPostReaction(selectedQuadPost.id)==="love"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>❤️ {countQuadPostReaction(selectedQuadPost.id,"love")}</button>
+        <button onClick={()=>reactQuadPost(selectedQuadPost.id,"dislike")} style={{flex:1, background: myQuadPostReaction(selectedQuadPost.id)==="dislike"?"#D4AF37":"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>😂 {countQuadPostReaction(selectedQuadPost.id,"dislike")}</button>
+        <button onClick={()=>shareQuadPost(selectedQuadPost)} style={{flex:1, background:"#222", color:"white", padding:"8px", borderRadius:"20px", border:"none"}}>↗️ {quadShares.filter((s:any)=>s.sqat_post_id===selectedQuadPost.id).length}</button>
+      </div>
+
+      {/* COMMENTS - SCROLLS - ~70% IN VIEW */}
+      <div style={{flex:1, overflowY:"auto", padding:"12px"}}>
+        <div style={{fontWeight:"900", marginBottom:"10px"}}>💬 Comments ({quadComments.filter((c:any)=>c.sqat_post_id===selectedQuadPost.id && !c.parent_comment_id).length})</div>
+        {quadComments.filter((c:any)=>c.sqat_post_id===selectedQuadPost.id && !c.parent_comment_id).map((c:any)=>(
+          <div key={c.id} style={{marginBottom:"10px"}}>
+            <div style={{background:"#222", padding:"10px", borderRadius:"10px"}}>
+              <div onClick={(e)=>{e.stopPropagation(); if(c.author_handle===myHandle){setSelectedQuadPost(null); setView("profile");} else { const u=profiles.find((p:any)=>p.handle===c.author_handle); if(u) loadPublicUser(u); }}} style={{display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===c.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"24px", height:"24px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><span style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{c.author_handle}</span></div>
+              <div style={{color:"white", fontSize:"13px"}}>{c.text}</div>
+              {c.image_url && (<img src={c.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+              <div style={{display:"flex", gap:"6px", marginTop:"8px", flexWrap:"wrap"}}>
+                <button onClick={()=>reactQuadComment(c.id,"like")} style={{background:myQuadCommentReaction(c.id)==="like"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>💪 {countQuadCommentReaction(c.id,"like")}</button>
+                <button onClick={()=>reactQuadComment(c.id,"love")} style={{background:myQuadCommentReaction(c.id)==="love"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>❤️ {countQuadCommentReaction(c.id,"love")}</button>
+                <button onClick={()=>reactQuadComment(c.id,"laugh")} style={{background:myQuadCommentReaction(c.id)==="laugh"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>😂 {countQuadCommentReaction(c.id,"laugh")}</button>
+                <button onClick={()=>setReplyToCommentId(replyToCommentId===c.id?null:c.id)} style={{background:"transparent", color:"#888", border:"none", fontSize:"11px"}}>Reply</button>
+                {(isQuadAdminOrMod || c.author_handle===myHandle) && (<button onClick={()=>deleteQuadComment(c.id)} style={{background:"transparent", color:"red", border:"none", fontSize:"11px"}}>Delete</button>)}
+              </div>
+            </div>
+            {quadComments.filter((r:any)=>r.parent_comment_id===c.id).map((r:any)=>(
+              <div key={r.id} style={{marginLeft:"20px", marginTop:"6px", background:"#1a1a1a", padding:"10px", borderRadius:"10px", borderLeft:"2px solid #D4AF37"}}>
+                <div style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{r.author_handle} <span style={{color:"#888", fontWeight:"400"}}>replied</span></div>
+                <div style={{color:"white", fontSize:"13px"}}>{r.text}</div>
+                {r.image_url && (<img src={r.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+                {(isQuadAdminOrMod || r.author_handle===myHandle) && (<button onClick={()=>deleteQuadComment(r.id)} style={{background:"transparent", color:"red", border:"none", fontSize:"11px"}}>Delete</button>)}
+              </div>
+            ))}
+            {replyToCommentId===c.id && (<div style={{marginLeft:"20px", marginTop:"6px", display:"flex", gap:"6px"}}><input value={replyText} onChange={e=>setReplyText(e.target.value)} placeholder="Reply..." style={{flex:1, minWidth:0, background:"#222", color:"white", padding:"10px", borderRadius:"20px", border:"1px solid #333"}}/><button onClick={()=>postQuadReply(selectedQuadPost.id,c.id)} style={{background:"#D4AF37", color:"black", padding:"10px 14px", borderRadius:"20px", fontWeight:"900", border:"none"}}>Reply</button></div>)}
+          </div>
+        ))}
+        {quadComments.filter((c:any)=>c.sqat_post_id===selectedQuadPost.id && !c.parent_comment_id).length===0 && (<div style={{color:"#666", textAlign:"center", padding:"20px"}}>No comments yet — be first 💬</div>)}
+      </div>
+
+      {/* COMMENT BOX - STUCK TO PHONE BOTTOM */}
+      <div style={{flex:"none", padding:"10px 12px", paddingBottom:"max(10px, env(safe-area-inset-bottom))", borderTop:"1px solid #333", background:"#111"}}>
+        <div style={{display:"flex", gap:"6px"}}>
+          <input value={quadCommentText} onChange={e=>setQuadCommentText(e.target.value)} placeholder="Write a comment..." style={{flex:1, minWidth:0, background:"#222", color:"white", padding:"12px", borderRadius:"20px", border:"1px solid #333"}}/>
+          <label style={{background:"#222", color:"white", padding:"12px", borderRadius:"20px", border:"1px solid #333", cursor:"pointer"}}>📷<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>handleQuadCommentImage(e)}/></label>
+          <button onClick={()=>postQuadComment(selectedQuadPost.id)} style={{background:"#D4AF37", color:"black", padding:"12px 16px", borderRadius:"20px", fontWeight:"900", border:"none"}}>Send</button>
+        </div>
+        {quadCommentImage && (<img src={quadCommentImage} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+        
+      </div>
+    </div>
+  )}
+{showNotes && <WorthNotepad myUserId={myId} onClose={() => setShowNotes(false)} />}
+  {/* ===== ADDRESS BOOK - SAVED | RECENT - STEP 1 BOTTOM ===== */}
+{showAddressBook && (
+  <div style={{position:"fixed", inset:0, background:"black", zIndex:99999, overflowY:"auto", padding:"16px"}}>
+    <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+      <div style={{color:"gold", fontWeight:"900", fontSize:"18px"}}>📖 Address Book</div>
+      <button onClick={()=>setShowAddressBook(false)} style={{background:"#222", color:"white", border:"1px solid gold", padding:"6px 12px", borderRadius:"20px", fontWeight:"900"}}>✕ Close</button>
+    </div>
+    <div style={{color:"#aaa", fontSize:"11px", margin:"8px 0 12px"}}>Tap Visit Me on anyone’s profile = auto-saved to Recently Visited with live Supabase date.</div>
+
+    {/* 2 TABS NEXT TO EACH OTHER */}
+    <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}>
+      <button onClick={()=>setBookTab("saved")} style={{flex:1, background: bookTab==="saved" ? "#D4AF37" : "#222", color: bookTab==="saved" ? "black" : "white", fontWeight:"900", padding:"12px", borderRadius:"12px", border:"none"}}>📖 Saved Addresses ({savedList.length})</button>
+      <button onClick={()=>setBookTab("recent")} style={{flex:1, background: bookTab==="recent" ? "#D4AF37" : "#222", color: bookTab==="recent" ? "black" : "white", fontWeight:"900", padding:"12px", borderRadius:"12px", border:"none"}}>🕒 Recently Visited ({recentList.length})</button>
+    </div>
+
+    {/* SAVED LIST */}
+    {bookTab==="saved" && (
+      <div>
+        {savedList.length===0 ? <div style={{color:"#888", textAlign:"center", padding:"20px"}}>No saved addresses yet.<br/>Tap 📖 Save on a Recent visit to pin it here.</div> :
+        savedList.map((p:any)=>(
+          <div key={p.id} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"10px", background:"#111"}}>
+            <div style={{color:"white", fontWeight:"900"}}>{p.visited_name || p.visited_handle}</div>
+            <div style={{color:"#aaa", fontSize:"12px", margin:"4px 0"}}>{p.address}</div>
+            <div style={{color:"#D4AF37", fontSize:"11px"}}>🕒 {p.created_at ? new Date(p.created_at).toLocaleString("en-ZA",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—"}</div>
+            <div style={{display:"flex", gap:"8px", marginTop:"8px"}}>
+              <button onClick={()=>openBookAddress(p.address)} style={{flex:1, background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none"}}>📍 Open in $IM Maps</button>
+              <button onClick={()=>deleteVisit(p.id, "saved")} style={{background:"#222", color:"#ff6666", border:"1px solid #444", padding:"10px 14px", borderRadius:"8px", fontWeight:"900"}}>🗑️</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+
+    {/* RECENT LIST */}
+    {bookTab==="recent" && (
+      <div>
+        {recentList.length===0 ? <div style={{color:"#888", textAlign:"center", padding:"20px"}}>No visits yet.<br/>All Visits — logs here automatically.</div> :
+        recentList.map((p:any)=>(
+          <div key={p.id} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"10px", background:"#111"}}>
+            <div style={{color:"white", fontWeight:"900"}}>{p.visited_name || p.visited_handle}</div>
+            <div style={{color:"#aaa", fontSize:"12px", margin:"4px 0"}}>{p.address}</div>
+            <div style={{color:"#D4AF37", fontSize:"11px"}}>🕒 {p.created_at ? new Date(p.created_at).toLocaleString("en-ZA",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—"}</div>
+            <div style={{display:"flex", gap:"8px", marginTop:"8px"}}>
+              <button onClick={()=>openBookAddress(p.address)} style={{flex:1, background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none"}}>📍 Open in $IM Maps</button>
+              <button onClick={()=>saveRecentToSaved(p)} style={{background:"#222", color:"#D4AF37", border:"1px solid #D4AF37", padding:"10px 12px", borderRadius:"8px", fontWeight:"900"}}>📖 Save</button>
+              <button onClick={()=>deleteVisit(p.id, "recent")} style={{background:"#222", color:"#ff6666", border:"1px solid #444", padding:"10px 14px", borderRadius:"8px", fontWeight:"900"}}>🗑️</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+)}
+</div>
+);
+}

@@ -1,0 +1,14 @@
+buildscript {
+  repositories { google(); mavenCentral() }
+  dependencies { classpath 'com.android.tools.build:gradle:8.1.4' }
+}
+apply plugin: 'com.android.library'
+android {
+  compileSdk 34
+  defaultConfig { minSdkVersion 24; targetSdkVersion 34; versionCode 1; versionName "1.0" }
+}
+repositories { google(); mavenCentral() }
+dependencies {
+  implementation 'com.google.android.gms:play-services-nearby:19.2.0'
+  implementation 'com.getcapacitor:capacitor-android:7.0.0'
+}

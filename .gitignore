@@ -1,0 +1,16 @@
+# Secrets - NEVER push these to GitHub
+.env
+.env.local
+.env.production
+*.key
+*.pem
+
+# Node / Expo
+node_modules/
+.expo/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db

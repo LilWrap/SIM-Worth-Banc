@@ -1,0 +1,21 @@
+ext {
+    minSdkVersion = 22
+    compileSdkVersion = 34
+    targetSdkVersion = 34
+    androidxAppCompatVersion = '1.6.1'
+    androidxJunitVersion = '1.1.5'
+    androidxEspressoCoreVersion = '3.5.1'
+    androidxCoreVersion = '1.10.1'
+    junitVersion = '4.13.2'
+    androidxMaterialVersion = '1.11.0'
+    androidxBrowserVersion = '1.8.0'
+    androidxLocalBroadcastManagerVersion = '1.1.0'
+    firebaseMessagingVersion = '23.4.0'
+    firebaseAnalyticsVersion = '21.5.0'
+    playServicesLocationVersion = '21.2.0'
+    exoplayerVersion = '2.19.1'
+    androidxSplashScreenVersion = '1.0.1'
+    androidxWebkitVersion = '1.9.0'
+    androidxFragmentVersion = '1.6.2'
+    coreSplashScreenVersion = '1.0.1'
+}

@@ -1,0 +1,70 @@
+workflows:
+  android-workflow:
+    name: Android Build
+    max_build_duration: 60
+    environment:
+      node: 20
+      java: 21
+      groups:
+        - supabase
+    scripts:
+      - name: Install dependencies
+        script: |
+          npm install
+
+      - name: Check env vars are loaded
+        script: |
+          echo "URL length: ${#NEXT_PUBLIC_SUPABASE_URL}"
+          echo "KEY length: ${#NEXT_PUBLIC_SUPABASE_ANON_KEY}"
+          echo "URL start: ${NEXT_PUBLIC_SUPABASE_URL:0:20}"
+          echo "KEY start: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:0:4}"
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ]; then echo "❌ SUPABASE URL MISSING!" && exit 1; fi
+
+      - name: Build web app
+        script: |
+          npm run build
+
+      - name: Check Web Build Exists - STOPS WHITE SCREEN
+        script: |
+          echo "Checking out/ folder..."
+          ls -lh out/ || (echo "❌ NO out/ folder! Check next.config.js has output: 'export'" && exit 1)
+          ls -lh out/index.html || (echo "❌ NO index.html! White screen coming" && exit 1)
+          echo "✅ Web build OK"
+
+      - name: Build APK
+        script: |
+          # FIXED: Pin ALL to Capacitor 7 + install ALL plugins
+          npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
+          npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@7 @capacitor/geolocation@7 @capacitor/app-launcher@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/clipboard@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor/splash-screen@7 @capacitor/status-bar@7
+
+          if [ ! -f android/gradlew ]; then
+            rm -rf android
+            npx cap add android
+          fi
+          npx cap sync android
+
+          # ===== FORCE USE LEGACY ICON =====
+          echo "=== FORCING CUSTOM ICON ==="
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          if [ -f public/icon.png ]; then
+            for dir in mipmap-hdpi mipmap-mdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+              cp public/icon.png android/app/src/main/res/$dir/ic_launcher.png
+              cp public/icon.png android/app/src/main/res/$dir/ic_launcher_round.png
+            done
+            echo "✅ Icon forced!"
+          fi
+          if [ -f public/splash.png ]; then
+            mkdir -p android/app/src/main/res/drawable-nodpi
+            cp public/splash.png android/app/src/main/res/drawable/splash.png
+            cp public/splash.png android/app/src/main/res/drawable-nodpi/splash.png
+            echo "✅ Splash done!"
+          fi
+
+          # FIXED: Kotlin 1.9.24 for Capacitor 7 + Java 21, NO exclude hack
+          sed -i "s/kotlin_version = .*/kotlin_version = '1.9.24'/" android/variables.gradle
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+    artifacts:
+      - android/app/build/outputs/apk/debug/app-debug.apk
