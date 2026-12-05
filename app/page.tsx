@@ -1998,7 +1998,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   const presign = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
+   body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
   });
   const j:any = await presign.json().catch(()=>({}));
   if(!presign.ok) throw new Error("Presign failed (" + presign.status + "): " + (j.error || j.message || JSON.stringify(j)));
@@ -3218,9 +3218,10 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 {/* ITEMS - FULL IMAGE BACKGROUND */}
 <div style={{padding:"12px"}}>
   <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}>
-          <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For $ale ({splitAssets(selectedUserProducts).forSale.length})</button>
+  <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For $ale ({splitAssets(selectedUserProducts).forSale.length})</button>
   <button onClick={()=>setBancTab("page")} style={{flex:1, background: bancTab==="page" ? "#D4AF37" : "#222", color: bancTab==="page" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>📄 Page ({selectedUserPagePosts.filter((p:any)=>p.status==="approved").length})</button>
   <button onClick={()=>{setBancTab("worthhub"); setHubPlaying(null);}} style={{flex:1, background: bancTab==="worthhub" ? "#D4AF37" : "#222", color: bancTab==="worthhub" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>👑 Worth Hub ({hubProof.length})</button>
+
     
   </div>
   {bancTab==="worthhub" && (
@@ -3295,7 +3296,6 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
   )}
 </div>
 )}
-
 {bancTab==="page" && (<div>
   {selectedUserPagePosts.filter((p:any)=>p.status==="approved").length===0 && <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No Page posts yet</div>}
   {selectedUserPagePosts.filter((p:any)=>p.status==="approved").map((p:any)=>(
@@ -3306,7 +3306,6 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
     </div>
   ))}
 </div>)}
-
 {bancTab==="forSale" && (<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px"}}>
   {splitAssets(selectedUserProducts).forSale.map((p)=>(
 <div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:selectedUser.email, owner_handle:selectedUser.handle, isMine:false, status:p.status})} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: p.status==="pending" ? "1px solid #FF3B30" : p.status==="not_for_sale" ? "1px solid #FF7A00" : "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
