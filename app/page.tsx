@@ -675,7 +675,7 @@ else alert("Posted! In $hop + For Sale 💰");
     if(error) throw error;
     // ALSO to Page — Page only reads page_posts, not products
     try{ await supabase.from("page_posts").insert({ owner_handle: myHandle, author_handle: myHandle, text: title, image_url: finalUrl, status: "approved" }); }catch(e){ console.log("page_posts insert failed", e); }
-    if(modalInfo?.is_cover_post){ setProfileCover(finalUrl); try { localStorage.setItem("sim_profile_cover", finalUrl); } catch {} await supabase.from("profiles").update({ cover_url: finalUrl }).eq("handle", myHandle); }
+    if(modalInfo?.is_cover_post){ if(!finalUrl || finalUrl.startsWith("blob:")){ alert("Cover upload failed — blob not saved, try again"); return; } setProfileCover(finalUrl); try { localStorage.setItem("sim_profile_cover", finalUrl); } catch {} const { error: coverErr } = await supabase.from("profiles").update({ cover_url: finalUrl }).eq("email", email); if(coverErr){ alert("Cover NOT saved: " + coverErr.message); return; } }
     else { setAvatarPreview(finalUrl); setBio(title); await syncProfile(email, totalWorth, finalUrl); }
     setPendingFile(null); setProfileDraftPic(""); setCoverDraftPic(""); setShowImageModal(false); loadFeed(); loadMyPage();
     alert("Posted ✓ — to Page");
@@ -1730,6 +1730,9 @@ const loadFeed = async ()=>{
   setIsLiveRefreshing(true);
   try{
     const { data: profs } = await supabase.from("profiles").select("*").order("net_worth", {ascending:false}).limit(100);
+    // ALSO fetch ME, even if not top 100
+const { data: myProf } = await supabase.from("profiles").select("*").eq("email", email).maybeSingle();
+if(myProf && myProf.cover_url){ setProfileCover(myProf.cover_url); try{ localStorage.setItem("sim_profile_cover", myProf.cover_url); }catch{} }
         if(profs) setProfiles(profs.map((p:any)=>({ id: p.id, email: p.email || p.handle, handle: p.handle, name: p.display_name || p.handle?.replace('@',''), display_name: p.display_name || p.handle?.replace('@',''), search_text: p.search_text || "", display_name_changed_at: p.display_name_changed_at || null, avatar: p.avatar_url || "https://i.pravatar.cc/200?img=12", avatar_url: p.avatar_url || "https://i.pravatar.cc/200?img=12", total_worth: p.net_worth || 0, bio: p.bio, about: p.about, skills: p.skills, location: p.location, latitude: p.latitude, longitude: p.longitude, pay_method: p.pay_method, pay_handle: p.pay_handle, pay_link: p.pay_link, profile_status: p.profile_status || "free" })));
     const { data: allProd } = await supabase.from("products").select("*").order("created_at",{ascending:false}).limit(100);
 if(allProd) setFeedProducts(allProd.filter((p:any)=> p.owner_email===email || p.status==="for_sale" || p.status==="pending").map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, title:p.title || "My Item", status: p.status || "for_sale", views: p.views || 0, likes: p.likes || 0})));
@@ -1814,7 +1817,7 @@ const loadPublicUser = async (user:any)=>{
   setSelectedUser(user);
   setBancTab("forSale");
   const { data: fresh } = await supabase.from("profiles").select("*").eq("handle", user.handle).maybeSingle();
-  if(fresh) setSelectedUser((prev:any)=>({...prev, bio: fresh.bio, about: fresh.about, skills: fresh.skills, location: fresh.location, latitude: fresh.latitude, longitude: fresh.longitude, pay_link: fresh.pay_link, pay_handle: fresh.pay_handle, profile_status: fresh.profile_status}));
+  if(fresh) setSelectedUser((prev:any)=>({...prev, ...fresh, bio: fresh.bio, about: fresh.about, skills: fresh.skills, location: fresh.location, latitude: fresh.latitude, longitude: fresh.longitude, pay_link: fresh.pay_link, pay_handle: fresh.pay_handle, profile_status: fresh.profile_status, cover_url: fresh.cover_url, cover_key: fresh.cover_key, avatar_url: fresh.avatar_url, avatar: fresh.avatar, display_name: fresh.display_name, name: fresh.name, net_worth: fresh.net_worth}));
   const { data } = await supabase.from("products").select("*").eq("owner_email", user.email).order("created_at",{ascending:false});
   loadUserPage(user.handle);
   if(data){
@@ -2818,7 +2821,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 }
 
 return(
-<div style={{minHeight:"100vh", width:"100%", maxWidth:"100%", background: theme.bg, color: theme.text, margin:"0 auto", paddingBottom:"80px", boxSizing:"border-box"}}>
+<div style={{minHeight:"100vh", width:"100%", maxWidth:"430px", background: theme.bg, color: theme.text, margin:"0 auto", paddingBottom:"80px", boxSizing:"border-box", borderLeft:"1px solid #222", borderRight:"1px solid #222"}}>
 <style>{`html,body{margin:0 !important;padding:0 !important;width:100% !important;max-width:100% !important;background:#000 !important;overflow-x:hidden !important;}#__next{width:100% !important;max-width:100% !important;}`}</style>
 <style>{`
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
@@ -2906,7 +2909,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 
 
 {showChat && chatUser && (
-<div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"100%", margin:"0 auto", boxSizing:"border-box"}}>
+<div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"430px", margin:"0 auto", boxSizing:"border-box"}}>
 <div style={{padding:"12px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px", background:"#0a0a0a"}}>
 <div onClick={()=>setShowChat(false)} style={{fontSize:"20px", cursor:"pointer"}}>←</div>
 <img src={chatUser.avatar} style={{width:"36px", height:"36px", borderRadius:"50%"}}/>
@@ -4690,7 +4693,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>)}
 
 
-<div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
+<div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"430px", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
 <div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
 <div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
 <div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
@@ -4733,7 +4736,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   </div>
 )}
 {showCommentsFull && (
-<div style={{position:"fixed", inset:0, background: theme.bg, zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"100%", margin:"0 auto", boxSizing:"border-box"}}>
+<div style={{position:"fixed", inset:0, background: theme.bg, zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"430px", margin:"0 auto", boxSizing:"border-box"}}>
 <div style={{display:"flex", alignItems:"center", gap:"12px", padding:"14px", borderBottom:"1px solid #222", background: theme.cardBg}}>
 <div onClick={()=>setShowCommentsFull(false)} style={{fontSize:"22px", cursor:"pointer"}}>←</div>
 <div style={{fontWeight:"900", fontSize:"16px"}}>Comments ({comments.length})</div>
