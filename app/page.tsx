@@ -1420,7 +1420,7 @@ const [offersTab, setOffersTab] = useState("received");
   const [inviteSelected, setInviteSelected] = useState<string[]>([]);
   const [showInvite, setShowInvite] = useState(false);
   const toggleInvitePick = (h:string) => setInviteSelected((prev:any)=> prev.includes(h) ? prev.filter((x:any)=>x!==h) : [...prev, h]);
-  const getInviteText = () => `Yo bro 🔥 Join me on $IM Worth — buy, sell & chat, no data needed with BT chat!\n\nDownload the app here:\n${APK_DOWNLOAD_LINK}\n\nMy handle: ${myHandle} — follow me when you're in! 🏆`;
+  const getInviteText = () => `Yo Fam! 🔥 Join me on $IM Worth! — buy, sell & chat, no data needed!\n\nDownload the app here:\n${APK_DOWNLOAD_LINK}\n\nMy handle: ${myHandle} — follow me when you're in! 🤑`;
   const sendWhatsAppInvites = () => {
     if (APK_DOWNLOAD_LINK === "YOUR_APK_LINK_HERE") { if(!confirm("⚠️ APK link is still a placeholder — send invite anyway?")) return; }
     // WhatsApp rule: wa.me/?text= opens WhatsApp share picker, YOU pick the contacts there (multi-pick).
@@ -1551,8 +1551,8 @@ const toggleClout = async (key:string) => {
     localStorage.setItem("sim_clout_" + myHandle, JSON.stringify(saved));
   } catch {}
   setCloutTick((t:number)=>t+1);
-  if(key==="party_open" && next===true) alert("🎉 HOUSE OPEN — Private live for your Leader followers now");
-  if(key==="party_open" && next===false) alert("🔒 HOUSE CLOSED — Private locked for everyone, even followers");
+  if(key==="party_open" && next===true) alert("🎉 HOUSE OPEN — Live for your Followers");
+  if(key==="party_open" && next===false) alert("🔒 HOUSE CLOSED — Private for Everyone");
 };
   useEffect(()=>{
   const ch = supabase.channel("party-live").on("postgres_changes", {event:"*", schema:"public", table:"clout_settings"}, (p:any)=>{
@@ -1875,7 +1875,7 @@ const doLogin = async ()=>{
   // NEW: WORTH PIN validation for signup only
   if(authMode==="signup"){
     if(!worthPin || worthPin.length !== 4 || !/^\d{4}$/.test(worthPin)){
-      setErr("WORTH PIN must be 4 digits like ATM PIN e.g. 1999");
+      setErr("WORTH PIN must be 4 digits e.g. 1994");
       return;
     }
     if(worthPin !== worthPinConfirm){
@@ -1890,7 +1890,7 @@ const doLogin = async ()=>{
       const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
       const { data: existingHandle } = await supabase.from("profiles").select("handle").eq("handle", wantedHandle).maybeSingle();
       if(existingHandle){
-        setErr("❌ Handle already exists - pick different email or Login");
+        setErr("❌ Handle unavailable - pick different email or Login");
         return;
       }
 
@@ -1904,7 +1904,7 @@ const doLogin = async ()=>{
       
       // FIX: Check if identities empty = duplicate email
       if(data.user && data.user.identities && data.user.identities.length === 0){
-        setErr("❌ Handle already exists - this Gmail already signed up. Check inbox for verification or LOGIN");
+        setErr("❌ Not available - if this email already signed up. Check inbox for verification or LOGIN");
         setAuthMode("login");
         return;
       }
@@ -1929,7 +1929,7 @@ await loadFeed();
       const { data: profileCheck } = await supabase.from("profiles").select("failed_attempts, lockout_until").eq("handle", wantedHandle).maybeSingle();
       if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) > new Date()){
         const mins = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/60000);
-        setErr(`⏳ Too many tries. Try again in ${mins} min - high guy chill!`);
+        setErr(`⏳ Too many tries. Try again in ${mins} min`);
         return;
       }
 
@@ -1955,8 +1955,8 @@ await loadWorthHub();
 await loadFeed();
     }
   } catch(e:any){ 
-    if(e.message.toLowerCase().includes("already registered")){
-      setErr("❌ Handle already exists - this Gmail already has account. Just LOGIN");
+    if(e.message.toLowerCase().includes("Not Available")){
+      setErr("❌if Handdle exist - Try to Login");
       setAuthMode("login");
     } else {
        setErr("Something went wrong. Please try again.");
@@ -2024,7 +2024,7 @@ const uploadToR2 = async (file:any) => {
   if (!mySSDLoaded) return await uploadToDefaultR2(file);
   if (myCloudName.trim()) return await uploadToTheirCloudinary(file);
   const size = file?.size || 0;
-  if (myStorageUsed + size > 100*1024*1024) throw new Error("100MB default full — plug in your SSD in Settings → Storage to keep posting");
+  if (myStorageUsed + size > 100*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
   const up = await uploadToDefaultR2(file);
   const next = myStorageUsed + size;
   setMyStorageUsed(next);
@@ -2175,7 +2175,7 @@ const toggleFollowBuyer = async (targetHandle:string)=>{
   }
 };
 const placeOffer = async ()=>{
-  if(!modalInfo?.id){ alert("Offer on their Page post, not on the circle bro — open the profile post on their Page"); return; }
+  if(!modalInfo?.id){ alert("Offer on their Page post, not on the circle — open the profile post on their Page"); return; }
   if(modalInfo?.status==="pending"){ alert("⏳ PENDING — waiting on a buyer"); return; }
   if(modalInfo?.status==="not_for_sale"){ alert("💎 NOT FOR SALE"); return; }
   if(!offerAmount || !modalInfo) return; const amount = parseFloat(offerAmount); if(isNaN(amount)){ alert("Enter valid amount"); return; } const toHandle = modalInfo.owner_handle || selectedUser?.handle || feedProducts.find(p=> p.id===modalInfo.id)?.owner_email; await supabase.from("offers").insert({ product_id: modalInfo.id, from_handle: myHandle, to_handle: toHandle, amount: amount, message: `Offer for ${modalInfo.title || 'item'}` }); alert(`Offer $${amount} sent to ${toHandle} ✓`); setOfferAmount(""); setShowImageModal(false); loadFeed();
@@ -2781,7 +2781,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 </select> 
     <input placeholder="WORTH PIN (4 digits e.g. 1999)" type="password" inputMode="numeric" maxLength={4} value={worthPin} onChange={e=>setWorthPin(e.target.value.replace(/\D/g,""))} style={{width:"100%", background:"#111a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"14px", borderRadius:"12px", marginBottom:"12px", fontWeight:"900", letterSpacing:"4px"}}/>
     <input placeholder="Confirm WORTH PIN" type="password" inputMode="numeric" maxLength={4} value={worthPinConfirm} onChange={e=>setWorthPinConfirm(e.target.value.replace(/\D/g,""))} style={{width:"100%", background:"#111a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"14px", borderRadius:"12px", marginBottom:"12px", fontWeight:"900", letterSpacing:"4px"}}/>
-    <div style={{fontSize:"10px", color:"#D4AF37", marginBottom:"14px", textAlign:"center", border:"1px solid #222", padding:"6px", borderRadius:"8px"}}>🔐 WORTH PIN = Bank PIN for recovery. Don't lose! 4 digits only.</div>
+    <div style={{fontSize:"10px", color:"#D4AF37", marginBottom:"14px", textAlign:"center", border:"1px solid #222", padding:"6px", borderRadius:"8px"}}>🔐 WORTH PIN = Lock DOOR$ when Gate is Open.</div>
   </>
 )}
 <button onClick={doLogin} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"14px", borderRadius:"12px", border:"none", cursor:"pointer"}}>{authMode==="signup"?"SIGN UP →":"LOGIN →"}</button>
@@ -2994,15 +2994,18 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
    {modalInfo && (modalInfo.owner_email===email || modalInfo.isMine) ? (
   <div style={{marginTop:"10px"}}>
   <div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>A$$ET $TATU$</div>
-  <div style={{display:"flex", gap:"5px", marginTop:"8px", flexWrap:"nowrap", alignItems:"center"}}>
-   <button onClick={()=>{ if(!getAdExpiry(modalInfo)){ setAdHours(24); setAdPopupId(modalInfo.id); return; } setPendingStatus("for_sale"); }} style={{flex:1, background: pendingStatus==="for_sale" ? "#0A84FF" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>💰 $ALE</button>
-<button onClick={()=>{ if(!confirm("Waiting for buyer? ⏳")) return; setPendingStatus("pending"); }} style={{flex:1, background: pendingStatus==="pending" ? "#FF3B30" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>⏳ Pending</button>
-<button onClick={()=>{ if(assetsFull){ alert("Assets full (12/12) — delete or $ell one"); return; } setPendingStatus("not_for_sale"); }} style={{flex:1, background: pendingStatus==="not_for_sale" ? "#FF7A00" : assetsFull ? "#333" : "#222", color: pendingStatus==="not_for_sale" ? "black" : assetsFull ? "#888" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>📦 Assets [{assetsCount}/12]</button>
-{modalInfo?.status==="draft" && <button onClick={confirmPostDraft} style={{flex:1, background:"#00FF88", color:"black", border:"none", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>✅ POST</button>}
+    <div style={{display:"flex", gap:"5px", marginTop:"8px", flexWrap:"nowrap", alignItems:"center"}}>
+  {(modalInfo?.status==="draft" || isAdExpired(modalInfo)) && (<>
+    <button onClick={()=>{ if(isAdExpired(modalInfo)){ setAdHours(24); setAdPopupId(modalInfo.id); return; } if(!getAdExpiry(modalInfo)){ setAdHours(24); setAdPopupId(modalInfo.id); return; } setPendingStatus("for_sale"); }} style={{flex:1, background: pendingStatus==="for_sale" ? "#0A84FF" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>💰 $ALE</button>
+    <button onClick={()=>{ if(!confirm("Waiting for buyer? ⏳")) return; setPendingStatus("pending"); }} style={{flex:1, background: pendingStatus==="pending" ? "#FF3B30" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>⏳ Pending</button>
+    <button onClick={()=>{ if(assetsFull){ alert("Your assets is full (12/12)"); return; } if(!confirm("Sent to Assets? 📦")) return; setPendingStatus("not_for_sale"); }} style={{flex:1, background: pendingStatus==="not_for_sale" ? "#FF7A00" : assetsFull ? "#333" : "#222", color: pendingStatus==="not_for_sale" ? "black" : assetsFull ? "#888" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>📦 Assets [{assetsCount}/12]</button>
+  </>)}
+  {modalInfo?.status!=="draft" && !isAdExpired(modalInfo) && <div style={{flex:1, color:"#888", fontSize:"10px", fontWeight:"900"}}>⏳ Ad live</div>}
+  {modalInfo?.status==="draft" && <button onClick={confirmPostDraft} style={{flex:1, background:"#00FF88", color:"black", border:"none", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px", whiteSpace:"nowrap"}}>✅ PO$T</button>}
   {isMineModal && <button onClick={()=>{ setDeleteTargetId(modalInfo.id); setShowDeleteConfirm(true); setShowImageModal(false); }} style={{flex:"none", width:"34px", height:"34px", background:"#3a1111", color:"#ff6b6b", border:"1px solid #ff4444", borderRadius:"8px", fontWeight:"900", fontSize:"14px", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", padding:0}}>🗑️</button>}
   </div>
-  {modalInfo?.status==="draft" && <div style={{color:"#D4AF37", fontSize:"10px", marginTop:"6px"}}>📝 DRAFT - only you see this. Set price + description, then hit ✅ POST.</div>}
-  {isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}
+  {modalInfo?.status==="draft" && <div style={{color:"#D4AF37", fontSize:"10px", marginTop:"6px"}}>📝</div>}
+  {isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked</div>}
   </div>
   ) : ( 
 <div style={{marginTop:"10px"}}>
@@ -3017,7 +3020,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
   <div style={{fontWeight:"bold", color:"#D4AF37", fontSize:"16px"}}>{modalInfo?.is_cover_post ? "Cover Photo" : (modalInfo?.handle || "Profile Photo")} - <span style={{background: getProfileBadge(modalInfo?.profile_status || profileStatus).bg, color: getProfileBadge(modalInfo?.profile_status || profileStatus).color, padding:"4px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>{getProfileBadge(modalInfo?.profile_status || profileStatus).text}</span></div>
   {modalEditingTitle ? (<div style={{display:"flex", gap:"6px", marginTop:"10px"}}><input value={tempTitle} onChange={e=>setTempTitle(e.target.value)} autoFocus style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>{ if(!modalInfo?.is_cover_post) setBio(tempTitle); setModalEditingTitle(false); }} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>Save</button><button onClick={()=>setModalEditingTitle(false)} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333"}}>Cancel</button></div>) : (<div style={{fontSize:"13px", color:"white", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere"}}>{modalInfo?.title || modalInfo?.bio || ""}</div>)}
   {modalEditingPrice ? (<div style={{display:"flex", gap:"6px", marginTop:"10px", justifyContent:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" placeholder="Price $" style={{width:"120px", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>setModalEditingPrice(false)} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>OK</button></div>) : (<div onClick={()=>{ if(isLocked){ alert("🔒 Price locked"); return; } setTempPrice(""); setModalEditingPrice(true); }} style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", marginTop:"8px", cursor:"pointer"}}>{tempPrice ? `$ ${tempPrice}` : "$ Price"} ✏️</div>)}
-  {isMineModal ? (<div style={{marginTop:"12px"}}><div style={{display:"flex", gap:"5px", justifyContent:"center"}}><button onClick={()=>setProfileStatusDirect("free")} style={{flex:1, background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>✅ FREE</button><button onClick={()=>setProfileStatusDirect("searching")} style={{flex:1, background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>❤️ $earching</button><button onClick={()=>setProfileStatusDirect("taken")} style={{flex:1, background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>💍 Taken</button></div>{modalInfo?.status==="draft" && <button onClick={confirmProfilePost} style={{width:"100%", background:"#00FF88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>✅ POST</button>}{isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}</div>) : (<div style={{marginTop:"12px"}}><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button onClick={placeOffer} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>💰 Offer</button></div></div>)}
+  {isMineModal ? (<div style={{marginTop:"12px"}}><div style={{display:"flex", gap:"5px", justifyContent:"center"}}><button onClick={()=>setProfileStatusDirect("free")} style={{flex:1, background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>✅ FREE</button><button onClick={()=>setProfileStatusDirect("searching")} style={{flex:1, background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>❤️ $earching</button><button onClick={()=>setProfileStatusDirect("taken")} style={{flex:1, background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>💍 Taken</button></div>{modalInfo?.status==="draft" && <button onClick={confirmProfilePost} style={{width:"100%", background:"#00FF88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>✅ PO$T</button>}{isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}</div>) : (<div style={{marginTop:"12px"}}><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button onClick={placeOffer} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>💰 Offer</button></div></div>)}
 </div>
 )}
 </div>
@@ -3039,16 +3042,16 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 </div>
       {/* ===== No.2 - BT TOGGLE + WHATSAPP INVITE - $IM TAB ONLY, NOT SHOP ===== */}
       <div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
-        <button onClick={handleBluetoothToggle} style={{flex:1, padding:"12px", borderRadius:"12px", background: isBluetoothEnabled ? "#0a84ff" : "#111", color:"#fff", fontWeight:"900", border: isBluetoothEnabled ? "none" : "1px solid #0a84ff"}}>{isBluetoothEnabled ? "📡 BT ON — Tap to OFF" : "📡 BT OFF — Tap to ON (Offline Chat)"}</button>
+        <button onClick={handleBluetoothToggle} style={{flex:1, padding:"12px", borderRadius:"12px", background: isBluetoothEnabled ? "#0a84ff" : "#111", color:"#fff", fontWeight:"900", border: isBluetoothEnabled ? "none" : "1px solid #0a84ff"}}>{isBluetoothEnabled ? "📡 BT ON - Tap OFF" : "📡 BT OFF — Tap ON (Offline Chat)"}</button>
         <button onClick={()=>setShowInvite(!showInvite)} style={{flex:1, padding:"12px", borderRadius:"12px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none"}}>💚 INVITE {inviteSelected.length>0 ? `(${inviteSelected.length})` : ""}</button>
       </div>
       {isBluetoothEnabled && <div style={{padding:"6px 10px 0 10px", color:"#0a84ff", fontSize:"11px", fontWeight:"900"}}>📡 BT is ON — nearby users will show under Chats below 👇 {isBluetoothScanning ? "(Scanning...)" : ""}</div>}
       {showInvite && (
         <div style={{margin:"10px", background:"#111", border:"1px solid #25D366", borderRadius:"12px", padding:"12px"}}>
           <div style={{color:"#25D366", fontWeight:"900", marginBottom:"4px"}}>💚 Invite Friends to $IM Worth</div>
-          <div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>Tick who you want to invite, then Send. WhatsApp will open — pick those same people there to send to many at once.</div>
+          <div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>$ent invitations to your What$app Circle.</div>
           <div style={{color:"#888", fontSize:"11px", marginBottom:"8px", wordBreak:"break-all"}}>APK link: {APK_DOWNLOAD_LINK}</div>
-          {conversations.length===0 && <div style={{color:"#888", fontSize:"12px"}}>No chats yet — you can still Send, WhatsApp lets you pick any contact.</div>}
+          {conversations.length===0 && <div style={{color:"#888", fontSize:"12px"}}>No chats yet — $ent invitations to your What$app Circle.</div>}
           {conversations.map((h:any)=>(
             <label key={h} style={{display:"flex", gap:"8px", alignItems:"center", padding:"8px", background:"#0a0a0a", borderRadius:"8px", marginBottom:"6px", cursor:"pointer"}}>
               <input type="checkbox" checked={inviteSelected.includes(h)} onChange={()=>toggleInvitePick(h)} style={{width:"18px", height:"18px"}} />
@@ -4060,9 +4063,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{fontSize:"10px", color:"#D4AF37"}}>📍 {p.city_display || owner?.city_display || owner?.location || "No city"}</div>
 {isMine && (
 <div style={{display:"flex", gap:"4px", marginTop:"6px"}}>
-<button onClick={(e)=>{ e.stopPropagation(); handleRenameProduct(p); }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"5px 0", borderRadius:"8px", fontSize:"9px", fontWeight:"900", cursor:"pointer"}}>✏️ Rename</button>
-<button onClick={(e)=>{ e.stopPropagation(); handleRenamePrice(p); }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"5px 0", borderRadius:"8px", fontSize:"9px", fontWeight:"900", cursor:"pointer"}}>💲 Price</button>
-
+<button onClick={(e)=>{ e.stopPropagation(); if(assetsFull){ alert("Your assets is full (12/12)"); return; } if(!confirm("Sent to Assets? 📦")) return; setProductStatusDirect(p.id, "not_for_sale"); }} style={{flex:1, background:"#FF7A00", color:"black", border:"none", borderRadius:"6px", padding:"5px 2px", fontSize:"9px", fontWeight:"900"}}>📦 Assets</button>
+<button onClick={(e)=>{ e.stopPropagation(); if(!confirm("Waiting for buyer? ⏳")) return; setProductStatus(p.id, "pending"); }} style={{flex:1, background: p.status==="pending" ? "#FF3B30" : "#222", color:"white", border:"none", borderRadius:"6px", padding:"5px 2px", fontSize:"9px", fontWeight:"900"}}>⏳ Pending</button>
 </div>
 )}
 </div>
