@@ -3218,8 +3218,9 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 {/* ITEMS - FULL IMAGE BACKGROUND */}
 <div style={{padding:"12px"}}>
   <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}>
-        <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For Sale ({splitAssets(selectedUserProducts).forSale.length})</button>
-    <button onClick={()=>{setBancTab("worthhub"); setHubPlaying(null);}} style={{flex:1, background: bancTab==="worthhub" ? "#D4AF37" : "#222", color: bancTab==="worthhub" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>👑 Worth Hub ({hubProof.length})</button>
+          <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For $ale ({splitAssets(selectedUserProducts).forSale.length})</button>
+  <button onClick={()=>setBancTab("page")} style={{flex:1, background: bancTab==="page" ? "#D4AF37" : "#222", color: bancTab==="page" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>📄 Page ({selectedUserPagePosts.filter((p:any)=>p.status==="approved").length})</button>
+  <button onClick={()=>{setBancTab("worthhub"); setHubPlaying(null);}} style={{flex:1, background: bancTab==="worthhub" ? "#D4AF37" : "#222", color: bancTab==="worthhub" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>👑 Worth Hub ({hubProof.length})</button>
     
   </div>
   {bancTab==="worthhub" && (
