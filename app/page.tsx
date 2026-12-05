@@ -4141,7 +4141,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   </div>
   {shownNotifs.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"40px"}}>No notifications yet 🔔<br/>New followers, offers & messages will show here.</div>}
   {shownNotifs.map((n:any)=>(
-    <div key={n.id} onClick={()=>{ if(n.type==="squat"){ openQuadFromNotif(n.sqat_id, n.sqat_post_id); } else { loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); } }} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222", cursor:"pointer"}}>
+    <div key={n.id} onClick={()=>{ if(n.type==="squat"){ openQuadFromNotif(n.sqat_id, n.sqat_post_id); } else { loadPublicUser(profiles.find((p:any)=>p.handle===n.handle) || {handle:n.handle}); } }} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222", cursor:"pointer"}}>
       <div style={{fontSize:"22px"}}>{n.icon}</div>
       <div style={{flex:1}}>
         <div style={{fontSize:"13px", color:"white"}}>{n.text}</div>
@@ -4447,7 +4447,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       {openCommentsPostId===p.id && (<div style={{marginTop:"12px", borderTop:"1px solid #222", paddingTop:"10px"}}>
         {quadComments.filter((c:any)=>c.sqat_post_id===p.id && !c.parent_comment_id).map((c:any)=>(
           <div key={c.id} style={{marginBottom:"10px"}}>
-            <div style={{background:"#222", padding:"10px", borderRadius:"10px"}}><div onClick={(e)=>{e.stopPropagation(); if(c.author_handle===myHandle){setView("profile");} else { loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); }}} style={{display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===c.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"24px", height:"24px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><span style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{c.author_handle}</span></div><div style={{color:"white", fontSize:"13px"}}>{c.text}</div>{c.image_url && (<img src={c.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+            <div style={{background:"#222", padding:"10px", borderRadius:"10px"}}><div onClick={(e)=>{e.stopPropagation(); if(c.author_handle===myHandle){setView("profile");} else { loadPublicUser(profiles.find((p:any)=>p.handle===c.author_handle) || {handle:c.author_handle}); } }}} style={{display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===c.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"24px", height:"24px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><span style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{c.author_handle}</span></div><div style={{color:"white", fontSize:"13px"}}>{c.text}</div>{c.image_url && (<img src={c.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
               <div style={{display:"flex", gap:"6px", marginTop:"8px", flexWrap:"wrap"}}>
                 <button onClick={()=>reactQuadComment(c.id,"like")} style={{background:myQuadCommentReaction(c.id)==="like"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>💪 {countQuadCommentReaction(c.id,"like")}</button>
                 <button onClick={()=>reactQuadComment(c.id,"middle")} style={{background:myQuadCommentReaction(c.id)==="middle"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>🖕 {countQuadCommentReaction(c.id,"middle")}</button>
@@ -4764,7 +4764,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <img src={commenter?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%"}} />
       <div style={{flex:1}}>
         <div style={{display:"flex", gap:"6px", alignItems:"center"}}>
-          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
+          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); loadPublicUser(profiles.find((p:any)=>p.handle===c.commenter_handle) || {handle:c.commenter_handle}); }} }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
 {c.commenter_handle!==myHandle && <BlockReportBtn u={{handle:c.commenter_handle, name:displayNameOf(c.commenter_handle), avatar:commenter?.avatar_url || commenter?.avatar || ""}} />}
           <span style={{fontSize:"10px", color:"#666"}}>{new Date(c.created_at).toLocaleDateString()}</span>
         </div>
