@@ -4764,7 +4764,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <img src={commenter?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%"}} />
       <div style={{flex:1}}>
         <div style={{display:"flex", gap:"6px", alignItems:"center"}}>
-          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); loadPublicUser(profiles.find((p:any)=>p.handle===c.commenter_handle) || {handle:c.commenter_handle}); }} }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
+          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); loadPublicUser(profiles.find((p:any)=>p.handle===c.commenter_handle) || {handle:c.commenter_handle}); }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
 {c.commenter_handle!==myHandle && <BlockReportBtn u={{handle:c.commenter_handle, name:displayNameOf(c.commenter_handle), avatar:commenter?.avatar_url || commenter?.avatar || ""}} />}
           <span style={{fontSize:"10px", color:"#666"}}>{new Date(c.created_at).toLocaleDateString()}</span>
         </div>
