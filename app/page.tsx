@@ -3296,6 +3296,17 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 </div>
 )}
 
+{bancTab==="page" && (<div>
+  {selectedUserPagePosts.filter((p:any)=>p.status==="approved").length===0 && <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No Page posts yet</div>}
+  {selectedUserPagePosts.filter((p:any)=>p.status==="approved").map((p:any)=>(
+    <div key={p.id} style={{background:"#111", border:"1px solid #333", borderRadius:"14px", padding:"12px", marginBottom:"10px"}}>
+      <div style={{fontSize:"11px", color:"#888"}}>@{p.author_handle} • {p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</div>
+      {p.text && <div style={{color:"white", fontSize:"13px", marginTop:"6px"}}>{p.text}</div>}
+      {p.image_url && <img src={p.image_url} style={{width:"100%", borderRadius:"10px", marginTop:"8px"}} />}
+    </div>
+  ))}
+</div>)}
+
 {bancTab==="forSale" && (<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px"}}>
   {splitAssets(selectedUserProducts).forSale.map((p)=>(
 <div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:selectedUser.email, owner_handle:selectedUser.handle, isMine:false, status:p.status})} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: p.status==="pending" ? "1px solid #FF3B30" : p.status==="not_for_sale" ? "1px solid #FF7A00" : "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
