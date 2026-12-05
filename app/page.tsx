@@ -1998,7 +1998,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   const presign = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle })
+    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
   });
   const j:any = await presign.json().catch(()=>({}));
   if(!presign.ok) throw new Error("Presign failed (" + presign.status + "): " + (j.error || j.message || JSON.stringify(j)));
@@ -2008,7 +2008,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   if(!up.ok) throw new Error("R2 PUT failed (" + up.status + ") — check R2 CORS + bucket name");
   return { publicUrl, key };
 };
-  // ===== STORAGE ROUTER - DEFAULT R2 100MB, OPTIONAL BYO CLOUDINARY =====
+  // ===== STORAGE ROUTER - DEFAULT R2 25MB, OPTIONAL BYO CLOUDINARY =====
 const uploadToTheirCloudinary = async (file:any) => {
   file = await compressForUpload(file);
   const cloud = myCloudName.trim();
@@ -2028,7 +2028,7 @@ const uploadToR2 = async (file:any) => {
   if (!mySSDLoaded) return await uploadToDefaultR2(file);
   if (myCloudName.trim()) return await uploadToTheirCloudinary(file);
   const size = file?.size || 0;
-  if (myStorageUsed + size > 100*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
+  if (myStorageUsed + size > 25*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
   const up = await uploadToDefaultR2(file);
   const next = myStorageUsed + size;
   setMyStorageUsed(next);
