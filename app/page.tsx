@@ -1729,7 +1729,7 @@ const loadFeed = async ()=>{
   setIsMarketRefreshing(true);
   setIsLiveRefreshing(true);
   try{
-    const { data: profs } = await supabase.from("profiles").select("*").order("net_worth", {ascending:false}).limit(100);
+    let { data: profs } = await supabase.from("profiles").select("*").order("net_worth", {ascending:false}).limit(100);
     // ALSO fetch ME, even if not top 100
 const { data: myProf } = await supabase.from("profiles").select("*").eq("email", email).maybeSingle();
 if(myProf && myProf.cover_url){ setProfileCover(myProf.cover_url); try{ localStorage.setItem("sim_profile_cover", myProf.cover_url); }catch{} }
@@ -2008,7 +2008,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   if(!up.ok) throw new Error("R2 PUT failed (" + up.status + ") — check R2 CORS + bucket name");
   return { publicUrl, key };
 };
-  // ===== STORAGE ROUTER - DEFAULT R2 100MB, OPTIONAL BYO CLOUDINARY =====
+  // ===== STORAGE ROUTER - DEFAULT R2 25MB, OPTIONAL BYO CLOUDINARY =====
 const uploadToTheirCloudinary = async (file:any) => {
   file = await compressForUpload(file);
   const cloud = myCloudName.trim();
@@ -2028,7 +2028,7 @@ const uploadToR2 = async (file:any) => {
   if (!mySSDLoaded) return await uploadToDefaultR2(file);
   if (myCloudName.trim()) return await uploadToTheirCloudinary(file);
   const size = file?.size || 0;
-  if (myStorageUsed + size > 100*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
+  if (myStorageUsed + size > 25*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
   const up = await uploadToDefaultR2(file);
   const next = myStorageUsed + size;
   setMyStorageUsed(next);
