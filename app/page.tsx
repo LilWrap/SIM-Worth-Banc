@@ -1819,11 +1819,11 @@ const loadPublicUser = async (user:any)=>{
   setBancTab("forSale");
   const { data: fresh } = await supabase.from("profiles").select("*").eq("handle", user.handle).maybeSingle();
   if(fresh) setSelectedUser((prev:any)=>({...prev, ...fresh, bio: fresh.bio, about: fresh.about, skills: fresh.skills, location: fresh.location, latitude: fresh.latitude, longitude: fresh.longitude, pay_link: fresh.pay_link, pay_handle: fresh.pay_handle, profile_status: fresh.profile_status, cover_url: fresh.cover_url, cover_key: fresh.cover_key, avatar_url: fresh.avatar_url, avatar: fresh.avatar, display_name: fresh.display_name, name: fresh.name, net_worth: fresh.net_worth}));
-  const { data } = await supabase.from("products").select("*").eq("owner_email", fresh?.email || user.email).order("created_at",{ascending:false});
+  const { data } = await supabase.from("products").select("*").eq("owner_email", user.email).order("created_at",{ascending:false});
   loadUserPage(user.handle);
   if(data){
     const all = data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale", is_profile_post: p.is_profile_post, is_cover_post: p.is_cover_post}));
-    const unlocked = (fresh?.email || user.email)===email || canViewPrivate(user.handle);
+    const unlocked = user.email===email || canViewPrivate(user.handle);
     setSelectedUserProducts(unlocked ? all : all.filter((p:any)=> !isPrivateStatus(p.status)));
   }
   setView("publicProfile");
@@ -1998,7 +1998,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   const presign = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-   body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
+    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle })
   });
   const j:any = await presign.json().catch(()=>({}));
   if(!presign.ok) throw new Error("Presign failed (" + presign.status + "): " + (j.error || j.message || JSON.stringify(j)));
@@ -2008,7 +2008,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   if(!up.ok) throw new Error("R2 PUT failed (" + up.status + ") — check R2 CORS + bucket name");
   return { publicUrl, key };
 };
-  // ===== STORAGE ROUTER - DEFAULT R2 25MB, OPTIONAL BYO CLOUDINARY =====
+  // ===== STORAGE ROUTER - DEFAULT R2 100MB, OPTIONAL BYO CLOUDINARY =====
 const uploadToTheirCloudinary = async (file:any) => {
   file = await compressForUpload(file);
   const cloud = myCloudName.trim();
@@ -2028,7 +2028,7 @@ const uploadToR2 = async (file:any) => {
   if (!mySSDLoaded) return await uploadToDefaultR2(file);
   if (myCloudName.trim()) return await uploadToTheirCloudinary(file);
   const size = file?.size || 0;
-  if (myStorageUsed + size > 25*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
+  if (myStorageUsed + size > 100*1024*1024) throw new Error("25MB default full — plug in your SSD in Settings → Storage to keep posting");
   const up = await uploadToDefaultR2(file);
   const next = myStorageUsed + size;
   setMyStorageUsed(next);
@@ -2977,7 +2977,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"6px", alignItems:"center", marginBottom:"12px"}}>
   <div style={{background: getStatusBadge(modalInfo?.status).bg, color: getStatusBadge(modalInfo?.status).color, fontSize:"9px", fontWeight:"900", padding:"6px 8px", borderRadius:"12px", border:"1px solid currentColor", textAlign:"center"}}>{getStatusBadge(modalInfo?.status).text}</div>
   {modalEditingPrice ? (<div style={{display:"flex", gap:"4px", alignItems:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" style={{width:"70px", background:"#222", border:"1px solid #D4AF37", color:"white", borderRadius:"6px", padding:"4px"}}/><button onClick={()=>updatePrice(modalInfo.id)} style={{background:"#D4AF37", border:"none", borderRadius:"6px", padding:"4px 6px", fontWeight:"900"}}>OK</button><button onClick={()=>setModalEditingPrice(false)} style={{background:"#222", color:"white", border:"1px solid #333", borderRadius:"6px", padding:"4px 6px"}}>✕</button></div>) : (<div onClick={async()=>{ if(await isProductLockedInDB(modalInfo.id)){ alert("🔒 Price locked"); return; } setTempPrice(String(modalInfo.price ?? "")); setModalEditingPrice(true); }} style={{textAlign:"center", fontWeight:"900", color:"#D4AF37", fontSize:"14px", cursor:"pointer"}}>${modalInfo?.price || ""} 💵</div>)}
-  <div onClick={()=>{ const h=modalInfo?.owner_handle||modalInfo?.handle; loadPublicUser(profiles.find((x:any)=>x.handle===h) || {handle:h}); } }} style={{textAlign:"right", fontSize:"10px", color:"#D4AF37", fontWeight:"900", cursor:"pointer", textDecoration:"underline", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>@{modalInfo?.owner_handle||modalInfo?.handle||""}</div>
+  <div onClick={()=>{ const h=modalInfo?.owner_handle||modalInfo?.handle; loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); } }} style={{textAlign:"right", fontSize:"10px", color:"#D4AF37", fontWeight:"900", cursor:"pointer", textDecoration:"underline", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>@{modalInfo?.owner_handle||modalInfo?.handle||""}</div>
 </div>
 <div style={{fontWeight:"600", color:"#f5f2e8", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"normal", fontSize:"13px", lineHeight:"1.4", padding:"10px 0", borderTop:"1px solid #222", borderBottom:"1px solid #222", marginBottom:"12px", maxHeight:"100px", overflowY:"auto"}}>{modalInfo?.title || "Item"}</div>
 </>
@@ -3218,10 +3218,8 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 {/* ITEMS - FULL IMAGE BACKGROUND */}
 <div style={{padding:"12px"}}>
   <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}>
-  <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For $ale ({splitAssets(selectedUserProducts).forSale.length})</button>
-  <button onClick={()=>setBancTab("page")} style={{flex:1, background: bancTab==="page" ? "#D4AF37" : "#222", color: bancTab==="page" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>📄 Page ({selectedUserPagePosts.filter((p:any)=>p.status==="approved").length})</button>
-  <button onClick={()=>{setBancTab("worthhub"); setHubPlaying(null);}} style={{flex:1, background: bancTab==="worthhub" ? "#D4AF37" : "#222", color: bancTab==="worthhub" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>👑 Worth Hub ({hubProof.length})</button>
-</div>
+        <button onClick={()=>setBancTab("forSale")} style={{flex:1, background: bancTab==="forSale" ? "#D4AF37" : "#222", color: bancTab==="forSale" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>For Sale ({splitAssets(selectedUserProducts).forSale.length})</button>
+    <button onClick={()=>{setBancTab("worthhub"); setHubPlaying(null);}} style={{flex:1, background: bancTab==="worthhub" ? "#D4AF37" : "#222", color: bancTab==="worthhub" ? "black" : "white", border:"none", borderRadius:"20px", padding:"10px", fontWeight:"900", fontSize:"12px"}}>👑 Worth Hub ({hubProof.length})</button>
     
   </div>
   {bancTab==="worthhub" && (
@@ -3296,16 +3294,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
   )}
 </div>
 )}
-{bancTab==="page" && (<div>
-  {selectedUserPagePosts.filter((p:any)=>p.status==="approved").length===0 && <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No Page posts yet</div>}
-  {selectedUserPagePosts.filter((p:any)=>p.status==="approved").map((p:any)=>(
-    <div key={p.id} style={{background:"#111", border:"1px solid #333", borderRadius:"14px", padding:"12px", marginBottom:"10px"}}>
-      <div style={{fontSize:"11px", color:"#888"}}>@{p.author_handle} • {p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</div>
-      {p.text && <div style={{color:"white", fontSize:"13px", marginTop:"6px"}}>{p.text}</div>}
-      {p.image_url && <img src={p.image_url} style={{width:"100%", borderRadius:"10px", marginTop:"8px"}} />}
-    </div>
-  ))}
-</div>)}
+
 {bancTab==="forSale" && (<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px"}}>
   {splitAssets(selectedUserProducts).forSale.map((p)=>(
 <div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:selectedUser.email, owner_handle:selectedUser.handle, isMine:false, status:p.status})} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: p.status==="pending" ? "1px solid #FF3B30" : p.status==="not_for_sale" ? "1px solid #FF7A00" : "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
@@ -4140,7 +4129,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   </div>
   {shownNotifs.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"40px"}}>No notifications yet 🔔<br/>New followers, offers & messages will show here.</div>}
   {shownNotifs.map((n:any)=>(
-    <div key={n.id} onClick={()=>{ if(n.type==="squat"){ openQuadFromNotif(n.sqat_id, n.sqat_post_id); } else { loadPublicUser(profiles.find((p:any)=>p.handle===n.handle) || {handle:n.handle}); } }} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222", cursor:"pointer"}}>
+    <div key={n.id} onClick={()=>{ if(n.type==="squat"){ openQuadFromNotif(n.sqat_id, n.sqat_post_id); } else { loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); } }} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222", cursor:"pointer"}}>
       <div style={{fontSize:"22px"}}>{n.icon}</div>
       <div style={{flex:1}}>
         <div style={{fontSize:"13px", color:"white"}}>{n.text}</div>
@@ -4446,7 +4435,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       {openCommentsPostId===p.id && (<div style={{marginTop:"12px", borderTop:"1px solid #222", paddingTop:"10px"}}>
         {quadComments.filter((c:any)=>c.sqat_post_id===p.id && !c.parent_comment_id).map((c:any)=>(
           <div key={c.id} style={{marginBottom:"10px"}}>
-            <div style={{background:"#222", padding:"10px", borderRadius:"10px"}}><div onClick={(e)=>{e.stopPropagation(); if(c.author_handle===myHandle){setView("profile");} else { loadPublicUser(profiles.find((p:any)=>p.handle===c.author_handle) || {handle:c.author_handle}); }}} style={{display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===c.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"24px", height:"24px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><span style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{c.author_handle}</span></div><div style={{color:"white", fontSize:"13px"}}>{c.text}</div>{c.image_url && (<img src={c.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
+            <div style={{background:"#222", padding:"10px", borderRadius:"10px"}}><div onClick={(e)=>{e.stopPropagation(); if(c.author_handle===myHandle){setView("profile");} else { loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); }}} style={{display:"flex", gap:"6px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===c.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"24px", height:"24px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><span style={{fontWeight:"900", fontSize:"12px", color:"#D4AF37"}}>{c.author_handle}</span></div><div style={{color:"white", fontSize:"13px"}}>{c.text}</div>{c.image_url && (<img src={c.image_url} style={{width:"100%", borderRadius:"8px", marginTop:"6px"}}/>)}
               <div style={{display:"flex", gap:"6px", marginTop:"8px", flexWrap:"wrap"}}>
                 <button onClick={()=>reactQuadComment(c.id,"like")} style={{background:myQuadCommentReaction(c.id)==="like"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>💪 {countQuadCommentReaction(c.id,"like")}</button>
                 <button onClick={()=>reactQuadComment(c.id,"middle")} style={{background:myQuadCommentReaction(c.id)==="middle"?"#D4AF37":"#333", color:"white", padding:"4px 8px", borderRadius:"20px", border:"none", fontSize:"11px"}}>🖕 {countQuadCommentReaction(c.id,"middle")}</button>
@@ -4763,7 +4752,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <img src={commenter?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%"}} />
       <div style={{flex:1}}>
         <div style={{display:"flex", gap:"6px", alignItems:"center"}}>
-          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); loadPublicUser(profiles.find((p:any)=>p.handle===c.commenter_handle) || {handle:c.commenter_handle}); }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
+          <span style={{fontWeight:"900", fontSize:"13px", color:"#D4AF37", cursor:"pointer"}} onClick={()=>{ setShowCommentsFull(false); setShowImageModal(false); loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); }}>{displayNameOf(c.commenter_handle)} • @{c.commenter_handle}</span>
 {c.commenter_handle!==myHandle && <BlockReportBtn u={{handle:c.commenter_handle, name:displayNameOf(c.commenter_handle), avatar:commenter?.avatar_url || commenter?.avatar || ""}} />}
           <span style={{fontSize:"10px", color:"#666"}}>{new Date(c.created_at).toLocaleDateString()}</span>
         </div>
@@ -4920,7 +4909,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 
       {/* POST - STUCK TOP ~30% - NEVER SCROLLS AWAY */}
       <div style={{flex:"none", maxHeight:"30dvh", overflowY:"auto", padding:"12px", borderBottom:"1px solid #222", background:"#0a0a0a"}}>
-        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><div onClick={()=>{ if(selectedQuadPost.author_handle===myHandle){setSelectedQuadPost(null); setView("profile");} else { loadPublicUser(profiles.find((p:any)=>p.handle===selectedQuadPost.author_handle) || {handle:selectedQuadPost.author_handle}); }}} style={{display:"flex", gap:"8px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===selectedQuadPost.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><div><div style={{fontWeight:"900", color:"#D4AF37", fontSize:"13px"}}>{selectedQuadPost.author_handle}</div><div style={{fontSize:"10px", color:"#888"}}>Tap to view profile</div></div></div><div style={{color:"#666", fontSize:"11px"}}>{selectedQuadPost.created_at ? new Date(selectedQuadPost.created_at).toLocaleDateString() : ""}</div></div>
+        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><div onClick={()=>{ if(selectedQuadPost.author_handle===myHandle){setSelectedQuadPost(null); setView("profile");} else { loadPublicUser(profiles.find((p2:any)=>p2.handle===p.author_handle) || {handle:p.author_handle}); }}} style={{display:"flex", gap:"8px", alignItems:"center", cursor:"pointer"}}><img src={profiles.find((p:any)=>p.handle===selectedQuadPost.author_handle)?.avatar || "https://i.pravatar.cc/100"} style={{width:"32px", height:"32px", borderRadius:"50%", objectFit:"cover", border:"1px solid #D4AF37"}}/><div><div style={{fontWeight:"900", color:"#D4AF37", fontSize:"13px"}}>{selectedQuadPost.author_handle}</div><div style={{fontSize:"10px", color:"#888"}}>Tap to view profile</div></div></div><div style={{color:"#666", fontSize:"11px"}}>{selectedQuadPost.created_at ? new Date(selectedQuadPost.created_at).toLocaleDateString() : ""}</div></div>
         {selectedQuadPost.is_pinned && (<div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"900"}}>📌 PINNED</div>)}
         {selectedQuadPost.is_announcement && (<div style={{color:"#00ff88", fontSize:"11px", fontWeight:"900"}}>📢 ANNOUNCEMENT</div>)}
         {renderQuadBg(selectedQuadPost.bg || "none", selectedQuadPost.text, false)}
