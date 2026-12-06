@@ -1317,7 +1317,12 @@ const [showImageModal, setShowImageModal] = useState(false);
 const [showCommentsFull, setShowCommentsFull] = useState(false);
 const [showCalculator, setShowCalculator] = useState(false);
 const [calcDisplay, setCalcDisplay] = useState("0");
-const [zarRate, setZarRate] = useState(18.72);  
+const [zarRate, setZarRate] = useState(17.41); // $1 = R17.41, live from Supabase
+// Load live rate from Supabase — change it there, app updates bro
+useEffect(()=>{ (async()=>{
+  const { data } = await supabase.from("app_settings").select("value").eq("key","zar_to_usd").single();
+  if(data?.value) setZarRate(Number(data.value));
+})(); },[]);  
 const [convertedZAR, setConvertedZAR] = useState("");
 const [cmCycle, setCmCycle] = useState(0);
 const [modalImage, setModalImage] = useState("");
@@ -1812,7 +1817,7 @@ const loadMyData = async (em:string)=>{
   if(data) setProducts(data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale"})));
   const handle = "@" + em.split("@")[0].toLowerCase().trim();
   const { data: prof } = await supabase.from("profiles").select("*").eq("handle", handle).maybeSingle();
-  if(prof){ if(prof.avatar_url) setAvatarPreview(prof.avatar_url); if(prof.bio) setBio(prof.bio); if(prof.about) setAbout(prof.about); if(prof.skills){ setSkillsInput(prof.skills); setSkills(prof.skills.split(",").map((s:string)=>s.trim()).filter(Boolean)); } if(prof.pay_method) setPayMethod(prof.pay_method); if(prof.pay_handle) setPayHandle(prof.pay_handle); if(prof.pay_link) setPayLink(prof.pay_link); if(prof.location) { setUserLocation(prof.location); const parts = prof.location.split(','); if(parts.length >= 2){ setStreetAddress(parts[0].trim()); setSuburb(parts[1].trim()); if(parts[2]) setCity(parts[2].trim()); } } if(prof.latitude) setUserLat(prof.latitude.toString()); if(prof.longitude) setUserLng(prof.longitude.toString()); if(prof.id) setMyId(prof.id); if(prof.id_number) setIdNumberInput(prof.id_number); if(prof.phone_number) setPhoneNumberInput(prof.phone_number); if(prof.profile_status) setProfileStatus(prof.profile_status); }
+    if(prof){ if(prof.avatar_url) setAvatarPreview(prof.avatar_url); if(prof.bio) setBio(prof.bio); if(prof.about) setAbout(prof.about); if(prof.skills){ setSkillsInput(prof.skills); setSkills(prof.skills.split(",").map((s:string)=>s.trim()).filter(Boolean)); } if(prof.pay_method) setPayMethod(prof.pay_method); if(prof.pay_handle) setPayHandle(prof.pay_handle); if(prof.pay_link) setPayLink(prof.pay_link); if(prof.location) { setUserLocation(prof.location); const parts = prof.location.split(','); if(parts.length >= 2){ setStreetAddress(parts[0].trim()); setSuburb(parts[1].trim()); if(parts[2]) setCity(parts[2].trim()); } } if(prof.latitude) setUserLat(prof.latitude.toString()); if(prof.longitude) setUserLng(prof.longitude.toString()); if(prof.id_number) setIdNumberInput(prof.id_number); if(prof.phone_number) setPhoneNumberInput(prof.phone_number); if(prof.profile_status) setProfileStatus(prof.profile_status); }
 };
 
 const loadPublicUser = async (user:any)=>{
@@ -1952,22 +1957,23 @@ await loadFeed();
 
       if(!data.user?.email_confirmed_at){ setErr("⚠️ Email not verified. Check inbox & spam."); await supabase.auth.signOut(); return; }
              
-      setMyId(data.user.id); 
-await loadMyData(email); 
-setLoggedIn(true); 
-await loadWorthHub();
-
-await loadFeed();
+            setMyId(data.user.id);
+      setLoggedIn(true);
     }
-  } catch(e:any){ 
+  } catch(e:any){
     if(e.message.toLowerCase().includes("Not Available")){
       setErr("❌if Handdle exist - Try to Login");
       setAuthMode("login");
     } else {
-       setErr("Something went wrong. Please try again.");
+       setErr(e?.message || "Something went wrong. Please try again.");
 console.log("[SIM-WORTH-ERROR]", e);
     }
   }
+
+  // AFTER login bro — feed can crash, login stays logged in
+  loadMyData(email).catch(()=>{});
+  loadWorthHub().catch(()=>{});
+  loadFeed().catch(()=>{});
 };
   const compressForUpload = async (file:any)=>{
   if(!file?.type?.startsWith("image/") || file.type==="image/gif") return file;
