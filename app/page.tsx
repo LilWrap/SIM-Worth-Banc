@@ -1317,7 +1317,12 @@ const [showImageModal, setShowImageModal] = useState(false);
 const [showCommentsFull, setShowCommentsFull] = useState(false);
 const [showCalculator, setShowCalculator] = useState(false);
 const [calcDisplay, setCalcDisplay] = useState("0");
-const [zarRate, setZarRate] = useState(18.72);
+const [zarRate, setZarRate] = useState(17.41); // $1 = R17.41, live from Supabase
+// Load live rate from Supabase — change it there, app updates bro
+useEffect(()=>{ (async()=>{
+  const { data } = await supabase.from("app_settings").select("value").eq("key","zar_to_usd").single();
+  if(data?.value) setZarRate(Number(data.value));
+})(); },[]);  
 const [convertedZAR, setConvertedZAR] = useState("");
 const [cmCycle, setCmCycle] = useState(0);
 const [modalImage, setModalImage] = useState("");
@@ -1496,7 +1501,8 @@ const [nearbyUsers, setNearbyUsers] = useState<any[]>([]);
 const [bluetoothDevices, setBluetoothDevices] = useState<any[]>([]);
 const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
 
-const totalWorth = products.reduce((s,p)=> s + Number(p.price), 0);
+const totalWorth = products.reduce((s,p)=> s + Number(p.price), 0); // R — products.price is now Rand
+const totalWorthUSD = totalWorth / Number(zarRate || 17.41); // $ — live conversion
 
   const [leaderFollows, setLeaderFollows] = useState<any[]>([]);
 const [partyOpenMap, setPartyOpenMap] = useState<any>({});
@@ -2976,7 +2982,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <>
 <div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"6px", alignItems:"center", marginBottom:"12px"}}>
   <div style={{background: getStatusBadge(modalInfo?.status).bg, color: getStatusBadge(modalInfo?.status).color, fontSize:"9px", fontWeight:"900", padding:"6px 8px", borderRadius:"12px", border:"1px solid currentColor", textAlign:"center"}}>{getStatusBadge(modalInfo?.status).text}</div>
-  {modalEditingPrice ? (<div style={{display:"flex", gap:"4px", alignItems:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" style={{width:"70px", background:"#222", border:"1px solid #D4AF37", color:"white", borderRadius:"6px", padding:"4px"}}/><button onClick={()=>updatePrice(modalInfo.id)} style={{background:"#D4AF37", border:"none", borderRadius:"6px", padding:"4px 6px", fontWeight:"900"}}>OK</button><button onClick={()=>setModalEditingPrice(false)} style={{background:"#222", color:"white", border:"1px solid #333", borderRadius:"6px", padding:"4px 6px"}}>✕</button></div>) : (<div onClick={async()=>{ if(await isProductLockedInDB(modalInfo.id)){ alert("🔒 Price locked"); return; } setTempPrice(String(modalInfo.price ?? "")); setModalEditingPrice(true); }} style={{textAlign:"center", fontWeight:"900", color:"#D4AF37", fontSize:"14px", cursor:"pointer"}}>${modalInfo?.price || ""} 💵</div>)}
+  {modalEditingPrice ? (<div style={{display:"flex", gap:"4px", alignItems:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" style={{width:"70px", background:"#222", border:"1px solid #D4AF37", color:"white", borderRadius:"6px", padding:"4px"}}/><button onClick={()=>updatePrice(modalInfo.id)} style={{background:"#D4AF37", border:"none", borderRadius:"6px", padding:"4px 6px", fontWeight:"900"}}>OK</button><button onClick={()=>setModalEditingPrice(false)} style={{background:"#222", color:"white", border:"1px solid #333", borderRadius:"6px", padding:"4px 6px"}}>✕</button></div>) : (<div onClick={async()=>{ if(await isProductLockedInDB(modalInfo.id)){ alert("🔒 Price locked"); return; } setTempPrice(String(modalInfo.price ?? "")); setModalEditingPrice(true); }} style={{textAlign:"center", fontWeight:"900", color:"#D4AF37", fontSize:"14px", cursor:"pointer"}}>R{modalInfo?.price || ""} 💵</div>)}
   <div onClick={()=>{ const h=modalInfo?.owner_handle||modalInfo?.handle; loadPublicUser(profiles.find((x:any)=>x.handle===h) || {handle:h}); }} style={{textAlign:"right", fontSize:"10px", color:"#D4AF37", fontWeight:"900", cursor:"pointer", textDecoration:"underline", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>@{modalInfo?.owner_handle||modalInfo?.handle||""}</div>
 </div>
 <div style={{fontWeight:"600", color:"#f5f2e8", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"normal", fontSize:"13px", lineHeight:"1.4", padding:"10px 0", borderTop:"1px solid #222", borderBottom:"1px solid #222", marginBottom:"12px", maxHeight:"100px", overflowY:"auto"}}>{modalInfo?.title || "Item"}</div>
@@ -3023,7 +3029,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <div style={{textAlign:"center"}}>
   <div style={{fontWeight:"bold", color:"#D4AF37", fontSize:"16px"}}>{modalInfo?.is_cover_post ? "Cover Photo" : (modalInfo?.handle || "Profile Photo")} - <span style={{background: getProfileBadge(modalInfo?.profile_status || profileStatus).bg, color: getProfileBadge(modalInfo?.profile_status || profileStatus).color, padding:"4px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>{getProfileBadge(modalInfo?.profile_status || profileStatus).text}</span></div>
   {modalEditingTitle ? (<div style={{display:"flex", gap:"6px", marginTop:"10px"}}><input value={tempTitle} onChange={e=>setTempTitle(e.target.value)} autoFocus style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>{ if(!modalInfo?.is_cover_post) setBio(tempTitle); setModalEditingTitle(false); }} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>Save</button><button onClick={()=>setModalEditingTitle(false)} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333"}}>Cancel</button></div>) : (<div style={{fontSize:"13px", color:"white", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere"}}>{modalInfo?.title || modalInfo?.bio || ""}</div>)}
-  {modalEditingPrice ? (<div style={{display:"flex", gap:"6px", marginTop:"10px", justifyContent:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" placeholder="Price $" style={{width:"120px", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>setModalEditingPrice(false)} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>OK</button></div>) : (<div onClick={()=>{ if(isLocked){ alert("🔒 Price locked"); return; } setTempPrice(""); setModalEditingPrice(true); }} style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", marginTop:"8px", cursor:"pointer"}}>{tempPrice ? `$ ${tempPrice}` : "$ Price"} ✏️</div>)}
+  {modalEditingPrice ? (<div style={{display:"flex", gap:"6px", marginTop:"10px", justifyContent:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" placeholder="Price R" style={{width:"120px", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>setModalEditingPrice(false)} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>OK</button></div>) : (<div onClick={()=>{ if(isLocked){ alert("🔒 Price locked"); return; } setTempPrice(""); setModalEditingPrice(true); }} style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", marginTop:"8px", cursor:"pointer"}}>{tempPrice ? `R ${tempPrice}  = $${(Number(tempPrice)/Number(zarRate||17.41)).toFixed(2)}` : "R Price"} ✏️</div>)}
   {isMineModal ? (<div style={{marginTop:"12px"}}><div style={{display:"flex", gap:"5px", justifyContent:"center"}}><button onClick={()=>setProfileStatusDirect("free")} style={{flex:1, background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>✅ FREE</button><button onClick={()=>setProfileStatusDirect("searching")} style={{flex:1, background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>❤️ $earching</button><button onClick={()=>setProfileStatusDirect("taken")} style={{flex:1, background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>💍 Taken</button></div>{modalInfo?.status==="draft" && <button onClick={confirmProfilePost} style={{width:"100%", background:"#00FF88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>✅ PO$T</button>}{isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}</div>) : (<div style={{marginTop:"12px"}}><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button onClick={placeOffer} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>💰 Offer</button></div></div>)}
 </div>
 )}
@@ -3406,7 +3412,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
 <div style={{color:"white", fontWeight:"900", fontSize:"16px", marginBottom:"4px"}}>{email?.split("@")[0] || "user"}</div>
 <div style={{color:"#888", fontSize:"12px"}}>{email}</div>
-<div style={{color:"#D4AF37", fontWeight:"900", marginTop:"8px"}}>$ {Number(totalWorth||0).toFixed(0)} WORTH</div>
+<div style={{color:"#D4AF37", fontWeight:"900", marginTop:"8px"}}>R {Number(totalWorth||0).toFixed(0)} WORTH</div>
 </div>
 
 <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"12px", marginBottom:"16px", ...smoothGridStyle}}>
@@ -3827,7 +3833,7 @@ window.location.reload();
         <div style={{width:"28px", flexShrink:0}}></div>
         <div onClick={()=>setShowWorthBox(!showWorthBox)} style={{flex:1, cursor:"pointer", textAlign:"center"}}>
           <div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>$IM WORTH</div>
-          <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"26px"}}>{hideWorth ? "$ ****.**" : `$ ${totalWorth.toFixed(2)}`}</div>
+          <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"26px"}}>{hideWorth ? "R ****.**" : `R ${totalWorth.toFixed(2)}`}</div>
         </div>
         <div style={{width:"28px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:"0px", flexShrink:0}}>
           <span onClick={()=>setHideWorth(!hideWorth)} style={{fontSize:"16px", lineHeight:"1", cursor:"pointer", display:"block", transform:"translateY(-3px)"}}>{hideWorth ? "✊" : "✋"}</span>
