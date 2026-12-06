@@ -1966,13 +1966,18 @@ const { data: existingDrives2 } = await supabase.from("worth_drives").select("sl
 if(!existingDrives2 || existingDrives2.length===0){ setTimeout(()=> connectDriveAuto(1, email), 600); }
 await loadFeed();
     } else {
-      // LOGIN with 5min lockout check
+            // LOGIN with 5min lockout check — REAL TIME from DB
       const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
       const { data: profileCheck } = await supabase.from("profiles").select("failed_attempts, lockout_until").eq("handle", wantedHandle).maybeSingle();
       if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) > new Date()){
-        const mins = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/60000);
-        setErr(`⏳ Too many tries. Try again in ${mins} min`);
+        const secsLeft = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/1000);
+        const minsLeft = Math.ceil(secsLeft/60);
+        setErr(`⏳ Too many tries. Try again in ${minsLeft} min (${secsLeft}s) - or reset);
         return;
+      }
+      // BRO — lockout expired? Reset counter, so 1 fail doesn't re-lock instantly
+      if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) <= new Date() && (profileCheck?.failed_attempts || 0) >= 5){
+        await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", wantedHandle);
       }
 
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: password });
