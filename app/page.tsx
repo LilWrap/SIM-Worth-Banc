@@ -2062,16 +2062,20 @@ const doResetPin = async ()=>{
   setResetPinLoading(true);
   try{
     const handle = "@" + email.split("@")[0].toLowerCase().trim();
+    // BRO — get REAL Auth id from session, don't trust myId (it can be null in recovery)
+    const { data: userData } = await supabase.auth.getUser();
+    const realUserId = userData?.user?.id || myId;
+    if(!realUserId){ setErr("Session expired - tap the email link again"); setResetPinLoading(false); return; }
     const pinHash = await hashPin(newWorthPin);
-    // BRO — upsert by handle, keeps old row if exists, creates if not
+    // BRO — FIX: worth_pins is UNIQUE on user_id ONLY (see screenshot), NOT handle
     const { error } = await supabase.from("worth_pins").upsert({
       handle: handle,
-      user_id: myId || null,
+      user_id: realUserId,
       pin_hash: pinHash,
       failed_attempts: 0,
       lockout_until: null,
       updated_at: new Date().toISOString()
-    }, { onConflict: "handle" });
+    }, { onConflict: "user_id" });
     if(error) throw error;
     // BRO — mark audit as used
     await supabase.from("worth_pin_reset_requests").update({ used_at: new Date().toISOString() }).eq("email", email.trim().toLowerCase()).is("used_at", null);
