@@ -542,6 +542,18 @@ const [forgotEmail, setForgotEmail] = useState("");
 const [forgotWorthPin, setForgotWorthPin] = useState("");
 const [forgotSent, setForgotSent] = useState(false);
 const [forgotLoading, setForgotLoading] = useState(false);
+const [showResetPassword, setShowResetPassword] = useState(false);
+const [newPassword, setNewPassword] = useState("");
+const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
+// BRO — FORGOT PIN TOO
+const [showForgotPin, setShowForgotPin] = useState(false);
+const [forgotPinEmail, setForgotPinEmail] = useState("");
+const [forgotPinSent, setForgotPinSent] = useState(false);
+const [forgotPinLoading, setForgotPinLoading] = useState(false);
+const [showResetPin, setShowResetPin] = useState(false);
+const [newWorthPin, setNewWorthPin] = useState("");
+const [newWorthPinConfirm, setNewWorthPinConfirm] = useState("");
+const [resetPinLoading, setResetPinLoading] = useState(false);
 const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 const [showSoldConfirm, setShowSoldConfirm] = useState(false);
@@ -1774,15 +1786,26 @@ useEffect(()=>{
   const safetyTimer = setTimeout(()=>{
     if(!cancelled){ setAuthReady(true); setShowSplash(false); }
   }, 3000);
-  const checkSession = async ()=>{
+    const checkSession = async ()=>{
     try{
       const sessionPromise = supabase.auth.getSession();
       const timeoutPromise = new Promise((res)=> setTimeout(()=> res({ data: { session: null } }), 3000));
       const { data }: any = await Promise.race([sessionPromise, timeoutPromise]);
       if(cancelled) return;
+      // BRO — recovery link? DO NOT auto-login, show reset boxes
+      const hash = window.location.hash || "";
+      const isRecovery = hash.includes("type=recovery") || hash.includes("type=invite");
       if(data.session?.user?.email_confirmed_at){
         const em = data.session.user.email!;
-        setEmail(em); setMyId(data.session.user.id); setLoggedIn(true); loadMyData(em);
+        setEmail(em); setMyId(data.session.user.id);
+        if(isRecovery){
+          setShowResetPassword(true);
+          setShowResetPin(true);
+          setLoggedIn(false);
+          setAuthReady(true); setShowSplash(false);
+          return;
+        }
+        setLoggedIn(true); loadMyData(em);
       } else {
         setLoggedIn(false); setEmail("");
         supabase.auth.signOut().catch(()=>{}); // DON'T await - can hang
@@ -1794,6 +1817,15 @@ useEffect(()=>{
       if(!cancelled){ setAuthReady(true); setShowSplash(false); }
     }, wait);
   };
+  // BRO — Supabase fires this when recovery link opens
+  supabase.auth.onAuthStateChange((event, session)=>{
+    if(event === "PASSWORD_RECOVERY"){
+      setShowResetPassword(true);
+      setShowResetPin(true);
+      setLoggedIn(false);
+      if(session?.user?.email) setEmail(session.user.email);
+    }
+  });
   checkSession();
   const channel = supabase.channel('live-messages')
   .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, ()=>{ loadFeed(); })
@@ -1974,6 +2006,80 @@ console.log("[SIM-WORTH-ERROR]", e);
   loadMyData(email).catch(()=>{});
   loadWorthHub().catch(()=>{});
   loadFeed().catch(()=>{});
+};
+  const doResetPassword = async ()=>{
+  setErr("");
+  if(!newPassword || newPassword.length < 6){ setErr("New password must be 6+ chars"); return; }
+  if(newPassword !== newPasswordConfirm){ setErr("Passwords don't match - type same twice"); return; }
+  try{
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if(error) throw error;
+    window.history.replaceState({}, "", window.location.pathname);
+    const handle = "@" + email.split("@")[0].toLowerCase().trim();
+    await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", handle);
+    setShowResetPassword(false);
+    setNewPassword(""); setNewPasswordConfirm("");
+    setErr("✅ Password changed! Now LOGIN with your new password.");
+    setAuthMode("login");
+    await supabase.auth.signOut();
+  }catch(e:any){
+    setErr(e?.message || "Something went wrong. Please try again.");
+  }
+};
+
+// BRO — FORGOT PIN: no old PIN needed, email link proves you own email
+const doForgotPin = async ()=>{
+  setErr("");
+  if(!forgotPinEmail.includes("@")){ setErr("Enter valid email"); return; }
+  setForgotPinLoading(true);
+  try{
+    const em = forgotPinEmail.trim().toLowerCase();
+    const handle = "@" + em.split("@")[0].toLowerCase().trim();
+    // BRO — audit row, so you can see who reset PIN
+    await supabase.from("worth_pin_reset_requests").insert({ handle: handle, email: em });
+    // BRO — same recovery link as password, proves email ownership
+    const { error } = await supabase.auth.resetPasswordForEmail(em, {
+      redirectTo: window.location.origin
+    });
+    if(error) throw error;
+    setForgotPinSent(true);
+  }catch(e:any){
+    setErr(e?.message || "Something went wrong. Please try again.");
+  }
+  setForgotPinLoading(false);
+};
+
+// BRO — RESET PIN: runs INSIDE recovery session, no old PIN needed
+const doResetPin = async ()=>{
+  setErr("");
+  if(!newWorthPin || newWorthPin.length !== 4 || !/^\d{4}$/.test(newWorthPin)){ setErr("WORTH PIN must be 4 digits e.g. 1994"); return; }
+  if(newWorthPin !== newWorthPinConfirm){ setErr("WORTH PINs don't match - type same 4 digits twice"); return; }
+  setResetPinLoading(true);
+  try{
+    const handle = "@" + email.split("@")[0].toLowerCase().trim();
+    const pinHash = await hashPin(newWorthPin);
+    // BRO — upsert by handle, keeps old row if exists, creates if not
+    const { error } = await supabase.from("worth_pins").upsert({
+      handle: handle,
+      user_id: myId || null,
+      pin_hash: pinHash,
+      failed_attempts: 0,
+      lockout_until: null,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "handle" });
+    if(error) throw error;
+    // BRO — mark audit as used
+    await supabase.from("worth_pin_reset_requests").update({ used_at: new Date().toISOString() }).eq("email", email.trim().toLowerCase()).is("used_at", null);
+    setShowResetPin(false);
+    setNewWorthPin(""); setNewWorthPinConfirm("");
+    setErr("✅ WORTH PIN changed! Now LOGIN with new password + new PIN.");
+    setAuthMode("login");
+    window.history.replaceState({}, "", window.location.pathname);
+    await supabase.auth.signOut();
+  }catch(e:any){
+    setErr(e?.message || "Something went wrong. Please try again.");
+  }
+  setResetPinLoading(false);
 };
   const compressForUpload = async (file:any)=>{
   if(!file?.type?.startsWith("image/") || file.type==="image/gif") return file;
@@ -2801,6 +2907,39 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
   <div style={{color:"#666", fontSize:"13px", cursor:"pointer"}} onClick={()=>setAuthMode(authMode==="signup"?"login":"signup")}>{authMode==="signup"?"Have account? Login":"No account? Sign Up"}</div>
   <div style={{color:"#0a84ff", fontSize:"13px", cursor:"pointer", textDecoration:"underline"}} onClick={()=>setShowForgot(!showForgot)}>Forgot password?</div>
 </div>
+<div style={{textAlign:"right", marginTop:"8px"}}>
+  <div style={{color:"#FFD700", fontSize:"13px", cursor:"pointer", textDecoration:"underline"}} onClick={()=>{ setShowForgotPin(!showForgotPin); setForgotPinEmail(email); }}>Forgot WORTH PIN?</div>
+</div>
+
+{showForgotPin && (
+  <div style={{marginTop:"12px", background:"#111", padding:"14px", borderRadius:"12px", border:"1px solid #FFD700"}}>
+    <div style={{fontSize:"14px", color:"#FFD700", fontWeight:"900"}}>🔑 Forgot WORTH PIN?</div>
+    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>No old PIN needed bro — we send a link to your email, that proves it's you.</div>
+    <input placeholder="Your Gmail" value={forgotPinEmail} onChange={e=>setForgotPinEmail(e.target.value)} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"10px"}} />
+    <button onClick={doForgotPin} disabled={forgotPinLoading} style={{width:"100%", background:"#FFD700", color:"black", padding:"12px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px", cursor:"pointer"}}>{forgotPinLoading ? "Sending..." : "SEND PIN RESET LINK"}</button>
+    {forgotPinSent && <div style={{color:"#2ecc71", fontSize:"13px", marginTop:"8px"}}>✅ Check inbox + spam — tap link to set new PIN.</div>}
+  </div>
+)}
+
+{showResetPassword && (
+  <div style={{marginTop:"16px", background:"#111", padding:"14px", borderRadius:"12px", border:"2px solid #FFD700"}}>
+    <div style={{fontSize:"14px", color:"#FFD700", fontWeight:"900"}}>🔑 Set New Password</div>
+    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>You clicked the reset link — type a new password now, don't just get logged in.</div>
+    <input type="password" placeholder="New password 6+ chars" value={newPassword} onChange={e=>setNewPassword(e.target.value)} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"10px"}} />
+    <input type="password" placeholder="Type new password again" value={newPasswordConfirm} onChange={e=>setNewPasswordConfirm(e.target.value)} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"8px"}} />
+    <button onClick={doResetPassword} style={{width:"100%", background:"#FFD700", color:"black", padding:"12px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px", cursor:"pointer"}}>SAVE NEW PASSWORD</button>
+  </div>
+)}
+
+{showResetPin && (
+  <div style={{marginTop:"16px", background:"#111", padding:"14px", borderRadius:"12px", border:"2px solid #FFD700"}}>
+    <div style={{fontSize:"14px", color:"#FFD700", fontWeight:"900"}}>🔢 Set New WORTH PIN</div>
+    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>Forgot PIN? Set a new 4-digit PIN now — no old PIN needed, email link proved it's you.</div>
+    <input inputMode="numeric" placeholder="New 4-digit PIN e.g. 1994" value={newWorthPin} onChange={e=>setNewWorthPin(e.target.value.replace(/\D/g,"").slice(0,4))} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"10px"}} />
+    <input inputMode="numeric" placeholder="Type new PIN again" value={newWorthPinConfirm} onChange={e=>setNewWorthPinConfirm(e.target.value.replace(/\D/g,"").slice(0,4))} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"8px"}} />
+    <button onClick={doResetPin} disabled={resetPinLoading} style={{width:"100%", background:"#FFD700", color:"black", padding:"12px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px", cursor:"pointer"}}>{resetPinLoading ? "Saving..." : "SAVE NEW WORTH PIN"}</button>
+  </div>
+)}
 
 {showForgot && (
   <div style={{marginTop:"16px", background:"#111", padding:"14px", borderRadius:"12px", border:"1px solid #D4AF37"}}>
