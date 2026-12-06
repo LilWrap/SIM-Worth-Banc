@@ -3842,7 +3842,7 @@ window.location.reload();
       </div>
       {showWorthBox && (
         <div style={{marginTop:"8px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px"}}>
-          <div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>{hideWorth ? "$ ****" : `$ ${totalWorth.toFixed(2)}`}</div></div>
+          <div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>{hideWorth ? "$ ****" : `$ ${totalWorthUSD.toFixed(2)}`}</div></div>
           <div style={{display:"flex", gap:"8px"}}>
             <div onClick={()=>setView("offers")} style={{cursor:"pointer", textAlign:"right", background: myOffersCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"6px 12px", borderRadius:"10px"}}>
               <div style={{color:"#E8E8E8", fontSize:"10px"}}>OFFER$ {myOffersCount>0 && "🟢"}</div>
