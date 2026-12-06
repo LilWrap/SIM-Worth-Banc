@@ -1317,12 +1317,7 @@ const [showImageModal, setShowImageModal] = useState(false);
 const [showCommentsFull, setShowCommentsFull] = useState(false);
 const [showCalculator, setShowCalculator] = useState(false);
 const [calcDisplay, setCalcDisplay] = useState("0");
-const [zarRate, setZarRate] = useState(17.41); // $1 = R17.41, live from Supabase
-// Load live rate from Supabase — change it there, app updates bro
-useEffect(()=>{ (async()=>{
-  const { data } = await supabase.from("app_settings").select("value").eq("key","zar_to_usd").single();
-  if(data?.value) setZarRate(Number(data.value));
-})(); },[]);  
+const [zarRate, setZarRate] = useState(18.72);  
 const [convertedZAR, setConvertedZAR] = useState("");
 const [cmCycle, setCmCycle] = useState(0);
 const [modalImage, setModalImage] = useState("");
