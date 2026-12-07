@@ -437,6 +437,83 @@ if (Cap?.isNativePlatform?.() && FS) {
 }
 
 export default function FullApp(){
+ // ===== GLOBAL RESPONSIVE LAYOUT FIX — SIM WORTH =====
+ // Keeps existing colours, functionality and visual styling while preventing
+ // fixed-width elements, borders and media from overflowing small screens.
+ useEffect(() => {
+   const styleId = "sim-worth-responsive-layout";
+   if (document.getElementById(styleId)) return;
+   const style = document.createElement("style");
+   style.id = styleId;
+   style.textContent = `
+     *, *::before, *::after { box-sizing: border-box; }
+     html, body {
+       width: 100%;
+       max-width: 100%;
+       min-width: 0;
+       margin: 0;
+       overflow-x: hidden;
+       -webkit-text-size-adjust: 100%;
+     }
+     body { overscroll-behavior-x: none; }
+     img, video, audio, canvas, iframe, svg {
+       max-width: 100%;
+     }
+     img, video, canvas { height: auto; }
+     input, textarea, select, button {
+       box-sizing: border-box;
+       max-width: 100%;
+       font: inherit;
+     }
+     input, textarea, select { min-width: 0; }
+     textarea { overflow-wrap: anywhere; }
+     button { touch-action: manipulation; }
+     pre, code, p, h1, h2, h3, h4, span, label, a {
+       overflow-wrap: anywhere;
+     }
+     /* Flex and grid children must be allowed to shrink below their content width. */
+     [style*="display:flex"], [style*="display: flex"],
+     [style*="display:grid"], [style*="display: grid"] {
+       min-width: 0;
+     }
+     [style*="display:flex"] > *, [style*="display: flex"] > *,
+     [style*="display:grid"] > *, [style*="display: grid"] > * {
+       min-width: 0;
+     }
+     /* Inline fixed pixel widths may remain useful on desktop, but cannot exceed
+        the available mobile viewport. */
+     [style*="width:"], [style*="width: "] {
+       max-width: 100%;
+     }
+     @media (max-width: 768px) {
+       html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+       body { font-size: 14px; }
+       input, textarea, select { max-width: 100%; }
+       img, video, canvas, iframe { max-width: 100%; }
+       /* Preserve the app's row layouts where possible, but let long rows wrap. */
+       [style*="display:flex"], [style*="display: flex"] {
+         flex-wrap: wrap;
+       }
+       [style*="position:fixed"], [style*="position: fixed"] {
+         max-width: 100vw;
+       }
+       /* Keep modal/card borders inside the screen and reduce oversized gutters. */
+       [style*="maxWidth"], [style*="max-width"] {
+         max-width: min(100%, 100vw);
+       }
+     }
+     @media (max-width: 380px) {
+       body { font-size: 13px; }
+       button { overflow-wrap: anywhere; }
+     }
+     @supports (padding: max(0px)) {
+       body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+     }
+   `;
+   document.head.appendChild(style);
+   return () => { style.remove(); };
+ }, []);
+
 const [showSplash, setShowSplash] = useState(true);
 const [authReady, setAuthReady] = useState(false);
 const [loggedIn, setLoggedIn] = useState(false);
