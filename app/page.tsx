@@ -1890,7 +1890,7 @@ const saveBio = async ()=>{
 const handleForgotPassword = async ()=>{
   if(!forgotEmail.includes("@")){ setErr("Enter valid email"); return; }
   if(!forgotWorthPin || forgotWorthPin.length !== 4){ setErr("Enter your 4-digit WORTH PIN to reset"); return; }
-  
+
   try{
     const wantedHandle = "@" + forgotEmail.split("@")[0].toLowerCase().trim();
     const { data: pinOk } = await supabase.rpc("verify_worth_pin_by_handle", { p_handle: wantedHandle, p_pin_hash: await hashPin(forgotWorthPin) });
@@ -1899,6 +1899,8 @@ if(!pinOk){
       setForgotLoading(false);
       return;
     }
+    // BRO — remember: user asked PASSWORD only, so only show password box later
+    localStorage.setItem("worth_reset_mode", "password");
     const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim().toLowerCase(), {
       redirectTo: window.location.origin
     });
