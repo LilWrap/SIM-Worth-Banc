@@ -543,6 +543,7 @@ const [forgotWorthPin, setForgotWorthPin] = useState("");
 const [forgotSent, setForgotSent] = useState(false);
 const [forgotLoading, setForgotLoading] = useState(false);
 const [showResetPassword, setShowResetPassword] = useState(false);
+const [resetMode, setResetMode] = useState<"password" | "pin" | "both">("both");
 const [newPassword, setNewPassword] = useState("");
 const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
 // BRO — FORGOT PIN TOO
@@ -1786,21 +1787,23 @@ useEffect(()=>{
   const safetyTimer = setTimeout(()=>{
     if(!cancelled){ setAuthReady(true); setShowSplash(false); }
   }, 3000);
-    const checkSession = async ()=>{
+        const checkSession = async ()=>{
     try{
       const sessionPromise = supabase.auth.getSession();
       const timeoutPromise = new Promise((res)=> setTimeout(()=> res({ data: { session: null } }), 3000));
       const { data }: any = await Promise.race([sessionPromise, timeoutPromise]);
       if(cancelled) return;
-      // BRO — recovery link? DO NOT auto-login, show reset boxes
+      // BRO — recovery link? DO NOT auto-login, show ONLY the box they asked for
       const hash = window.location.hash || "";
       const isRecovery = hash.includes("type=recovery") || hash.includes("type=invite");
       if(data.session?.user?.email_confirmed_at){
         const em = data.session.user.email!;
         setEmail(em); setMyId(data.session.user.id);
         if(isRecovery){
-          setShowResetPassword(true);
-          setShowResetPin(true);
+          const mode = (localStorage.getItem("worth_reset_mode") as any) || "both";
+          setResetMode(mode);
+          setShowResetPassword(mode === "password" || mode === "both");
+          setShowResetPin(mode === "pin" || mode === "both");
           setLoggedIn(false);
           setAuthReady(true); setShowSplash(false);
           return;
@@ -1820,8 +1823,10 @@ useEffect(()=>{
   // BRO — Supabase fires this when recovery link opens
   supabase.auth.onAuthStateChange((event, session)=>{
     if(event === "PASSWORD_RECOVERY"){
-      setShowResetPassword(true);
-      setShowResetPin(true);
+      const mode = (localStorage.getItem("worth_reset_mode") as any) || "both";
+      setResetMode(mode);
+      setShowResetPassword(mode === "password" || mode === "both");
+      setShowResetPin(mode === "pin" || mode === "both");
       setLoggedIn(false);
       if(session?.user?.email) setEmail(session.user.email);
     }
@@ -1890,7 +1895,7 @@ const saveBio = async ()=>{
 const handleForgotPassword = async ()=>{
   if(!forgotEmail.includes("@")){ setErr("Enter valid email"); return; }
   if(!forgotWorthPin || forgotWorthPin.length !== 4){ setErr("Enter your 4-digit WORTH PIN to reset"); return; }
-  
+
   try{
     const wantedHandle = "@" + forgotEmail.split("@")[0].toLowerCase().trim();
     const { data: pinOk } = await supabase.rpc("verify_worth_pin_by_handle", { p_handle: wantedHandle, p_pin_hash: await hashPin(forgotWorthPin) });
@@ -1899,6 +1904,8 @@ if(!pinOk){
       setForgotLoading(false);
       return;
     }
+    // BRO — remember: user asked PASSWORD only, so only show password box later
+    localStorage.setItem("worth_reset_mode", "password");
     const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim().toLowerCase(), {
       redirectTo: window.location.origin
     });
@@ -2012,7 +2019,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   loadWorthHub().catch(()=>{});
   loadFeed().catch(()=>{});
 };
-  const doResetPassword = async ()=>{
+    const doResetPassword = async ()=>{
   setErr("");
   if(!newPassword || newPassword.length < 6){ setErr("New password must be 6+ chars"); return; }
   if(newPassword !== newPasswordConfirm){ setErr("Passwords don't match - type same twice"); return; }
@@ -2024,6 +2031,7 @@ console.log("[SIM-WORTH-ERROR]", e);
     await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", handle);
     setShowResetPassword(false);
     setNewPassword(""); setNewPasswordConfirm("");
+    localStorage.removeItem("worth_reset_mode");
     setErr("✅ Password changed! Now LOGIN with your new password.");
     setAuthMode("login");
     await supabase.auth.signOut();
@@ -2040,9 +2048,11 @@ const doForgotPin = async ()=>{
   try{
     const em = forgotPinEmail.trim().toLowerCase();
     const handle = "@" + em.split("@")[0].toLowerCase().trim();
-    // BRO — audit row, so you can see who reset PIN
+    // BRO — audit row, so you can see who reset PIN — this table DOES have handle
     await supabase.from("worth_pin_reset_requests").insert({ handle: handle, email: em });
-    // BRO — same recovery link as password, proves email ownership
+    // BRO — remember: user asked PIN only, so only show PIN box later
+    localStorage.setItem("worth_reset_mode", "pin");
+    // BRO — Supabase email will still say "Reset Password" in subject unless you change template in Dashboard to S1M Worth — see Dashboard steps below
     const { error } = await supabase.auth.resetPasswordForEmail(em, {
       redirectTo: window.location.origin
     });
@@ -2067,9 +2077,8 @@ const doResetPin = async ()=>{
     const realUserId = userData?.user?.id || myId;
     if(!realUserId){ setErr("Session expired - tap the email link again"); setResetPinLoading(false); return; }
     const pinHash = await hashPin(newWorthPin);
-    // BRO — FIX: worth_pins is UNIQUE on user_id ONLY (see screenshot), NOT handle
+    // BRO — FIX: worth_pins has NO handle column, ONLY user_id is UNIQUE — DO NOT send handle or Supabase errors: "Could not find the 'handle' column"
     const { error } = await supabase.from("worth_pins").upsert({
-      handle: handle,
       user_id: realUserId,
       pin_hash: pinHash,
       failed_attempts: 0,
@@ -2081,6 +2090,7 @@ const doResetPin = async ()=>{
     await supabase.from("worth_pin_reset_requests").update({ used_at: new Date().toISOString() }).eq("email", email.trim().toLowerCase()).is("used_at", null);
     setShowResetPin(false);
     setNewWorthPin(""); setNewWorthPinConfirm("");
+    localStorage.removeItem("worth_reset_mode");
     setErr("✅ WORTH PIN changed! Now LOGIN with new password + new PIN.");
     setAuthMode("login");
     window.history.replaceState({}, "", window.location.pathname);
