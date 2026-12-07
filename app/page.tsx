@@ -543,7 +543,7 @@ const [forgotWorthPin, setForgotWorthPin] = useState("");
 const [forgotSent, setForgotSent] = useState(false);
 const [forgotLoading, setForgotLoading] = useState(false);
 const [showResetPassword, setShowResetPassword] = useState(false);
-const [resetMode, setResetMode] = useState<"password" | "pin" | "both">("both");
+const [, setResetMode] = useState<"password" | "pin" | "both">("both");
 const [newPassword, setNewPassword] = useState("");
 const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
 // BRO — FORGOT PIN TOO
@@ -2064,6 +2064,7 @@ const doForgotPin = async ()=>{
   setForgotPinLoading(false);
 };
 
+
 // BRO — RESET PIN: runs INSIDE recovery session, no old PIN needed
 const doResetPin = async ()=>{
   setErr("");
@@ -2071,13 +2072,12 @@ const doResetPin = async ()=>{
   if(newWorthPin !== newWorthPinConfirm){ setErr("WORTH PINs don't match - type same 4 digits twice"); return; }
   setResetPinLoading(true);
   try{
-    const handle = "@" + email.split("@")[0].toLowerCase().trim();
     // BRO — get REAL Auth id from session, don't trust myId (it can be null in recovery)
     const { data: userData } = await supabase.auth.getUser();
     const realUserId = userData?.user?.id || myId;
     if(!realUserId){ setErr("Session expired - tap the email link again"); setResetPinLoading(false); return; }
     const pinHash = await hashPin(newWorthPin);
-    // BRO — FIX: worth_pins has NO handle column, ONLY user_id is UNIQUE — DO NOT send handle or Supabase errors: "Could not find the 'handle' column"
+    // BRO — FIX: worth_pins has NO handle column, ONLY user_id is UNIQUE — DO NOT send handle
     const { error } = await supabase.from("worth_pins").upsert({
       user_id: realUserId,
       pin_hash: pinHash,
