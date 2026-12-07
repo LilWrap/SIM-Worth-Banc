@@ -2007,7 +2007,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   loadWorthHub().catch(()=>{});
   loadFeed().catch(()=>{});
 };
-  const doResetPassword = async ()=>{
+    const doResetPassword = async ()=>{
   setErr("");
   if(!newPassword || newPassword.length < 6){ setErr("New password must be 6+ chars"); return; }
   if(newPassword !== newPasswordConfirm){ setErr("Passwords don't match - type same twice"); return; }
@@ -2019,6 +2019,7 @@ console.log("[SIM-WORTH-ERROR]", e);
     await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", handle);
     setShowResetPassword(false);
     setNewPassword(""); setNewPasswordConfirm("");
+    localStorage.removeItem("worth_reset_mode");
     setErr("✅ Password changed! Now LOGIN with your new password.");
     setAuthMode("login");
     await supabase.auth.signOut();
