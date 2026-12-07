@@ -437,83 +437,75 @@ if (Cap?.isNativePlatform?.() && FS) {
 }
 
 export default function FullApp(){
- // ===== GLOBAL RESPONSIVE LAYOUT FIX — SIM WORTH =====
- // Keeps existing colours, functionality and visual styling while preventing
- // fixed-width elements, borders and media from overflowing small screens.
- useEffect(() => {
-   const styleId = "sim-worth-responsive-layout";
-   if (document.getElementById(styleId)) return;
-   const style = document.createElement("style");
-   style.id = styleId;
-   style.textContent = `
-     *, *::before, *::after { box-sizing: border-box; }
-     html, body {
-       width: 100%;
-       max-width: 100%;
-       min-width: 0;
-       margin: 0;
-       overflow-x: hidden;
-       -webkit-text-size-adjust: 100%;
-     }
-     body { overscroll-behavior-x: none; }
-     img, video, audio, canvas, iframe, svg {
-       max-width: 100%;
-     }
-     img, video, canvas { height: auto; }
-     input, textarea, select, button {
-       box-sizing: border-box;
-       max-width: 100%;
-       font: inherit;
-     }
-     input, textarea, select { min-width: 0; }
-     textarea { overflow-wrap: anywhere; }
-     button { touch-action: manipulation; }
-     pre, code, p, h1, h2, h3, h4, span, label, a {
-       overflow-wrap: anywhere;
-     }
-     /* Flex and grid children must be allowed to shrink below their content width. */
-     [style*="display:flex"], [style*="display: flex"],
-     [style*="display:grid"], [style*="display: grid"] {
-       min-width: 0;
-     }
-     [style*="display:flex"] > *, [style*="display: flex"] > *,
-     [style*="display:grid"] > *, [style*="display: grid"] > * {
-       min-width: 0;
-     }
-     /* Inline fixed pixel widths may remain useful on desktop, but cannot exceed
-        the available mobile viewport. */
-     [style*="width:"], [style*="width: "] {
-       max-width: 100%;
-     }
-     @media (max-width: 768px) {
-       html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
-       body { font-size: 14px; }
-       input, textarea, select { max-width: 100%; }
-       img, video, canvas, iframe { max-width: 100%; }
-       /* Preserve the app's row layouts where possible, but let long rows wrap. */
-       [style*="display:flex"], [style*="display: flex"] {
-         flex-wrap: wrap;
-       }
-       [style*="position:fixed"], [style*="position: fixed"] {
-         max-width: 100vw;
-       }
-       /* Keep modal/card borders inside the screen and reduce oversized gutters. */
-       [style*="maxWidth"], [style*="max-width"] {
-         max-width: min(100%, 100vw);
-       }
-     }
-     @media (max-width: 380px) {
-       body { font-size: 13px; }
-       button { overflow-wrap: anywhere; }
-     }
-     @supports (padding: max(0px)) {
-       body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-     }
-   `;
-   document.head.appendChild(style);
-   return () => { style.remove(); };
- }, []);
-
+// ===== RGB DRUM-PAD GRID BUTTONS =====
+// Every button inside a CSS grid gets a vivid RGB pad finish. A tap briefly
+// triggers a brighter colour burst without changing the button's onClick logic.
+useEffect(() => {
+  const styleId = "sim-worth-rgb-grid-buttons";
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      [style*="display:grid"] > button,
+      [style*="display: grid"] > button {
+        position: relative !important;
+        isolation: isolate;
+        overflow: hidden;
+        color: #fff !important;
+        background: linear-gradient(145deg, #ff1744 0%, #b000ff 48%, #173bff 100%) !important;
+        border: 1px solid rgba(255,255,255,.72) !important;
+        box-shadow: 0 0 7px rgba(255,0,180,.42), 0 0 15px rgba(0,160,255,.28), inset 0 1px 0 rgba(255,255,255,.38) !important;
+        text-shadow: 0 1px 3px rgba(0,0,0,.9);
+        transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      [style*="display:grid"] > button:nth-child(8n+2),
+      [style*="display: grid"] > button:nth-child(8n+2) { filter: hue-rotate(42deg) saturate(1.35); }
+      [style*="display:grid"] > button:nth-child(8n+3),
+      [style*="display: grid"] > button:nth-child(8n+3) { filter: hue-rotate(88deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+4),
+      [style*="display: grid"] > button:nth-child(8n+4) { filter: hue-rotate(132deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+5),
+      [style*="display: grid"] > button:nth-child(8n+5) { filter: hue-rotate(180deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+6),
+      [style*="display: grid"] > button:nth-child(8n+6) { filter: hue-rotate(225deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+7),
+      [style*="display: grid"] > button:nth-child(8n+7) { filter: hue-rotate(270deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n),
+      [style*="display: grid"] > button:nth-child(8n) { filter: hue-rotate(315deg) saturate(1.4); }
+      [style*="display:grid"] > button:active,
+      [style*="display: grid"] > button:active,
+      [style*="display:grid"] > button.sim-rgb-pop,
+      [style*="display: grid"] > button.sim-rgb-pop {
+        transform: scale(.94) !important;
+        filter: brightness(1.65) saturate(1.9) !important;
+        box-shadow: 0 0 10px #fff, 0 0 22px #ff00d4, 0 0 34px #00eaff, inset 0 0 14px rgba(255,255,255,.7) !important;
+      }
+      @media (hover:hover) {
+        [style*="display:grid"] > button:hover,
+        [style*="display: grid"] > button:hover {
+          transform: translateY(-2px);
+          filter: brightness(1.25) saturate(1.55);
+          box-shadow: 0 0 12px rgba(255,0,220,.7), 0 0 22px rgba(0,220,255,.45), inset 0 1px 0 rgba(255,255,255,.5) !important;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [style*="display:grid"] > button,
+        [style*="display: grid"] > button { transition: none; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  const popPad = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    const button = target?.closest("button") as HTMLButtonElement | null;
+    if (!button || !button.parentElement?.matches('[style*="display:grid"], [style*="display: grid"]')) return;
+    button.classList.add("sim-rgb-pop");
+    window.setTimeout(() => button.classList.remove("sim-rgb-pop"), 260);
+  };
+  document.addEventListener("pointerdown", popPad, true);
+  return () => document.removeEventListener("pointerdown", popPad, true);
+}, []);
 const [showSplash, setShowSplash] = useState(true);
 const [authReady, setAuthReady] = useState(false);
 const [loggedIn, setLoggedIn] = useState(false);
