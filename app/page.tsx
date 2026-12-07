@@ -726,22 +726,209 @@ const [skillForm, setSkillForm] = useState({ highestGrade:"", schoolPasses:"", c
 const skillSet = (k:string, v:string)=> setSkillForm((p:any)=>({ ...p, [k]:v }));
 const jobInput:any = { width:"100%", background:"#141414", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginBottom:"10px", boxSizing:"border-box", fontSize:"15px" };
 const jobLabel:any = { fontSize:"11px", fontWeight:"900", color:"#D4AF37", marginBottom:"4px", letterSpacing:"1px" };
-const loadJobsSkills = async ()=>{ try{ const now = Date.now(); const { data: j } = await supabase.from("sim_jobs").select("*").order("created_at", { ascending:false }); const liveJobs = (j||[]).filter((x:any)=> Number(x.expires_at||0) > now); setJobsList(liveJobs); const expired = (j||[]).filter((x:any)=> Number(x.expires_at||0) <= now); if(expired.length){ for(const e of expired){ await supabase.from("sim_jobs").delete().eq("id", e.id); } } const { data: s } = await supabase.from("sim_skills").select("*").order("created_at", { ascending:false }); setSkillsList(s||[]); const { data: last } = await supabase.from("sim_job_last").select("*"); const m:any = {}; (last||[]).forEach((r:any)=> m[r.handle] = Number(r.last_post_at||0)); setJobLastByHandle(m); }catch(e){ console.log("jobs load failed", e); } };
-useEffect(()=>{ loadJobsSkills(); const t = setInterval(loadJobsSkills, 60000); return ()=> clearInterval(t); },[]);
-useEffect(()=>{ if(storePage==="jobs" || storePage==="skills") loadJobsSkills(); },[storePage]);
+const isEmailOk = (e:string)=> e.includes("@") && e.includes(".");
+const loadJobsSkills = async ()=>{
+  try{
+    const now = Date.now();
+    const { data: j } = await supabase.from("sim_jobs").select("*").order("created_at", { ascending:false });
+    const allJobs:any[] = j || [];
+    const liveJobs = allJobs.filter((x:any)=> Number(x.expires_at || 0) > now);
+    setJobsList(liveJobs);
+    const expired = allJobs.filter((x:any)=> Number(x.expires_at || 0) <= now);
+    for(const e of expired){
+      await supabase.from("sim_jobs").delete().eq("id", e.id);
+    }
+    const { data: s } = await supabase.from("sim_skills").select("*").order("created_at", { ascending:false });
+    setSkillsList(s || []);
+    const { data: last } = await supabase.from("sim_job_last").select("*");
+    const m:any = {};
+    (last || []).forEach((r:any)=>{ m[r.handle] = Number(r.last_post_at || 0); });
+    setJobLastByHandle(m);
+  }catch(e){
+    console.log("jobs load failed", e);
+  }
+};
+useEffect(()=>{
+  loadJobsSkills();
+  const t = setInterval(loadJobsSkills, 60000);
+  return ()=> clearInterval(t);
+},[]);
+useEffect(()=>{
+  if(storePage==="jobs" || storePage==="skills") loadJobsSkills();
+},[storePage]);
 const myJob = jobsList.find((j:any)=> j.handle === myHandle);
 const myJobBlocked = !!myJob || (jobLastByHandle[myHandle] && Date.now() - Number(jobLastByHandle[myHandle]) < JOB_7DAYS);
 const myJobWaitDays = jobLastByHandle[myHandle] ? Math.ceil((JOB_7DAYS - (Date.now() - Number(jobLastByHandle[myHandle]))) / (24*60*60*1000)) : 0;
 const mySkill = skillsList.find((s:any)=> s.handle === myHandle);
-const jobDaysLeft = (j:any)=> Math.max(0, Math.ceil((JOB_7DAYS - (Date.now() - Number(j.created_at||0))) / (24*60*60*1000)));
-const postJob = async ()=>{ await loadJobsSkills(); if(myJobBlocked){ alert("⛔ You already listed a job this week\n\n1 1 job per 7 days.\nWait " + myJobWaitDays + " more day(s).\nNo edit after post."); return; } const f = jobForm; if(!f.company.trim() || !f.location.trim() || !f.position.trim() || !f.salary.trim() || !f.requirements.trim() || !f.email.trim()){ alert("⛔ Fill ALL boxes: Company, Location, Position, $alary, Requirements, Email."); return; } if(!/^\S+@\S+\.\S+$/.test(f.email.trim())){ alert("⛔ Email unavaiable"); return; } const now = Date.now(); const item:any = { id:"job_" + now + "_" + Math.random().toString(36).slice(2,6), handle:myHandle, name: myHandle, company:f.company.trim(), location:f.location.trim(), position:f.position.trim(), category:f.category, salary:f.salary.trim(), requirements:f.requirements.trim(), email:f.email.trim(), phone:f.phone.trim(), description:f.description.trim(), type:f.type, created_at:now, expires_at: now + JOB_7DAYS }; const { error } = await supabase.from("sim_jobs").insert(item); if(error){ alert("❌ Post failed: " + error.message); return; } await supabase.from("sim_job_last").upsert({ handle:myHandle, last_post_at: now }); setJobForm({ company:"", location:"", position:"", category:"Admin", salary:"", requirements:"", email:"", phone:"", description:"", type:"Full-time" }); setShowJobForm(false); await loadJobsSkills(); alert("✅ JOB posted LIVE!\nExpires in 7 days.\nNO edit after post."); };
-const deleteJob = async (id:string)=>{ if(!confirm("Delete your JOB$ post?\n\nYou cannot post again until 7 days are up.")) return; await supabase.from("sim_jobs").delete().eq("id", id); await loadJobsSkills(); };
-const startEditSkill = ()=>{ if(!mySkill) return; const s:any = mySkill; setSkillForm({ highestGrade: s.highest_grade || s.highestGrade || "", schoolPasses: s.school_passes || s.schoolPasses || "", college: s.college || "", university: s.university || "", degree: s.degree || "", experienceYears: s.experience_years || s.experienceYears || "", experience: s.experience || "", certificates: s.certificates || "", location: s.location || "", licence: s.licence || "No", category: s.category || "Admin", email: s.email || "", phone: s.phone || "", about: s.about || "" }); setEditingSkillId(s.id); setShowSkillForm(true); };
-const postSkill = async ()=>{ await loadJobsSkills(); const f = skillForm; if(!f.highestGrade.trim() || !f.experience.trim() || !f.certificates.trim() || !f.location.trim() || !f.email.trim()){ alert("⛔ Fill ALL boxes: Highest Grade, Experience, Certificates, Location, Email."); return; } if(!/^\S+@\S+\.\S+$/.test(f.email.trim())){ alert("⛔ Email unvailable"); return; } if(editingSkillId){ const { error } = await supabase.from("sim_skills").update({ highest_grade:f.highestGrade.trim(), school_passes:f.schoolPasses.trim(), college:f.college.trim(), university:f.university.trim(), degree:f.degree.trim(), experience_years:f.experienceYears.trim(), experience:f.experience.trim(), certificates:f.certificates.trim(), location:f.location.trim(), licence:f.licence, category:f.category, email:f.email.trim(), phone:f.phone.trim(), about:f.about.trim() }).eq("id", editingSkillId).eq("handle", myHandle); if(error){ alert("❌ Edit failed: " + error.message); return; } setEditingSkillId(null); setSkillForm({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" }); setShowSkillForm(false); await loadJobsSkills(); alert("✅ $KILL$ EDITED"); return; } if(mySkill){ alert("⛔ You already listed your $KILL$.\n\nTap EDIT MY LI$TING to change it."); return; } const now = Date.now(); const item:any = { id:"skill_" + now + "_" + Math.random().toString(36).slice(2,6), handle:myHandle, name: myHandle, highest_grade:f.highestGrade.trim(), school_passes:f.schoolPasses.trim(), college:f.college.trim(), university:f.university.trim(), degree:f.degree.trim(), experience_years:f.experienceYears.trim(), experience:f.experience.trim(), certificates:f.certificates.trim(), location:f.location.trim(), licence:f.licence, category:f.category, email:f.email.trim(), phone:f.phone.trim(), about:f.about.trim(), created_at:now }; const { error } = await supabase.from("sim_skills").insert(item); if(error){ alert("❌ Post failed: " + error.message); return; } setSkillForm({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" }); setShowSkillForm(false); await loadJobsSkills(); alert("✅ $KILL$ posted LIVE!\nYou CAN edit it later."); };
-const deleteSkill = async (id:string)=>{ if(!confirm("Delete your $KILL$ CV?\n\nThen you can post 1 new one.")) return; await supabase.from("sim_skills").delete().eq("id", id); await loadJobsSkills(); };
-const skillShow = (s:any)=> ({ ...s, highestGrade: s.highest_grade || s.highestGrade, schoolPasses: s.school_passes || s.schoolPasses, experienceYears: s.experience_years || s.experienceYears });
-const filteredJobs = jobsList.filter((j:any)=> (jobCat==="All" || j.category===jobCat) && (jobSearch==="" || [j.company,j.location,j.position,j.category,j.salary,j.requirements,j.email,j.handle,j.name,j.description].join(" ").toLowerCase().includes(jobSearch.toLowerCase())));
-const filteredSkillsRaw = skillsList.filter((s:any)=> (skillCat==="All" || s.category===skillCat) && (skillSearch==="" || [s.highest_grade,s.school_passes,s.college,s.university,s.degree,s.experience,s.experience_years,s.certificates,s.location,s.licence,s.category,s.email,s.handle,s.name,s.about].join(" ").toLowerCase().includes(skillSearch.toLowerCase())));
+const jobDaysLeft = (j:any)=> Math.max(0, Math.ceil((JOB_7DAYS - (Date.now() - Number(j.created_at || 0))) / (24*60*60*1000)));
+const postJob = async ()=>{
+  await loadJobsSkills();
+  if(myJobBlocked){
+    alert("⛔ You already listed a job this week. 1 job per 7 days. Wait " + myJobWaitDays + " more day(s). No edit after post.");
+    return;
+  }
+  const f = jobForm;
+  if(!f.company.trim() || !f.location.trim() || !f.position.trim() || !f.salary.trim() || !f.requirements.trim() || !f.email.trim()){
+    alert("⛔ Fill ALL boxes: Company, Location, Position, $alary, Requirements, Email.");
+    return;
+  }
+  if(!isEmailOk(f.email.trim())){
+    alert("⛔ Email unavaiable");
+    return;
+  }
+  const now = Date.now();
+  const item:any = {
+    id:"job_" + now + "_" + Math.random().toString(36).slice(2,6),
+    handle:myHandle,
+    name:myHandle,
+    company:f.company.trim(),
+    location:f.location.trim(),
+    position:f.position.trim(),
+    category:f.category,
+    salary:f.salary.trim(),
+    requirements:f.requirements.trim(),
+    email:f.email.trim(),
+    phone:f.phone.trim(),
+    description:f.description.trim(),
+    type:f.type,
+    created_at:now,
+    expires_at: now + JOB_7DAYS
+  };
+  const { error } = await supabase.from("sim_jobs").insert(item);
+  if(error){
+    alert("❌ Post failed: " + error.message);
+    return;
+  }
+  await supabase.from("sim_job_last").upsert({ handle:myHandle, last_post_at: now });
+  setJobForm({ company:"", location:"", position:"", category:"Admin", salary:"", requirements:"", email:"", phone:"", description:"", type:"Full-time" });
+  setShowJobForm(false);
+  await loadJobsSkills();
+  alert("✅ JOB posted LIVE! Expires in 7 days. NO edit after post.");
+};
+const deleteJob = async (id:string)=>{
+  if(!confirm("Delete your JOB$ post? You cannot post again until 7 days are up.")) return;
+  await supabase.from("sim_jobs").delete().eq("id", id);
+  await loadJobsSkills();
+};
+const startEditSkill = ()=>{
+  if(!mySkill) return;
+  const s:any = mySkill;
+  setSkillForm({
+    highestGrade: s.highest_grade || s.highestGrade || "",
+    schoolPasses: s.school_passes || s.schoolPasses || "",
+    college: s.college || "",
+    university: s.university || "",
+    degree: s.degree || "",
+    experienceYears: s.experience_years || s.experienceYears || "",
+    experience: s.experience || "",
+    certificates: s.certificates || "",
+    location: s.location || "",
+    licence: s.licence || "No",
+    category: s.category || "Admin",
+    email: s.email || "",
+    phone: s.phone || "",
+    about: s.about || ""
+  });
+  setEditingSkillId(s.id);
+  setShowSkillForm(true);
+};
+const postSkill = async ()=>{
+  await loadJobsSkills();
+  const f = skillForm;
+  if(!f.highestGrade.trim() || !f.experience.trim() || !f.certificates.trim() || !f.location.trim() || !f.email.trim()){
+    alert("⛔ Fill ALL boxes: Highest Grade, Experience, Certificates, Location, Email.");
+    return;
+  }
+  if(!isEmailOk(f.email.trim())){
+    alert("⛔ Email unvailable");
+    return;
+  }
+  if(editingSkillId){
+    const { error } = await supabase.from("sim_skills").update({
+      highest_grade:f.highestGrade.trim(),
+      school_passes:f.schoolPasses.trim(),
+      college:f.college.trim(),
+      university:f.university.trim(),
+      degree:f.degree.trim(),
+      experience_years:f.experienceYears.trim(),
+      experience:f.experience.trim(),
+      certificates:f.certificates.trim(),
+      location:f.location.trim(),
+      licence:f.licence,
+      category:f.category,
+      email:f.email.trim(),
+      phone:f.phone.trim(),
+      about:f.about.trim()
+    }).eq("id", editingSkillId).eq("handle", myHandle);
+    if(error){
+      alert("❌ Edit failed: " + error.message);
+      return;
+    }
+    setEditingSkillId(null);
+    setSkillForm({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" });
+    setShowSkillForm(false);
+    await loadJobsSkills();
+    alert("✅ $KILL$ EDITED");
+    return;
+  }
+  if(mySkill){
+    alert("⛔ You already listed your $KILL$. Tap EDIT MY LI$TING to change it.");
+    return;
+  }
+  const now = Date.now();
+  const item:any = {
+    id:"skill_" + now + "_" + Math.random().toString(36).slice(2,6),
+    handle:myHandle,
+    name:myHandle,
+    highest_grade:f.highestGrade.trim(),
+    school_passes:f.schoolPasses.trim(),
+    college:f.college.trim(),
+    university:f.university.trim(),
+    degree:f.degree.trim(),
+    experience_years:f.experienceYears.trim(),
+    experience:f.experience.trim(),
+    certificates:f.certificates.trim(),
+    location:f.location.trim(),
+    licence:f.licence,
+    category:f.category,
+    email:f.email.trim(),
+    phone:f.phone.trim(),
+    about:f.about.trim(),
+    created_at:now
+  };
+  const { error } = await supabase.from("sim_skills").insert(item);
+  if(error){
+    alert("❌ Post failed: " + error.message);
+    return;
+  }
+  setSkillForm({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" });
+  setShowSkillForm(false);
+  await loadJobsSkills();
+  alert("✅ $KILL$ posted LIVE! You CAN edit it later.");
+};
+const deleteSkill = async (id:string)=>{
+  if(!confirm("Delete your $KILL$ CV? Then you can post 1 new one.")) return;
+  await supabase.from("sim_skills").delete().eq("id", id);
+  await loadJobsSkills();
+};
+const skillShow = (s:any)=>({
+  ...s,
+  highestGrade: s.highest_grade || s.highestGrade,
+  schoolPasses: s.school_passes || s.schoolPasses,
+  experienceYears: s.experience_years || s.experienceYears
+});
+const filteredJobs = jobsList.filter((j:any)=>{
+  if(jobCat !== "All" && j.category !== jobCat) return false;
+  if(jobSearch === "") return true;
+  const hay = [j.company,j.location,j.position,j.category,j.salary,j.requirements,j.email,j.handle,j.name,j.description].join(" ").toLowerCase();
+  return hay.includes(jobSearch.toLowerCase());
+});
+const filteredSkillsRaw = skillsList.filter((s:any)=>{
+  if(skillCat !== "All" && s.category !== skillCat) return false;
+  if(skillSearch === "") return true;
+  const hay = [s.highest_grade,s.school_passes,s.college,s.university,s.degree,s.experience,s.experience_years,s.certificates,s.location,s.licence,s.category,s.email,s.handle,s.name,s.about].join(" ").toLowerCase();
+  return hay.includes(skillSearch.toLowerCase());
+});
 const filteredSkills = filteredSkillsRaw.map(skillShow); 
 const [spinKey, setSpinKey] = useState(0);
 const rotateTimerRef = useRef<any>(null);
