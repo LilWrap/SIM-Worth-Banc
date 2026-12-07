@@ -545,6 +545,16 @@ useEffect(() => {
     p, span, small, li {
       text-shadow: 0 1px 2px rgba(0,0,0,.7);
     }
+    @keyframes sim-button-breathe {
+      0%, 100% {
+        transform: scale(1);
+        filter: brightness(1) drop-shadow(0 0 2px rgba(212,175,55,.16));
+      }
+      50% {
+        transform: scale(1.025);
+        filter: brightness(1.12) drop-shadow(0 0 7px rgba(245,215,122,.62)) drop-shadow(0 0 14px rgba(212,175,55,.28));
+      }
+    }
     button {
       border-color: rgba(245,215,122,.7) !important;
       font-weight: 900 !important;
@@ -552,7 +562,18 @@ useEffect(() => {
       text-shadow: 0 1px 2px rgba(0,0,0,.8), 0 0 8px rgba(255,255,255,.12);
       box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 -2px 0 rgba(0,0,0,.28), 0 3px 12px rgba(0,0,0,.55), 0 0 0 1px rgba(212,175,55,.10) !important;
       transition: transform .16s ease, filter .16s ease, box-shadow .16s ease !important;
+      animation: sim-button-breathe 3.2s ease-in-out infinite;
+      transform-origin: center;
       -webkit-tap-highlight-color: transparent;
+    }
+    /* Keep the RGB drum-pad grid animation intact; only other app buttons breathe. */
+    [style*="display:grid"] > button,
+    [style*="display: grid"] > button {
+      animation: none !important;
+    }
+    button:active {
+      animation: none !important;
+      transform: scale(.965) !important;
     }
     @media (hover:hover) {
       button:hover {
@@ -584,7 +605,7 @@ useEffect(() => {
     hr { border-color: rgba(212,175,55,.35) !important; }
     ::selection { background: rgba(212,175,55,.42); color: #fff; }
     @media (prefers-reduced-motion: reduce) {
-      button { transition: none !important; }
+      button { transition: none !important; animation: none !important; }
     }
   `;
   document.head.appendChild(style);
