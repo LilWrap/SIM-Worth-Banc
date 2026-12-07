@@ -543,7 +543,6 @@ const [forgotWorthPin, setForgotWorthPin] = useState("");
 const [forgotSent, setForgotSent] = useState(false);
 const [forgotLoading, setForgotLoading] = useState(false);
 const [showResetPassword, setShowResetPassword] = useState(false);
-const [, setResetMode] = useState<"password" | "pin" | "both">("both");
 const [newPassword, setNewPassword] = useState("");
 const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
 // BRO — FORGOT PIN TOO
@@ -636,7 +635,7 @@ const loadR2Files = async ()=>{
   setR2Loading(true);
   try{
     const { data:{session} } = await supabase.auth.getSession();
-    const r = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"list"})});
+    const r = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"list"})});
     const j = await r.json();
     if(j.files){ setR2Files(j.files); setR2Total(j.totalBytes || 0); }
     else alert("R2 list failed: "+(j.error||"check Edge Function logs"));
@@ -647,7 +646,7 @@ const deleteR2FileOnly = async (key:string)=>{
   if(!isAdmin){ alert("Admin only"); return; }
   if(!confirm("Delete this file from R2 forever?\n"+key)) return;
   const { data:{session} } = await supabase.auth.getSession();
-  await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"delete", key})});
+  await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
   setR2Files(prev=>prev.filter((f:any)=>f.key!==key));
   alert("Deleted from R2 ✅ — if it was a product, delete the product in Banc too");
 };
@@ -1787,23 +1786,21 @@ useEffect(()=>{
   const safetyTimer = setTimeout(()=>{
     if(!cancelled){ setAuthReady(true); setShowSplash(false); }
   }, 3000);
-        const checkSession = async ()=>{
+    const checkSession = async ()=>{
     try{
       const sessionPromise = supabase.auth.getSession();
       const timeoutPromise = new Promise((res)=> setTimeout(()=> res({ data: { session: null } }), 3000));
       const { data }: any = await Promise.race([sessionPromise, timeoutPromise]);
       if(cancelled) return;
-      // BRO — recovery link? DO NOT auto-login, show ONLY the box they asked for
+      // BRO — recovery link? DO NOT auto-login, show reset boxes
       const hash = window.location.hash || "";
       const isRecovery = hash.includes("type=recovery") || hash.includes("type=invite");
       if(data.session?.user?.email_confirmed_at){
         const em = data.session.user.email!;
         setEmail(em); setMyId(data.session.user.id);
         if(isRecovery){
-          const mode = (localStorage.getItem("worth_reset_mode") as any) || "both";
-          setResetMode(mode);
-          setShowResetPassword(mode === "password" || mode === "both");
-          setShowResetPin(mode === "pin" || mode === "both");
+          setShowResetPassword(true);
+          setShowResetPin(true);
           setLoggedIn(false);
           setAuthReady(true); setShowSplash(false);
           return;
@@ -1823,10 +1820,8 @@ useEffect(()=>{
   // BRO — Supabase fires this when recovery link opens
   supabase.auth.onAuthStateChange((event, session)=>{
     if(event === "PASSWORD_RECOVERY"){
-      const mode = (localStorage.getItem("worth_reset_mode") as any) || "both";
-      setResetMode(mode);
-      setShowResetPassword(mode === "password" || mode === "both");
-      setShowResetPin(mode === "pin" || mode === "both");
+      setShowResetPassword(true);
+      setShowResetPin(true);
       setLoggedIn(false);
       if(session?.user?.email) setEmail(session.user.email);
     }
@@ -1895,7 +1890,7 @@ const saveBio = async ()=>{
 const handleForgotPassword = async ()=>{
   if(!forgotEmail.includes("@")){ setErr("Enter valid email"); return; }
   if(!forgotWorthPin || forgotWorthPin.length !== 4){ setErr("Enter your 4-digit WORTH PIN to reset"); return; }
-
+  
   try{
     const wantedHandle = "@" + forgotEmail.split("@")[0].toLowerCase().trim();
     const { data: pinOk } = await supabase.rpc("verify_worth_pin_by_handle", { p_handle: wantedHandle, p_pin_hash: await hashPin(forgotWorthPin) });
@@ -1904,8 +1899,6 @@ if(!pinOk){
       setForgotLoading(false);
       return;
     }
-    // BRO — remember: user asked PASSWORD only, so only show password box later
-    localStorage.setItem("worth_reset_mode", "password");
     const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim().toLowerCase(), {
       redirectTo: window.location.origin
     });
@@ -1973,18 +1966,13 @@ const { data: existingDrives2 } = await supabase.from("worth_drives").select("sl
 if(!existingDrives2 || existingDrives2.length===0){ setTimeout(()=> connectDriveAuto(1, email), 600); }
 await loadFeed();
     } else {
-            // LOGIN with 5min lockout check — REAL TIME from DB
+      // LOGIN with 5min lockout check
       const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
       const { data: profileCheck } = await supabase.from("profiles").select("failed_attempts, lockout_until").eq("handle", wantedHandle).maybeSingle();
       if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) > new Date()){
-        const secsLeft = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/1000);
-        const minsLeft = Math.ceil(secsLeft/60);
-        setErr(`⏳ Too many tries. Try again in ${minsLeft} min (${secsLeft}s) - or reset);
+        const mins = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/60000);
+        setErr(`⏳ Too many tries. Try again in ${mins} min`);
         return;
-      }
-      // BRO — lockout expired? Reset counter, so 1 fail doesn't re-lock instantly
-      if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) <= new Date() && (profileCheck?.failed_attempts || 0) >= 5){
-        await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", wantedHandle);
       }
 
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: password });
@@ -2019,7 +2007,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   loadWorthHub().catch(()=>{});
   loadFeed().catch(()=>{});
 };
-    const doResetPassword = async ()=>{
+  const doResetPassword = async ()=>{
   setErr("");
   if(!newPassword || newPassword.length < 6){ setErr("New password must be 6+ chars"); return; }
   if(newPassword !== newPasswordConfirm){ setErr("Passwords don't match - type same twice"); return; }
@@ -2031,7 +2019,6 @@ console.log("[SIM-WORTH-ERROR]", e);
     await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", handle);
     setShowResetPassword(false);
     setNewPassword(""); setNewPasswordConfirm("");
-    localStorage.removeItem("worth_reset_mode");
     setErr("✅ Password changed! Now LOGIN with your new password.");
     setAuthMode("login");
     await supabase.auth.signOut();
@@ -2048,11 +2035,9 @@ const doForgotPin = async ()=>{
   try{
     const em = forgotPinEmail.trim().toLowerCase();
     const handle = "@" + em.split("@")[0].toLowerCase().trim();
-    // BRO — audit row, so you can see who reset PIN — this table DOES have handle
+    // BRO — audit row, so you can see who reset PIN
     await supabase.from("worth_pin_reset_requests").insert({ handle: handle, email: em });
-    // BRO — remember: user asked PIN only, so only show PIN box later
-    localStorage.setItem("worth_reset_mode", "pin");
-    // BRO — Supabase email will still say "Reset Password" in subject unless you change template in Dashboard to S1M Worth — see Dashboard steps below
+    // BRO — same recovery link as password, proves email ownership
     const { error } = await supabase.auth.resetPasswordForEmail(em, {
       redirectTo: window.location.origin
     });
@@ -2063,7 +2048,6 @@ const doForgotPin = async ()=>{
   }
   setForgotPinLoading(false);
 };
-
 
 // BRO — RESET PIN: runs INSIDE recovery session, no old PIN needed
 const doResetPin = async ()=>{
@@ -2120,7 +2104,7 @@ const doResetPin = async ()=>{
     return new File([blob], base + ".webp", {type:"image/webp"});
   }catch{ return file; }
 };
-        const uploadToDefaultR2 = async (file:any)=>{
+    const uploadToDefaultR2 = async (file:any)=>{
   if(file?.type?.startsWith("video/") && file.size > 1*1024*1024) throw new Error("Video too big — keep it under 1MB");
   if(file?.type?.startsWith("audio/") && file.size > 1*1024*1024) throw new Error("Audio too big — keep it under 1MB");
   file = await compressForUpload(file);
@@ -2129,8 +2113,8 @@ const doResetPin = async ()=>{
   if(!token) throw new Error("Not logged in — log in again");
   const presign = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
-    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+   body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
   });
   const j:any = await presign.json().catch(()=>({}));
   if(!presign.ok) throw new Error("Presign failed (" + presign.status + "): " + (j.error || j.message || JSON.stringify(j)));
@@ -2529,7 +2513,7 @@ const deleteOldR2Cover = async (key: string) => {
   if (myCloudName.trim()) return;
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session?.access_token }, body: JSON.stringify({ action: "delete", key }) });
+    await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token}` }, body: JSON.stringify({ action: "delete", key }) });
   } catch {}
 };
 
@@ -4083,7 +4067,7 @@ window.location.reload();
     // 1. R2 first — same Edge Function as uploadToR2, action:"delete" in clever-endpoint
     try{
       const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"delete", key})});
+      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
     }catch(e){}
     // 2. Then DB + local
     await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
@@ -4112,7 +4096,7 @@ window.location.reload();
     const key = (t as any)?.drive_file_id || (t as any)?.img;
     try{
       const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"delete", key})});
+      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
     }catch(e){}
     await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
     await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
