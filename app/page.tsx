@@ -2120,7 +2120,7 @@ const doResetPin = async ()=>{
     return new File([blob], base + ".webp", {type:"image/webp"});
   }catch{ return file; }
 };
-    const uploadToDefaultR2 = async (file:any)=>{
+        const uploadToDefaultR2 = async (file:any)=>{
   if(file?.type?.startsWith("video/") && file.size > 1*1024*1024) throw new Error("Video too big — keep it under 1MB");
   if(file?.type?.startsWith("audio/") && file.size > 1*1024*1024) throw new Error("Audio too big — keep it under 1MB");
   file = await compressForUpload(file);
@@ -2129,8 +2129,8 @@ const doResetPin = async ()=>{
   if(!token) throw new Error("Not logged in — log in again");
   const presign = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-   body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ fileName: file.name, contentType: file.type || "application/octet-stream", owner_handle: myHandle, fileSize: file.size })
   });
   const j:any = await presign.json().catch(()=>({}));
   if(!presign.ok) throw new Error("Presign failed (" + presign.status + "): " + (j.error || j.message || JSON.stringify(j)));
