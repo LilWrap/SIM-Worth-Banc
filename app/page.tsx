@@ -636,7 +636,7 @@ const loadR2Files = async ()=>{
   setR2Loading(true);
   try{
     const { data:{session} } = await supabase.auth.getSession();
-    const r = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"list"})});
+    const r = await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"list"})});
     const j = await r.json();
     if(j.files){ setR2Files(j.files); setR2Total(j.totalBytes || 0); }
     else alert("R2 list failed: "+(j.error||"check Edge Function logs"));
@@ -647,7 +647,7 @@ const deleteR2FileOnly = async (key:string)=>{
   if(!isAdmin){ alert("Admin only"); return; }
   if(!confirm("Delete this file from R2 forever?\n"+key)) return;
   const { data:{session} } = await supabase.auth.getSession();
-  await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+  await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"delete", key})});
   setR2Files(prev=>prev.filter((f:any)=>f.key!==key));
   alert("Deleted from R2 ✅ — if it was a product, delete the product in Banc too");
 };
@@ -2529,7 +2529,7 @@ const deleteOldR2Cover = async (key: string) => {
   if (myCloudName.trim()) return;
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token}` }, body: JSON.stringify({ action: "delete", key }) });
+    await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session?.access_token }, body: JSON.stringify({ action: "delete", key }) });
   } catch {}
 };
 
@@ -4083,7 +4083,7 @@ window.location.reload();
     // 1. R2 first — same Edge Function as uploadToR2, action:"delete" in clever-endpoint
     try{
       const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"delete", key})});
     }catch(e){}
     // 2. Then DB + local
     await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
@@ -4112,7 +4112,7 @@ window.location.reload();
     const key = (t as any)?.drive_file_id || (t as any)?.img;
     try{
       const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer " + session?.access_token}, body: JSON.stringify({action:"delete", key})});
     }catch(e){}
     await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
     await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
