@@ -2035,9 +2035,10 @@ const doForgotPin = async ()=>{
   try{
     const em = forgotPinEmail.trim().toLowerCase();
     const handle = "@" + em.split("@")[0].toLowerCase().trim();
-    // BRO — audit row, so you can see who reset PIN
+    // BRO — audit row, so you can see who reset PIN — this table DOES have handle
     await supabase.from("worth_pin_reset_requests").insert({ handle: handle, email: em });
-    // BRO — same recovery link as password, proves email ownership
+    // BRO — remember: user asked PIN only, so only show PIN box later
+    localStorage.setItem("worth_reset_mode", "pin");
     const { error } = await supabase.auth.resetPasswordForEmail(em, {
       redirectTo: window.location.origin
     });
