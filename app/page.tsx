@@ -706,7 +706,43 @@ const [bancTab, setBancTab] = useState("forSale"); // "forSale" | "worthhub"
   const [bancOrder, setBancOrder] = useState<string[]>(["gold","silver","bronze","will","memory","assets","balance","statement"]);
 const [circleOrder, setCircleOrder] = useState<string[]>(["family","friends","leaders","leading","myquads","joinedquads","supporters","page"]);
     const [storeOrder, setStoreOrder] = useState<string[]>(["buyers","sellers","shop","statement","forsale","worthhub","jobs","skills"]);
- 
+ // ===== 💼 JOB$ + 🛠️ $KILL$ - PUBLIC LIVE FEED - SUPABASE =====
+const JOB_7DAYS = 7*24*60*60*1000;
+const JOB_CATS = ["All","Admin","Manager","Driver","Plumber","Electrician","Cleaner","Security","Cashier","Waiter","Chef","Construction","IT","Sales","Other"];
+const SKILL_CATS = ["All","Admin","Manager","Driver","Plumber","Electrician","Cleaner","Security","Cashier","Waiter","Chef","Construction","IT","Sales","Nursing","Teaching","Other"];
+const [jobsList, setJobsList] = useState<any[]>([]);
+const [skillsList, setSkillsList] = useState<any[]>([]);
+const [jobLastByHandle, setJobLastByHandle] = useState<any>({});
+const [jobSearch, setJobSearch] = useState("");
+const [jobCat, setJobCat] = useState("All");
+const [showJobForm, setShowJobForm] = useState(false);
+const [jobForm, setJobForm] = useState({ company:"", location:"", position:"", category:"Admin", salary:"", requirements:"", email:"", phone:"", description:"", type:"Full-time" });
+const jobSet = (k:string, v:string)=> setJobForm((p:any)=>({ ...p, [k]:v }));
+const [skillSearch, setSkillSearch] = useState("");
+const [skillCat, setSkillCat] = useState("All");
+const [showSkillForm, setShowSkillForm] = useState(false);
+const [editingSkillId, setEditingSkillId] = useState<string|null>(null);
+const [skillForm, setSkillForm] = useState({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" });
+const skillSet = (k:string, v:string)=> setSkillForm((p:any)=>({ ...p, [k]:v }));
+const jobInput:any = { width:"100%", background:"#141414", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginBottom:"10px", boxSizing:"border-box", fontSize:"15px" };
+const jobLabel:any = { fontSize:"11px", fontWeight:"900", color:"#D4AF37", marginBottom:"4px", letterSpacing:"1px" };
+const loadJobsSkills = async ()=>{ try{ const now = Date.now(); const { data: j } = await supabase.from("sim_jobs").select("*").order("created_at", { ascending:false }); const liveJobs = (j||[]).filter((x:any)=> Number(x.expires_at||0) > now); setJobsList(liveJobs); const expired = (j||[]).filter((x:any)=> Number(x.expires_at||0) <= now); if(expired.length){ for(const e of expired){ await supabase.from("sim_jobs").delete().eq("id", e.id); } } const { data: s } = await supabase.from("sim_skills").select("*").order("created_at", { ascending:false }); setSkillsList(s||[]); const { data: last } = await supabase.from("sim_job_last").select("*"); const m:any = {}; (last||[]).forEach((r:any)=> m[r.handle] = Number(r.last_post_at||0)); setJobLastByHandle(m); }catch(e){ console.log("jobs load failed", e); } };
+useEffect(()=>{ loadJobsSkills(); const t = setInterval(loadJobsSkills, 60000); return ()=> clearInterval(t); },[]);
+useEffect(()=>{ if(storePage==="jobs" || storePage==="skills") loadJobsSkills(); },[storePage]);
+const myJob = jobsList.find((j:any)=> j.handle === myHandle);
+const myJobBlocked = !!myJob || (jobLastByHandle[myHandle] && Date.now() - Number(jobLastByHandle[myHandle]) < JOB_7DAYS);
+const myJobWaitDays = jobLastByHandle[myHandle] ? Math.ceil((JOB_7DAYS - (Date.now() - Number(jobLastByHandle[myHandle]))) / (24*60*60*1000)) : 0;
+const mySkill = skillsList.find((s:any)=> s.handle === myHandle);
+const jobDaysLeft = (j:any)=> Math.max(0, Math.ceil((JOB_7DAYS - (Date.now() - Number(j.created_at||0))) / (24*60*60*1000)));
+const postJob = async ()=>{ await loadJobsSkills(); if(myJobBlocked){ alert("⛔ You already listed a job this week bro.\n\n1 job per handle per 7 days.\nWait " + myJobWaitDays + " more day(s).\nNo edit after post."); return; } const f = jobForm; if(!f.company.trim() || !f.location.trim() || !f.position.trim() || !f.salary.trim() || !f.requirements.trim() || !f.email.trim()){ alert("⛔ Fill ALL boxes bro: Company, Location, Position, $alary, Requirements, Email."); return; } if(!/^\S+@\S+\.\S+$/.test(f.email.trim())){ alert("⛔ Email looks wrong bro."); return; } const now = Date.now(); const item:any = { id:"job_" + now + "_" + Math.random().toString(36).slice(2,6), handle:myHandle, name: displayNameOf ? displayNameOf(myHandle) : myHandle, company:f.company.trim(), location:f.location.trim(), position:f.position.trim(), category:f.category, salary:f.salary.trim(), requirements:f.requirements.trim(), email:f.email.trim(), phone:f.phone.trim(), description:f.description.trim(), type:f.type, created_at:now, expires_at: now + JOB_7DAYS }; const { error } = await supabase.from("sim_jobs").insert(item); if(error){ alert("❌ Post failed: " + error.message); return; } await supabase.from("sim_job_last").upsert({ handle:myHandle, last_post_at: now }); setJobForm({ company:"", location:"", position:"", category:"Admin", salary:"", requirements:"", email:"", phone:"", description:"", type:"Full-time" }); setShowJobForm(false); await loadJobsSkills(); alert("✅ JOB$ posted LIVE bro!\n\nEveryone can see it now.\nExpires in 7 days, auto-deletes.\nNO edit after post."); };
+const deleteJob = async (id:string)=>{ if(!confirm("Delete your JOB$ post?\n\nYou still cannot post again until your 7 days are up.")) return; await supabase.from("sim_jobs").delete().eq("id", id); await loadJobsSkills(); };
+const startEditSkill = ()=>{ if(!mySkill) return; const s:any = mySkill; setSkillForm({ highestGrade: s.highest_grade || s.highestGrade || "", schoolPasses: s.school_passes || s.schoolPasses || "", college: s.college || "", university: s.university || "", degree: s.degree || "", experienceYears: s.experience_years || s.experienceYears || "", experience: s.experience || "", certificates: s.certificates || "", location: s.location || "", licence: s.licence || "No", category: s.category || "Admin", email: s.email || "", phone: s.phone || "", about: s.about || "" }); setEditingSkillId(s.id); setShowSkillForm(true); };
+const postSkill = async ()=>{ await loadJobsSkills(); const f = skillForm; if(!f.highestGrade.trim() || !f.experience.trim() || !f.certificates.trim() || !f.location.trim() || !f.email.trim()){ alert("⛔ Fill ALL boxes bro: Highest Grade, Experience, Certificates, Location, Email."); return; } if(!/^\S+@\S+\.\S+$/.test(f.email.trim())){ alert("⛔ Email looks wrong bro."); return; } if(editingSkillId){ const { error } = await supabase.from("sim_skills").update({ highest_grade:f.highestGrade.trim(), school_passes:f.schoolPasses.trim(), college:f.college.trim(), university:f.university.trim(), degree:f.degree.trim(), experience_years:f.experienceYears.trim(), experience:f.experience.trim(), certificates:f.certificates.trim(), location:f.location.trim(), licence:f.licence, category:f.category, email:f.email.trim(), phone:f.phone.trim(), about:f.about.trim() }).eq("id", editingSkillId).eq("handle", myHandle); if(error){ alert("❌ Edit failed: " + error.message); return; } setEditingSkillId(null); setSkillForm({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" }); setShowSkillForm(false); await loadJobsSkills(); alert("✅ $KILL$ EDITED bro!\n\nSAME listing updated, no new listing.\nEveryone sees the new version now."); return; } if(mySkill){ alert("⛔ You already listed your $KILL$ bro.\n\nTap EDIT MY LI$TING on top to change it."); return; } const now = Date.now(); const item:any = { id:"skill_" + now + "_" + Math.random().toString(36).slice(2,6), handle:myHandle, name: displayNameOf ? displayNameOf(myHandle) : myHandle, highest_grade:f.highestGrade.trim(), school_passes:f.schoolPasses.trim(), college:f.college.trim(), university:f.university.trim(), degree:f.degree.trim(), experience_years:f.experienceYears.trim(), experience:f.experience.trim(), certificates:f.certificates.trim(), location:f.location.trim(), licence:f.licence, category:f.category, email:f.email.trim(), phone:f.phone.trim(), about:f.about.trim(), created_at:now }; const { error } = await supabase.from("sim_skills").insert(item); if(error){ alert("❌ Post failed: " + error.message); return; } setSkillForm({ highestGrade:"", schoolPasses:"", college:"", university:"", degree:"", experienceYears:"", experience:"", certificates:"", location:"", licence:"No", category:"Admin", email:"", phone:"", about:"" }); setShowSkillForm(false); await loadJobsSkills(); alert("✅ $KILL$ posted LIVE bro!\n\nEveryone can see it now.\nNo expiry.\nYou CAN edit it later."); };
+const deleteSkill = async (id:string)=>{ if(!confirm("Delete your $KILL$ CV?\n\nThen you can post 1 new one.")) return; await supabase.from("sim_skills").delete().eq("id", id); await loadJobsSkills(); };
+const skillShow = (s:any)=> ({ ...s, highestGrade: s.highest_grade || s.highestGrade, schoolPasses: s.school_passes || s.schoolPasses, experienceYears: s.experience_years || s.experienceYears });
+const filteredJobs = jobsList.filter((j:any)=> (jobCat==="All" || j.category===jobCat) && (jobSearch==="" || [j.company,j.location,j.position,j.category,j.salary,j.requirements,j.email,j.handle,j.name,j.description].join(" ").toLowerCase().includes(jobSearch.toLowerCase())));
+const filteredSkillsRaw = skillsList.filter((s:any)=> (skillCat==="All" || s.category===skillCat) && (skillSearch==="" || [s.highest_grade,s.school_passes,s.college,s.university,s.degree,s.experience,s.experience_years,s.certificates,s.location,s.licence,s.category,s.email,s.handle,s.name,s.about].join(" ").toLowerCase().includes(skillSearch.toLowerCase())));
+const filteredSkills = filteredSkillsRaw.map(skillShow); 
 const [spinKey, setSpinKey] = useState(0);
 const rotateTimerRef = useRef<any>(null);
 const rotateOnce = (which:"banc"|"circle"|"store", dir:1|-1)=>{ if(which==="banc") setBancOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="store") setStoreOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else setCircleOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); setSpinKey(k=>k+1); };
@@ -4071,7 +4107,7 @@ window.location.reload();
 <div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:99999, padding:"20px"}}>
 <div style={{background:"#111", border:"2px solid #D4AF37", borderRadius:"20px", padding:"28px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
 <div style={{fontSize:"36px", marginBottom:"12px"}}>⚠️</div>
-<div style={{color:"white", fontWeight:"900", fontSize:"20px", marginBottom:"8px", fontFamily:"Orbitron"}}>Delete this Asset?</div>
+<div style={{color:"white", fontWeight:"900", fontSize:"20px", marginBottom:"8px", fontFamily:"Orbitron"}}>Delete this item?</div>
 <div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>Are you sure you want to delete this item?<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowDeleteConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
@@ -4102,7 +4138,7 @@ window.location.reload();
 <div style={{background:"#111", border:"2px solid #000000", borderRadius:"20px", padding:"28px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
 <div style={{fontSize:"36px", marginBottom:"12px"}}>⬛</div>
 <div style={{color:"white", fontWeight:"900", fontSize:"20px", marginBottom:"8px", fontFamily:"Orbitron"}}>Mark as SOLD & Remove?</div>
-<div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>This will mark it SOLD and remove it from For Sale.<br/>This cannot be undone.</div>
+<div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>This will mark it SOLD and remove it from $hop.<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowSoldConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
 <button onClick={async()=>{
@@ -4129,7 +4165,7 @@ window.location.reload();
 <div>
 {/* STICKY $TORE HEADER - everything sticks, only items scroll */}
 <div style={{padding:"15px", borderBottom:"1px solid #222", background:"#0a0a0a", position:"sticky", top:0, zIndex:30}}>
-{storePage!==null && (<div style={{display:"flex", gap:"8px", alignItems:"center", marginBottom:"8px"}}><button onClick={()=>{setStorePage(null); setSearchTab("");}} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 14px", borderRadius:"20px", fontWeight:"900"}}>← Store</button><div style={{fontWeight:"900", color:"#D4AF37"}}>{storePage==="market" ? "💰 Buyers" : storePage==="users" ? "💳 Sellers" : storePage==="shop" ? "🛒 $hop" : storePage==="statement" ? "🧾 $hop $tatement" : storePage==="forsale" ? "🏷️ For $ale" : storePage==="jobs" ? "💼 JOB$" : storePage==="skills" ? "🛠️ $KILL$" : "👑 Worth Hub"
+{storePage!==null && (<div style={{display:"flex", gap:"8px", alignItems:"center", marginBottom:"8px"}}><button onClick={()=>{setStorePage(null); setSearchTab("");}} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 14px", borderRadius:"20px", fontWeight:"900"}}>← Store</button><div style={{fontWeight:"900", color:"#D4AF37"}}>{storePage==="market" ? "💰 ₿UYER$" : storePage==="users" ? "💳 $ELLER$" : storePage==="shop" ? "🛒 $HOP" : storePage==="statement" ? "🧾 $LIP" : storePage==="forsale" ? "🏷️ $TOCK" : storePage==="jobs" ? "💼 JOB$" : storePage==="skills" ? "🛠️ $KILL$" : "👑 Worth Hub"}</div></div>)}
 <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>₿U$INE$$</h2><div style={{display:"flex", gap:"6px"}}><button onClick={loadFeed} style={{background: isMarketRefreshing ? "#0a84ff" : "#D4AF37", color: isMarketRefreshing ? "white" : "black", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", border:"none", cursor:"pointer"}}>{isMarketRefreshing ? "Refreshing..." : "↻ Refresh"}</button></div></div>
 {storePage===null && (<>
 
@@ -4527,7 +4563,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
 <div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
 <button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
-<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💚 SUPPORTERS</div><div style={{fontSize:"11px", color:"#99ff99"}}>Follow you as Buyer / Seller</div></div>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💚 $UPPORTER$</div><div style={{fontSize:"11px", color:"#99ff99"}}>Follow you as Buyer / Seller</div></div>
 <button onClick={()=>changeCircleCover("supporters")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
 </div>
 </div>
