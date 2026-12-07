@@ -436,386 +436,7 @@ if (Cap?.isNativePlatform?.() && FS) {
   );
 }
 
-
 export default function FullApp(){
-  // ===== FULL-APP CASINO ARCADE SKIN =====
-  useEffect(() => {
-    const styleId = "sim-worth-casino-arcade-skin";
-    if (document.getElementById(styleId)) return;
-    const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = `
-      :root {
-        --casino-gold:#ffd34d; --casino-gold2:#ff9d00;
-        --casino-cream:#fff3b0; --casino-purple:#4a116f;
-        --casino-red:#d9234e; --casino-green:#39e66f;
-        --casino-night:#09050f;
-      }
-      html,body,#__next { background:#08050d !important; color:#fff7d6 !important; }
-      body {
-        background:
-          radial-gradient(ellipse at 50% -10%,rgba(255,190,35,.22),transparent 40%),
-          radial-gradient(ellipse at 8% 35%,rgba(123,35,200,.20),transparent 38%),
-          radial-gradient(ellipse at 95% 60%,rgba(15,94,170,.16),transparent 40%),
-          linear-gradient(180deg,#0c0615 0%,#08050e 60%,#030307 100%) !important;
-        background-attachment:fixed !important;
-      }
-      h1,h2,h3,h4,h5,h6 {
-        color:var(--casino-gold) !important; font-weight:950 !important;
-        letter-spacing:.045em; text-transform:uppercase;
-        text-shadow:0 2px 0 #6e3600,0 0 10px rgba(255,195,40,.55),0 0 24px rgba(255,145,0,.22);
-      }
-      p,label,span,small,li,div { font-weight:700; }
-      button,[role="button"] {
-        position:relative; isolation:isolate; overflow:hidden;
-        color:#fff8dc !important;
-        background:linear-gradient(180deg,#5b287b 0%,#29103e 50%,#13091f 100%) !important;
-        border:1px solid #ffcc4d !important; border-radius:11px !important;
-        box-shadow:inset 0 1px 0 rgba(255,255,255,.45),
-          inset 0 -4px 0 rgba(0,0,0,.48),
-          0 3px 0 #6b3a00,0 5px 12px rgba(0,0,0,.62),
-          0 0 10px rgba(255,191,45,.16) !important;
-        text-shadow:0 1px 2px #100016,0 0 8px rgba(255,213,91,.2);
-        font-weight:950 !important; letter-spacing:.025em;
-        transition:transform .14s ease,filter .14s ease,box-shadow .14s ease;
-        -webkit-tap-highlight-color:transparent;
-      }
-      button::before,[role="button"]::before {
-        content:"";position:absolute;inset:2px;border-radius:8px;
-        border:1px solid rgba(255,244,183,.20);pointer-events:none;
-        background:linear-gradient(115deg,rgba(255,255,255,.14),transparent 38%,rgba(255,197,35,.07));
-      }
-      button:active,[role="button"]:active {
-        transform:translateY(3px) scale(.965) !important;
-        filter:brightness(1.25) saturate(1.2);
-        box-shadow:inset 0 4px 10px rgba(0,0,0,.7),0 1px 0 #6b3a00 !important;
-      }
-      @media(hover:hover){button:hover,[role="button"]:hover{filter:brightness(1.22) saturate(1.18);border-color:#fff2a6!important;}}
-      input,textarea,select {
-        background:linear-gradient(180deg,#160d24,#08050e) !important;
-        color:#fff3c4 !important;border:1px solid rgba(255,203,65,.72)!important;
-        border-radius:10px!important;box-shadow:inset 0 3px 8px rgba(0,0,0,.75),0 0 8px rgba(255,194,30,.08)!important;
-        font-weight:850!important;
-      }
-      input::placeholder,textarea::placeholder{color:rgba(255,232,174,.5)!important;}
-      [style*="border-radius"][style*="border"] {
-        border-color:rgba(255,196,52,.48)!important;
-      }
-      /* Money / worth amounts become jackpot display numbers */
-      [data-casino-money],.casino-money,.worth-amount {
-        color:#ffe36a!important;font-weight:1000!important;
-        text-shadow:0 1px 0 #7a3900,0 0 8px rgba(255,211,67,.8),0 0 22px rgba(255,145,0,.42);
-        font-variant-numeric:tabular-nums;
-      }
-      .sim-bottom-nav,.bottom-nav {
-        background:linear-gradient(180deg,#32114c,#0a0610)!important;
-        border-top:2px solid #ffca43!important;
-        box-shadow:0 -5px 24px rgba(255,173,25,.18)!important;
-      }
-      .casino-spark {
-        position:fixed;z-index:2147483647;pointer-events:none;width:7px;height:7px;
-        border-radius:50%;background:#fff5a6;
-        box-shadow:0 0 6px #fff,0 0 14px #ffbf25,0 0 24px #ff6a00;
-        animation:casino-spark-burst .62s ease-out forwards;
-      }
-      @keyframes casino-spark-burst {
-        0%{opacity:1;transform:translate(0,0) scale(1)}
-        100%{opacity:0;transform:translate(var(--sx),var(--sy)) scale(.08)}
-      }
-      .casino-jackpot-flash {animation:casino-jackpot .8s ease-in-out infinite alternate;}
-      @keyframes casino-jackpot {
-        from{filter:drop-shadow(0 0 3px rgba(255,194,32,.35))}
-        to{filter:drop-shadow(0 0 13px rgba(255,194,32,.95))}
-      }
-      @media(prefers-reduced-motion:reduce){button,[role="button"],.casino-spark{animation:none!important;transition:none!important}}
-    `;
-    document.head.appendChild(style);
-    const spark = (event:any) => {
-      const target = event.target?.closest?.("button,[role='button']");
-      if (!target || target.disabled) return;
-      const x = event.clientX, y = event.clientY;
-      for (let i=0;i<9;i++) {
-        const dot=document.createElement("i");
-        dot.className="casino-spark";
-        dot.style.left=x+"px";dot.style.top=y+"px";
-        const angle=(Math.PI*2*i)/9+(Math.random()-.5)*.35;
-        const distance=24+Math.random()*38;
-        dot.style.setProperty("--sx",Math.cos(angle)*distance+"px");
-        dot.style.setProperty("--sy",Math.sin(angle)*distance+"px");
-        document.body.appendChild(dot);
-        window.setTimeout(()=>dot.remove(),700);
-      }
-    };
-    // Add readable tooltip/accessibility descriptions without replacing existing labels or actions.
-    const describeControls = () => {
-      document.querySelectorAll("button,[role='button']").forEach((node:any) => {
-        const label=(node.innerText||node.textContent||"").replace(/\\s+/g," ").trim();
-        if(label && !node.getAttribute("aria-label")) node.setAttribute("aria-label",label);
-        if(label && !node.getAttribute("title")) node.setAttribute("title","Tap to: "+label);
-      });
-    };
-    describeControls();
-    const observer=new MutationObserver(describeControls);
-    observer.observe(document.body,{childList:true,subtree:true});
-    document.addEventListener("pointerdown",spark,true);
-    return () => { observer.disconnect(); document.removeEventListener("pointerdown",spark,true); style.remove(); };
-  }, []);
-
-// ===== RGB DRUM-PAD GRID BUTTONS =====
-// Every button inside a CSS grid gets a vivid RGB pad finish. A tap briefly
-// triggers a brighter colour burst without changing the button's onClick logic.
-useEffect(() => {
-  const styleId = "sim-worth-rgb-grid-buttons";
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = `
-      [style*="display:grid"] > button,
-      [style*="display: grid"] > button {
-        position: relative !important;
-        isolation: isolate;
-        overflow: hidden;
-        color: #fff !important;
-        background: linear-gradient(145deg, #ff1744 0%, #b000ff 48%, #173bff 100%) !important;
-        border: 1px solid rgba(255,255,255,.72) !important;
-        box-shadow: 0 0 7px rgba(255,0,180,.42), 0 0 15px rgba(0,160,255,.28), inset 0 1px 0 rgba(255,255,255,.38) !important;
-        text-shadow: 0 1px 3px rgba(0,0,0,.9);
-        transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
-        -webkit-tap-highlight-color: transparent;
-      }
-      [style*="display:grid"] > button:nth-child(8n+2),
-      [style*="display: grid"] > button:nth-child(8n+2) { filter: hue-rotate(42deg) saturate(1.35); }
-      [style*="display:grid"] > button:nth-child(8n+3),
-      [style*="display: grid"] > button:nth-child(8n+3) { filter: hue-rotate(88deg) saturate(1.4); }
-      [style*="display:grid"] > button:nth-child(8n+4),
-      [style*="display: grid"] > button:nth-child(8n+4) { filter: hue-rotate(132deg) saturate(1.4); }
-      [style*="display:grid"] > button:nth-child(8n+5),
-      [style*="display: grid"] > button:nth-child(8n+5) { filter: hue-rotate(180deg) saturate(1.4); }
-      [style*="display:grid"] > button:nth-child(8n+6),
-      [style*="display: grid"] > button:nth-child(8n+6) { filter: hue-rotate(225deg) saturate(1.4); }
-      [style*="display:grid"] > button:nth-child(8n+7),
-      [style*="display: grid"] > button:nth-child(8n+7) { filter: hue-rotate(270deg) saturate(1.4); }
-      [style*="display:grid"] > button:nth-child(8n),
-      [style*="display: grid"] > button:nth-child(8n) { filter: hue-rotate(315deg) saturate(1.4); }
-      [style*="display:grid"] > button:active,
-      [style*="display: grid"] > button:active,
-      [style*="display:grid"] > button.sim-rgb-pop,
-      [style*="display: grid"] > button.sim-rgb-pop {
-        transform: scale(.94) !important;
-        filter: brightness(1.65) saturate(1.9) !important;
-        box-shadow: 0 0 10px #fff, 0 0 22px #ff00d4, 0 0 34px #00eaff, inset 0 0 14px rgba(255,255,255,.7) !important;
-      }
-      @media (hover:hover) {
-        [style*="display:grid"] > button:hover,
-        [style*="display: grid"] > button:hover {
-          transform: translateY(-2px);
-          filter: brightness(1.25) saturate(1.55);
-          box-shadow: 0 0 12px rgba(255,0,220,.7), 0 0 22px rgba(0,220,255,.45), inset 0 1px 0 rgba(255,255,255,.5) !important;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        [style*="display:grid"] > button,
-        [style*="display: grid"] > button { transition: none; }
-      }
-    `;
-    document.head.appendChild(style);
-  }
-  const popPad = (event: Event) => {
-    const target = event.target as HTMLElement | null;
-    const button = target?.closest("button") as HTMLButtonElement | null;
-    if (!button || !button.parentElement?.matches('[style*="display:grid"], [style*="display: grid"]')) return;
-    button.classList.add("sim-rgb-pop");
-    window.setTimeout(() => button.classList.remove("sim-rgb-pop"), 260);
-  };
-  document.addEventListener("pointerdown", popPad, true);
-  return () => document.removeEventListener("pointerdown", popPad, true);
-}, []);
-
-// ===== LUXURY BLACK & GOLD APP-WIDE FINISH =====
-// Presentation-only styling: keeps existing components, handlers and data intact.
-useEffect(() => {
-  const styleId = "sim-worth-luxury-global-finish";
-  if (document.getElementById(styleId)) return;
-  const style = document.createElement("style");
-  style.id = styleId;
-  style.textContent = `
-    :root {
-      --sim-luxe-gold: #f5d77a;
-      --sim-luxe-gold-light: #fff4c2;
-      --sim-luxe-gold-deep: #9b7425;
-      --sim-luxe-black: #050505;
-      --sim-luxe-panel: #101010;
-      --sim-luxe-line: rgba(232, 194, 91, .58);
-    }
-    html, body {
-      background-color: #050505 !important;
-      color: #f8f3e6;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-    }
-    body {
-      background-image:
-        radial-gradient(ellipse at 50% -18%, rgba(212,175,55,.17), transparent 48%),
-        radial-gradient(ellipse at 100% 45%, rgba(125,91,24,.075), transparent 42%),
-        linear-gradient(145deg, #030303 0%, #0b0b0b 52%, #030303 100%) !important;
-      background-attachment: fixed !important;
-    }
-    h1, h2, h3, h4, h5, h6, label, legend {
-      color: #fff0b0;
-      font-weight: 900 !important;
-      letter-spacing: .035em;
-      text-shadow: 0 1px 0 #5d4516, 0 0 7px rgba(245,215,122,.34), 0 0 18px rgba(212,175,55,.16);
-    }
-    p, span, small, li {
-      text-shadow: 0 1px 2px rgba(0,0,0,.7);
-    }
-    @keyframes sim-button-breathe {
-      0%, 100% {
-        transform: scale(1);
-        filter: brightness(1) drop-shadow(0 0 2px rgba(212,175,55,.16));
-      }
-      50% {
-        transform: scale(1.025);
-        filter: brightness(1.12) drop-shadow(0 0 7px rgba(245,215,122,.62)) drop-shadow(0 0 14px rgba(212,175,55,.28));
-      }
-    }
-    button {
-      border-color: rgba(245,215,122,.7) !important;
-      font-weight: 900 !important;
-      letter-spacing: .025em;
-      text-shadow: 0 1px 2px rgba(0,0,0,.8), 0 0 8px rgba(255,255,255,.12);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 -2px 0 rgba(0,0,0,.28), 0 3px 12px rgba(0,0,0,.55), 0 0 0 1px rgba(212,175,55,.10) !important;
-      transition: transform .16s ease, filter .16s ease, box-shadow .16s ease !important;
-      animation: sim-button-breathe 3.2s ease-in-out infinite;
-      transform-origin: center;
-      -webkit-tap-highlight-color: transparent;
-    }
-    /* Keep the RGB drum-pad grid animation intact; only other app buttons breathe. */
-    [style*="display:grid"] > button,
-    [style*="display: grid"] > button {
-      animation: none !important;
-    }
-    button:active {
-      animation: none !important;
-      transform: scale(.965) !important;
-    }
-    @media (hover:hover) {
-      button:hover {
-        filter: brightness(1.13) saturate(1.08);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 0 0 1px rgba(255,231,160,.4), 0 0 16px rgba(212,175,55,.25), 0 5px 16px rgba(0,0,0,.55) !important;
-      }
-    }
-    button:active { transform: translateY(1px) scale(.985); }
-    /* Crisp, high-definition button labels: keep glyph edges clean while retaining a subtle luxury sheen. */
-    button, [role="button"] {
-      -webkit-font-smoothing: antialiased !important;
-      -moz-osx-font-smoothing: grayscale !important;
-      text-rendering: geometricPrecision !important;
-      font-kerning: normal;
-      font-variant-ligatures: none;
-      backface-visibility: hidden;
-    }
-    button > *, [role="button"] > * {
-      -webkit-font-smoothing: antialiased !important;
-      text-rendering: geometricPrecision !important;
-    }
-    .sim-bottom-nav {
-      border-top: 1px solid rgba(255,231,160,.78) !important;
-      box-shadow: 0 -5px 24px rgba(212,175,55,.16), 0 -1px 0 rgba(255,255,255,.12) inset !important;
-      background-image: linear-gradient(180deg, rgba(30,23,8,.98), rgba(4,4,4,.99)) !important;
-    }
-    @keyframes sim-nav-breathe {
-      0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 rgba(212,175,55,0); }
-      50% { transform: scale(1.055); filter: brightness(1.22); box-shadow: 0 0 10px rgba(245,215,122,.42), 0 0 20px rgba(212,175,55,.25); }
-    }
-    @keyframes sim-nav-spark {
-      0% { opacity: 0; transform: translate(-50%, 3px) scale(.25) rotate(-20deg); }
-      25% { opacity: 1; }
-      100% { opacity: 0; transform: translate(-50%, -19px) scale(1.35) rotate(35deg); }
-    }
-    .sim-bottom-nav-item {
-      position: relative !important;
-      isolation: isolate;
-      color: #f6e4a6 !important;
-      border: 1px solid rgba(212,175,55,.38) !important;
-      background: linear-gradient(145deg, rgba(66,49,13,.58), rgba(12,12,12,.94)) !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 9px rgba(212,175,55,.12) !important;
-      text-shadow: 0 0 5px rgba(255,231,160,.28), 0 1px 2px #000 !important;
-      animation: sim-nav-breathe 3s ease-in-out infinite;
-      -webkit-font-smoothing: antialiased !important;
-      text-rendering: geometricPrecision !important;
-    }
-    .sim-bottom-nav-item:nth-child(2) { animation-delay: .35s; }
-    .sim-bottom-nav-item:nth-child(3) { animation-delay: .7s; }
-    .sim-bottom-nav-item:nth-child(4) { animation-delay: 1.05s; }
-    .sim-bottom-nav-item:nth-child(5) { animation-delay: 1.4s; }
-    .sim-bottom-nav-item.sim-nav-sparked {
-      animation: sim-nav-breathe .55s ease-in-out 1 !important;
-      border-color: #fff0b0 !important;
-      box-shadow: 0 0 8px #fff1b8, 0 0 18px rgba(245,215,122,.9), 0 0 30px rgba(212,175,55,.62), inset 0 0 12px rgba(255,231,160,.3) !important;
-    }
-    .sim-bottom-nav-item.sim-nav-sparked::after {
-      content: "✦  ·  ✧";
-      position: absolute;
-      left: 50%;
-      top: 0;
-      color: #fff2b8;
-      font-size: 15px;
-      font-weight: 900;
-      white-space: nowrap;
-      pointer-events: none;
-      text-shadow: 0 0 5px #fff, 0 0 12px #e8bd4f;
-      animation: sim-nav-spark .65s ease-out forwards;
-    }
-    .sim-bottom-nav-item:active { transform: scale(.94) !important; }
-    @media (prefers-reduced-motion: reduce) {
-      .sim-bottom-nav-item { animation: none !important; }
-      .sim-bottom-nav-item.sim-nav-sparked::after { animation: none !important; }
-    }
-    input, textarea, select {
-      color: #fff8df !important;
-      background-color: #0b0b0b !important;
-      border: 1px solid rgba(212,175,55,.62) !important;
-      border-radius: 10px;
-      box-shadow: inset 0 2px 7px rgba(0,0,0,.65), 0 0 0 1px rgba(212,175,55,.08) !important;
-      outline: none;
-    }
-    input::placeholder, textarea::placeholder { color: rgba(235,224,194,.52) !important; }
-    input:focus, textarea:focus, select:focus {
-      border-color: #ffe69a !important;
-      box-shadow: 0 0 0 2px rgba(212,175,55,.18), 0 0 15px rgba(212,175,55,.2), inset 0 2px 6px rgba(0,0,0,.55) !important;
-    }
-    /* Give existing bordered panels/cards a consistent polished edge. */
-    div[style*="border-radius"][style*="border"],
-    section[style*="border-radius"],
-    article[style*="border-radius"] {
-      border-color: rgba(212,175,55,.42) !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 7px 22px rgba(0,0,0,.34), 0 0 0 1px rgba(212,175,55,.045);
-    }
-    hr { border-color: rgba(212,175,55,.35) !important; }
-    ::selection { background: rgba(212,175,55,.42); color: #fff; }
-    @media (prefers-reduced-motion: reduce) {
-      button { transition: none !important; animation: none !important; }
-    }
-  `;
-  document.head.appendChild(style);
-  const sparkNavItem = (event: Event) => {
-    const target = event.target as HTMLElement | null;
-    const item = target?.closest(".sim-bottom-nav-item") as HTMLElement | null;
-    if (!item) return;
-    item.classList.remove("sim-nav-sparked");
-    // Restart the brief gold sparkle burst on every tap.
-    void item.offsetWidth;
-    item.classList.add("sim-nav-sparked");
-    window.setTimeout(() => item.classList.remove("sim-nav-sparked"), 700);
-  };
-  document.addEventListener("pointerdown", sparkNavItem, true);
-  return () => {
-    document.removeEventListener("pointerdown", sparkNavItem, true);
-    style.remove();
-  };
-}, []);
-
 const [showSplash, setShowSplash] = useState(true);
 const [authReady, setAuthReady] = useState(false);
 const [loggedIn, setLoggedIn] = useState(false);
@@ -4667,6 +4288,85 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       ))}
       <div onClick={addProduct} style={{background:"#0a0a0a", border:"2px dashed #D4AF37", borderRadius:"14px", height:"220px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer"}}>+ Add</div>
         </div></div>)}
+     {/* ===== 💼 JOB$ PAGE - PUBLIC LIVE FEED - STICKY HEADER + STICKY SEARCH ===== */}
+    {searchTab==="jobs" && storePage==="jobs" && (
+    <div>
+      <div style={{position:"sticky", top:0, zIndex:30, background:"#0a0a0a", padding:"15px", borderBottom:"1px solid #222"}}>
+        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><div style={{fontWeight:"900", color:"#D4AF37", fontSize:"18px"}}>💼 Job Li$t</div><div style={{fontSize:"11px", color:"#888"}}>{filteredJobs.length} live • 7 days only</div></div>
+        <input placeholder="🔍 Search position, company, location, salary..." value={jobSearch} onChange={e=>setJobSearch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #D4AF37", color:"white", padding:"12px", borderRadius:"12px", marginTop:"10px", boxSizing:"border-box"}} />
+        <div style={{display:"flex", gap:"6px", overflowX:"auto", marginTop:"10px", paddingBottom:"2px"}}>{JOB_CATS.map((c:any)=>(<button key={c} onClick={()=>setJobCat(c)} style={{whiteSpace:"nowrap", background: jobCat===c ? "#D4AF37" : "#222", color: jobCat===c ? "black" : "white", border:"none", padding:"7px 12px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>{c}</button>))}</div>
+      </div>
+      <div style={{padding:"15px", paddingBottom:"90px"}}>
+        <button onClick={()=>{ if(myJobBlocked){ alert("⛔ You already posted this week bro.\nWait " + myJobWaitDays + " day(s)."); return; } setShowJobForm(!showJobForm); }} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginBottom:"12px"}}>{showJobForm ? "✕ Close Form" : "＋ Add Li$ting — PO$T A JOB"}</button>
+        {myJobBlocked && (<div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"14px", padding:"14px", marginBottom:"12px"}}><div style={{fontWeight:"900", color:"#D4AF37"}}>⛔ You already posted this week</div><div style={{fontSize:"12px", color:"#aaa", marginTop:"4px"}}>{myJob ? "Your job: " + myJob.position + " @ " + myJob.company + " • Expires in " + jobDaysLeft(myJob) + " day(s)" : "Wait " + myJobWaitDays + " more day(s)."}<br/>NO edit — Delete only.</div></div>)}
+        {showJobForm && !myJobBlocked && (<div style={{background:"#0a0a0a", border:"1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"14px"}}>
+          <div style={jobLabel}>COMPANY *</div><input placeholder="e.g. SIM Worth (Pty) Ltd" value={jobForm.company} onChange={e=>jobSet("company", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>LOCATION *</div><input placeholder="e.g. Bloemfontein, Free State" value={jobForm.location} onChange={e=>jobSet("location", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>POSITION *</div><input placeholder="e.g. Admin / Cashier / Driver" value={jobForm.position} onChange={e=>jobSet("position", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>CATEGORY *</div><select value={jobForm.category} onChange={e=>jobSet("category", e.target.value)} style={jobInput}>{SKILL_CATS.filter((c:any)=>c!=="All").map((c:any)=>(<option key={c} value={c}>{c}</option>))}</select>
+          <div style={jobLabel}>JOB TYPE *</div><select value={jobForm.type} onChange={e=>jobSet("type", e.target.value)} style={jobInput}><option>Full-time</option><option>Part-time</option><option>Contract</option><option>Once-off</option></select>
+          <div style={jobLabel}>$ALARY *</div><input placeholder="e.g. R5000 / month or R150 / day" value={jobForm.salary} onChange={e=>jobSet("salary", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>REQUIREMENTS *</div><textarea placeholder="e.g. Grade 12, 2 years experience, Driver licence" value={jobForm.requirements} onChange={e=>jobSet("requirements", e.target.value)} style={{...jobInput, minHeight:"80px"}} />
+          <div style={jobLabel}>EMAIL TO APPLY *</div><input placeholder="jobs@company.co.za" value={jobForm.email} onChange={e=>jobSet("email", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={jobForm.phone} onChange={e=>jobSet("phone", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>JOB DESCRIPTION</div><textarea placeholder="What will they do? Hours? Start date?" value={jobForm.description} onChange={e=>jobSet("description", e.target.value)} style={{...jobInput, minHeight:"80px"}} />
+          <div style={{fontSize:"11px", color:"#ff4444", fontWeight:"900", marginBottom:"10px"}}>⚠️ CHECK BEFORE YOU POST — NO EDIT AFTER POST. Expires in 7 days, auto-deletes.</div>
+          <button onClick={postJob} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>✅ PO$T JOB</button>
+        </div>)}
+        {filteredJobs.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No jobs yet bro.<br/>Be the first to post 💼</div>}
+        {filteredJobs.map((j:any)=>(<div key={j.id} style={{background:"#111", border: j.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
+          <div style={{display:"flex", justifyContent:"space-between"}}><b style={{fontSize:"16px"}}>{j.position}</b><span style={{fontSize:"11px", background:"#ff4444", color:"white", padding:"3px 8px", borderRadius:"20px", fontWeight:"900"}}>⏳ {jobDaysLeft(j)}d left</span></div>
+          <div style={{fontSize:"13px", color:"#D4AF37", fontWeight:"900", marginTop:"4px"}}>{j.company} • {j.type}</div>
+          <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>📍 {j.location} • 🏷️ {j.category}<br/>💰 $alary: {j.salary}<br/>📋 Requirements: {j.requirements}<br/>{j.description ? "📝 " + j.description + "\n" : ""}📧 {j.email}{j.phone ? " • 📞 " + j.phone : ""}</div>
+          <div style={{fontSize:"11px", color:"#888", marginTop:"8px"}}>Posted by {j.name} ({j.handle}) • {new Date(j.created_at).toLocaleDateString()}</div>
+          {j.handle===myHandle && <button onClick={()=>deleteJob(j.id)} style={{width:"100%", background:"#ff4444", color:"white", padding:"10px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px"}}>🗑️ Delete My Job</button>}
+        </div>))}
+      </div>
+    </div>)}
+    {/* ===== 🛠️ $KILL$ / EXPERIENCE PAGE - PUBLIC LIVE FEED - STICKY HEADER + STICKY SEARCH ===== */}
+    {searchTab==="skills" && storePage==="skills" && (
+    <div>
+      <div style={{position:"sticky", top:0, zIndex:30, background:"#0a0a0a", padding:"15px", borderBottom:"1px solid #222"}}>
+        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><div style={{fontWeight:"900", color:"#D4AF37", fontSize:"18px"}}>🛠️ $KILL$ Li$t</div><div style={{fontSize:"11px", color:"#888"}}>{filteredSkills.length} people • No expiry</div></div>
+        <input placeholder="🔍 Search admin, manager, plumber, cleaner, certificate, experience..." value={skillSearch} onChange={e=>setSkillSearch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #D4AF37", color:"white", padding:"12px", borderRadius:"12px", marginTop:"10px", boxSizing:"border-box"}} />
+        <div style={{display:"flex", gap:"6px", overflowX:"auto", marginTop:"10px", paddingBottom:"2px"}}>{SKILL_CATS.map((c:any)=>(<button key={c} onClick={()=>setSkillCat(c)} style={{whiteSpace:"nowrap", background: skillCat===c ? "#D4AF37" : "#222", color: skillCat===c ? "black" : "white", border:"none", padding:"7px 12px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>{c}</button>))}</div>
+      </div>
+      <div style={{padding:"15px", paddingBottom:"90px"}}>
+        {mySkill ? (
+          <>
+            <button onClick={startEditSkill} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginBottom:"12px"}}>✏️ Edit My Li$ting — {mySkill.category} • {mySkill.location}</button>
+            <div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"14px", padding:"14px", marginBottom:"12px"}}><div style={{fontWeight:"900", color:"#D4AF37"}}>✅ Your $KILL$ is live</div><div style={{fontSize:"12px", color:"#aaa", marginTop:"4px"}}>Tap EDIT LI$TING to make changes.<br/>Everyone .</div></div>
+          </>
+        ) : (
+          <button onClick={()=>setShowSkillForm(!showSkillForm)} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginBottom:"12px"}}>{showSkillForm ? "✕ Close Form" : "＋ Add Li$ting — LI$T MY $KILL$"}</button>
+        )}
+        {showSkillForm && (<div style={{background:"#0a0a0a", border:"1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"14px"}}>
+          {editingSkillId && <div style={{fontSize:"12px", color:"#D4AF37", fontWeight:"900", marginBottom:"10px"}}>✏️ EDIT YOUR LI$TING.</div>}
+          <div style={jobLabel}>CATEGORY * — WHAT WORK DO YOU WANT?</div><select value={skillForm.category} onChange={e=>skillSet("category", e.target.value)} style={jobInput}>{SKILL_CATS.filter((c:any)=>c!=="All").map((c:any)=>(<option key={c} value={c}>{c}</option>))}</select>
+          <div style={jobLabel}>HIGHEST GRADE *</div><input placeholder="e.g. Grade 12 / Grade 10" value={skillForm.highestGrade} onChange={e=>skillSet("highestGrade", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>SCHOOL PASSES</div><input placeholder="e.g. Maths, English, Life Science" value={skillForm.schoolPasses} onChange={e=>skillSet("schoolPasses", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>COLLEGE</div><input placeholder="e.g. TVET College Bloemfontein — N4 Electrical" value={skillForm.college} onChange={e=>skillSet("college", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>UNIVERSITY</div><input placeholder="e.g. UFS — BCom" value={skillForm.university} onChange={e=>skillSet("university", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>DEGREE / DIPLOMA</div><input placeholder="e.g. Diploma in IT / Degree in Accounting / None" value={skillForm.degree} onChange={e=>skillSet("degree", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>YEARS EXPERIENCE</div><input placeholder="e.g. 5 years" value={skillForm.experienceYears} onChange={e=>skillSet("experienceYears", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>EXPERIENCE * — WHERE DID YOU WORK?</div><textarea placeholder="e.g. 3 years Admin at ABC, 2 years Cashier at Shoprite" value={skillForm.experience} onChange={e=>skillSet("experience", e.target.value)} style={{...jobInput, minHeight:"80px"}} />
+          <div style={jobLabel}>CERTIFICATES *</div><textarea placeholder="e.g. First Aid, Forklift, Computer, Plumbing Trade Test, Security PSIRA" value={skillForm.certificates} onChange={e=>skillSet("certificates", e.target.value)} style={{...jobInput, minHeight:"70px"}} />
+          <div style={jobLabel}>LOCATION *</div><input placeholder="e.g. Bloemfontein, Heidedal" value={skillForm.location} onChange={e=>skillSet("location", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>DRIVER LICENCE</div><select value={skillForm.licence} onChange={e=>skillSet("licence", e.target.value)} style={jobInput}><option>No</option><option>Code 8 / B</option><option>Code 10 / C1</option><option>Code 14 / EC</option><option>Learners</option></select>
+          <div style={jobLabel}>EMAIL *</div><input placeholder="you@gmail.com" value={skillForm.email} onChange={e=>skillSet("email", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={skillForm.phone} onChange={e=>skillSet("phone", e.target.value)} style={jobInput} />
+          <div style={jobLabel}>ABOUT ME</div><textarea placeholder="e.g. Hard worker, on time, can start now" value={skillForm.about} onChange={e=>skillSet("about", e.target.value)} style={{...jobInput, minHeight:"60px"}} />
+          <button onClick={postSkill} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$"}</button>
+        </div>)}
+        {filteredSkills.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No $KILL$ yet.<br/>list YOUR$ Now 🛠️</div>}
+        {filteredSkills.map((s:any)=>(<div key={s.id} style={{background:"#111", border: s.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
+          <div style={{display:"flex", justifyContent:"space-between"}}><b style={{fontSize:"16px"}}>{s.name}</b><span style={{fontSize:"11px", background:"#D4AF37", color:"black", padding:"3px 8px", borderRadius:"20px", fontWeight:"900"}}>{s.category}</span></div>
+          <div style={{fontSize:"12px", color:"#888", marginTop:"2px"}}>{s.handle} • 📍 {s.location}</div>
+          <div style={{fontSize:"12px", color:"#aaa", marginTop:"8px", lineHeight:"1.6"}}>🎓 Highest Grade: {s.highestGrade}<br/>{s.schoolPasses ? "📚 Passes: " + s.schoolPasses + "\n" : ""}{s.college ? "🏫 College: " + s.college + "\n" : ""}{s.university ? "🎓 University: " + s.university + "\n" : ""}{s.degree ? "📜 Degree / Diploma: " + s.degree + "\n" : ""}💼 Experience: {s.experienceYears ? s.experienceYears + " — " : ""}{s.experience}<br/>🏆 Certificates: {s.certificates}<br/>🚗 Driver Licence: {s.licence}<br/>{s.about ? "👤 " + s.about + "\n" : ""}📧 {s.email}{s.phone ? " • 📞 " + s.phone : ""}</div>
+          {s.handle===myHandle && <button onClick={()=>deleteSkill(s.id)} style={{width:"100%", background:"#ff4444", color:"white", padding:"10px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px"}}>🗑️ Delete My $KILL$</button>}
+        </div>))}
+      </div>
+    </div>)} 
 </div>
 )}
   {view==="notifications" && (
@@ -5247,12 +4947,12 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>)}
 
 
-<div className="sim-bottom-nav" style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
-<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
-<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
-<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
-    <div className="sim-bottom-nav-item" onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
-<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
+<div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
+<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
+<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
+<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
+    <div onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
+<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
 </div>
 {adPopupId && (
 <div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
