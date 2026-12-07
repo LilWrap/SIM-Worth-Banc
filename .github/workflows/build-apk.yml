@@ -35,7 +35,7 @@ jobs:
       - name: Build APK
         run: |
           npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
-          npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.0.0 @capacitor/geolocation@7 @capacitor/app-launcher@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7
+          npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.0.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7
           if [ ! -f android/gradlew ]; then
             rm -rf android
             npx cap add android
