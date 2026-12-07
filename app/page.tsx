@@ -582,6 +582,72 @@ useEffect(() => {
       }
     }
     button:active { transform: translateY(1px) scale(.985); }
+    /* Crisp, high-definition button labels: keep glyph edges clean while retaining a subtle luxury sheen. */
+    button, [role="button"] {
+      -webkit-font-smoothing: antialiased !important;
+      -moz-osx-font-smoothing: grayscale !important;
+      text-rendering: geometricPrecision !important;
+      font-kerning: normal;
+      font-variant-ligatures: none;
+      backface-visibility: hidden;
+    }
+    button > *, [role="button"] > * {
+      -webkit-font-smoothing: antialiased !important;
+      text-rendering: geometricPrecision !important;
+    }
+    .sim-bottom-nav {
+      border-top: 1px solid rgba(255,231,160,.78) !important;
+      box-shadow: 0 -5px 24px rgba(212,175,55,.16), 0 -1px 0 rgba(255,255,255,.12) inset !important;
+      background-image: linear-gradient(180deg, rgba(30,23,8,.98), rgba(4,4,4,.99)) !important;
+    }
+    @keyframes sim-nav-breathe {
+      0%, 100% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 rgba(212,175,55,0); }
+      50% { transform: scale(1.055); filter: brightness(1.22); box-shadow: 0 0 10px rgba(245,215,122,.42), 0 0 20px rgba(212,175,55,.25); }
+    }
+    @keyframes sim-nav-spark {
+      0% { opacity: 0; transform: translate(-50%, 3px) scale(.25) rotate(-20deg); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -19px) scale(1.35) rotate(35deg); }
+    }
+    .sim-bottom-nav-item {
+      position: relative !important;
+      isolation: isolate;
+      color: #f6e4a6 !important;
+      border: 1px solid rgba(212,175,55,.38) !important;
+      background: linear-gradient(145deg, rgba(66,49,13,.58), rgba(12,12,12,.94)) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 9px rgba(212,175,55,.12) !important;
+      text-shadow: 0 0 5px rgba(255,231,160,.28), 0 1px 2px #000 !important;
+      animation: sim-nav-breathe 3s ease-in-out infinite;
+      -webkit-font-smoothing: antialiased !important;
+      text-rendering: geometricPrecision !important;
+    }
+    .sim-bottom-nav-item:nth-child(2) { animation-delay: .35s; }
+    .sim-bottom-nav-item:nth-child(3) { animation-delay: .7s; }
+    .sim-bottom-nav-item:nth-child(4) { animation-delay: 1.05s; }
+    .sim-bottom-nav-item:nth-child(5) { animation-delay: 1.4s; }
+    .sim-bottom-nav-item.sim-nav-sparked {
+      animation: sim-nav-breathe .55s ease-in-out 1 !important;
+      border-color: #fff0b0 !important;
+      box-shadow: 0 0 8px #fff1b8, 0 0 18px rgba(245,215,122,.9), 0 0 30px rgba(212,175,55,.62), inset 0 0 12px rgba(255,231,160,.3) !important;
+    }
+    .sim-bottom-nav-item.sim-nav-sparked::after {
+      content: "✦  ·  ✧";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      color: #fff2b8;
+      font-size: 15px;
+      font-weight: 900;
+      white-space: nowrap;
+      pointer-events: none;
+      text-shadow: 0 0 5px #fff, 0 0 12px #e8bd4f;
+      animation: sim-nav-spark .65s ease-out forwards;
+    }
+    .sim-bottom-nav-item:active { transform: scale(.94) !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .sim-bottom-nav-item { animation: none !important; }
+      .sim-bottom-nav-item.sim-nav-sparked::after { animation: none !important; }
+    }
     input, textarea, select {
       color: #fff8df !important;
       background-color: #0b0b0b !important;
@@ -609,7 +675,21 @@ useEffect(() => {
     }
   `;
   document.head.appendChild(style);
-  return () => { style.remove(); };
+  const sparkNavItem = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    const item = target?.closest(".sim-bottom-nav-item") as HTMLElement | null;
+    if (!item) return;
+    item.classList.remove("sim-nav-sparked");
+    // Restart the brief gold sparkle burst on every tap.
+    void item.offsetWidth;
+    item.classList.add("sim-nav-sparked");
+    window.setTimeout(() => item.classList.remove("sim-nav-sparked"), 700);
+  };
+  document.addEventListener("pointerdown", sparkNavItem, true);
+  return () => {
+    document.removeEventListener("pointerdown", sparkNavItem, true);
+    style.remove();
+  };
 }, []);
 
 const [showSplash, setShowSplash] = useState(true);
@@ -5043,12 +5123,12 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>)}
 
 
-<div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
-<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
-<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
-<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
-    <div onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
-<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
+<div className="sim-bottom-nav" style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
+<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
+<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
+<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
+    <div className="sim-bottom-nav-item" onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
+<div className="sim-bottom-nav-item" onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
 </div>
 {adPopupId && (
 <div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
