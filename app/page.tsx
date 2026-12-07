@@ -1786,21 +1786,23 @@ useEffect(()=>{
   const safetyTimer = setTimeout(()=>{
     if(!cancelled){ setAuthReady(true); setShowSplash(false); }
   }, 3000);
-    const checkSession = async ()=>{
+        const checkSession = async ()=>{
     try{
       const sessionPromise = supabase.auth.getSession();
       const timeoutPromise = new Promise((res)=> setTimeout(()=> res({ data: { session: null } }), 3000));
       const { data }: any = await Promise.race([sessionPromise, timeoutPromise]);
       if(cancelled) return;
-      // BRO — recovery link? DO NOT auto-login, show reset boxes
+      // BRO — recovery link? DO NOT auto-login, show ONLY the box they asked for
       const hash = window.location.hash || "";
       const isRecovery = hash.includes("type=recovery") || hash.includes("type=invite");
       if(data.session?.user?.email_confirmed_at){
         const em = data.session.user.email!;
         setEmail(em); setMyId(data.session.user.id);
         if(isRecovery){
-          setShowResetPassword(true);
-          setShowResetPin(true);
+          const mode = (localStorage.getItem("worth_reset_mode") as any) || "both";
+          setResetMode(mode);
+          setShowResetPassword(mode === "password" || mode === "both");
+          setShowResetPin(mode === "pin" || mode === "both");
           setLoggedIn(false);
           setAuthReady(true); setShowSplash(false);
           return;
@@ -1820,8 +1822,10 @@ useEffect(()=>{
   // BRO — Supabase fires this when recovery link opens
   supabase.auth.onAuthStateChange((event, session)=>{
     if(event === "PASSWORD_RECOVERY"){
-      setShowResetPassword(true);
-      setShowResetPin(true);
+      const mode = (localStorage.getItem("worth_reset_mode") as any) || "both";
+      setResetMode(mode);
+      setShowResetPassword(mode === "password" || mode === "both");
+      setShowResetPin(mode === "pin" || mode === "both");
       setLoggedIn(false);
       if(session?.user?.email) setEmail(session.user.email);
     }
