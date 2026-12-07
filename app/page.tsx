@@ -506,6 +506,91 @@ useEffect(() => {
   document.addEventListener("pointerdown", popPad, true);
   return () => document.removeEventListener("pointerdown", popPad, true);
 }, []);
+
+// ===== LUXURY BLACK & GOLD APP-WIDE FINISH =====
+// Presentation-only styling: keeps existing components, handlers and data intact.
+useEffect(() => {
+  const styleId = "sim-worth-luxury-global-finish";
+  if (document.getElementById(styleId)) return;
+  const style = document.createElement("style");
+  style.id = styleId;
+  style.textContent = `
+    :root {
+      --sim-luxe-gold: #f5d77a;
+      --sim-luxe-gold-light: #fff4c2;
+      --sim-luxe-gold-deep: #9b7425;
+      --sim-luxe-black: #050505;
+      --sim-luxe-panel: #101010;
+      --sim-luxe-line: rgba(232, 194, 91, .58);
+    }
+    html, body {
+      background-color: #050505 !important;
+      color: #f8f3e6;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse at 50% -18%, rgba(212,175,55,.17), transparent 48%),
+        radial-gradient(ellipse at 100% 45%, rgba(125,91,24,.075), transparent 42%),
+        linear-gradient(145deg, #030303 0%, #0b0b0b 52%, #030303 100%) !important;
+      background-attachment: fixed !important;
+    }
+    h1, h2, h3, h4, h5, h6, label, legend {
+      color: #fff0b0;
+      font-weight: 900 !important;
+      letter-spacing: .035em;
+      text-shadow: 0 1px 0 #5d4516, 0 0 7px rgba(245,215,122,.34), 0 0 18px rgba(212,175,55,.16);
+    }
+    p, span, small, li {
+      text-shadow: 0 1px 2px rgba(0,0,0,.7);
+    }
+    button {
+      border-color: rgba(245,215,122,.7) !important;
+      font-weight: 900 !important;
+      letter-spacing: .025em;
+      text-shadow: 0 1px 2px rgba(0,0,0,.8), 0 0 8px rgba(255,255,255,.12);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 -2px 0 rgba(0,0,0,.28), 0 3px 12px rgba(0,0,0,.55), 0 0 0 1px rgba(212,175,55,.10) !important;
+      transition: transform .16s ease, filter .16s ease, box-shadow .16s ease !important;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @media (hover:hover) {
+      button:hover {
+        filter: brightness(1.13) saturate(1.08);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 0 0 1px rgba(255,231,160,.4), 0 0 16px rgba(212,175,55,.25), 0 5px 16px rgba(0,0,0,.55) !important;
+      }
+    }
+    button:active { transform: translateY(1px) scale(.985); }
+    input, textarea, select {
+      color: #fff8df !important;
+      background-color: #0b0b0b !important;
+      border: 1px solid rgba(212,175,55,.62) !important;
+      border-radius: 10px;
+      box-shadow: inset 0 2px 7px rgba(0,0,0,.65), 0 0 0 1px rgba(212,175,55,.08) !important;
+      outline: none;
+    }
+    input::placeholder, textarea::placeholder { color: rgba(235,224,194,.52) !important; }
+    input:focus, textarea:focus, select:focus {
+      border-color: #ffe69a !important;
+      box-shadow: 0 0 0 2px rgba(212,175,55,.18), 0 0 15px rgba(212,175,55,.2), inset 0 2px 6px rgba(0,0,0,.55) !important;
+    }
+    /* Give existing bordered panels/cards a consistent polished edge. */
+    div[style*="border-radius"][style*="border"],
+    section[style*="border-radius"],
+    article[style*="border-radius"] {
+      border-color: rgba(212,175,55,.42) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 7px 22px rgba(0,0,0,.34), 0 0 0 1px rgba(212,175,55,.045);
+    }
+    hr { border-color: rgba(212,175,55,.35) !important; }
+    ::selection { background: rgba(212,175,55,.42); color: #fff; }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none !important; }
+    }
+  `;
+  document.head.appendChild(style);
+  return () => { style.remove(); };
+}, []);
+
 const [showSplash, setShowSplash] = useState(true);
 const [authReady, setAuthReady] = useState(false);
 const [loggedIn, setLoggedIn] = useState(false);
