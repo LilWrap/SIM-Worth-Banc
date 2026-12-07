@@ -436,130 +436,200 @@ if (Cap?.isNativePlatform?.() && FS) {
   );
 }
 
+
 export default function FullApp(){
-// ===== ALIEN METALLIC TECHNOLOGY SKIN =====
- // Presentation-only: preserves existing app logic, handlers and data.
- useEffect(() => {
-   const styleId = "sim-worth-alien-tech-skin";
-   if (document.getElementById(styleId)) return;
-   const style = document.createElement("style");
-   style.id = styleId;
-   style.textContent = `
-     :root {
-       --sim-alien-gold: #e8c66a;
-       --sim-alien-silver: #d9e0e8;
-       --sim-alien-dark: #07090b;
-       --sim-alien-panel: rgba(9, 13, 17, .92);
-     }
-     html, body, #__next {
-       background-color: #050607 !important;
-       color: #e7e9ed !important;
-     }
-     body {
-       background-image:
-         linear-gradient(180deg, rgba(3,5,7,.78), rgba(3,5,7,.88)),
-         url("/alien-tech-background.webp"),
-         radial-gradient(ellipse at 50% 0%, rgba(201,166,75,.16), transparent 55%) !important;
-       background-position: center, center top, center;
-       background-size: cover, cover, cover;
-       background-attachment: fixed !important;
-       background-repeat: no-repeat !important;
-     }
-     h1,h2,h3,h4,h5,h6,label,legend,p,span,small,li,
-     button,input,textarea,select,[role="button"] {
-       font-weight: 850 !important;
-       letter-spacing: .025em;
-       -webkit-font-smoothing: antialiased;
-       text-rendering: geometricPrecision;
-     }
-     h1,h2,h3,h4,h5,h6,label,legend {
-       color: #f1d88e !important;
-       text-shadow: 0 1px 0 #55431c, 0 0 9px rgba(232,198,106,.22);
-     }
-     @keyframes sim-alien-breathe {
-       0%,100% {
-         transform: translateY(0) scale(1);
-         filter: brightness(.98);
-         box-shadow: inset 0 1px 0 rgba(255,255,255,.35),
-           inset 0 -5px 8px rgba(0,0,0,.72),
-           0 5px 0 #4d442d, 0 8px 16px rgba(0,0,0,.72),
-           0 0 8px rgba(214,185,105,.13);
-       }
-       50% {
-         transform: translateY(-2px) scale(1.018);
-         filter: brightness(1.13);
-         box-shadow: inset 0 1px 0 rgba(255,255,255,.58),
-           inset 0 -5px 8px rgba(0,0,0,.62),
-           0 7px 0 #625433, 0 12px 22px rgba(0,0,0,.78),
-           0 0 15px rgba(232,198,106,.32);
-       }
-     }
-     button,[role="button"] {
-       position: relative;
-       isolation: isolate;
-       overflow: hidden;
-       color: #e5e8ed !important;
-       background: linear-gradient(145deg,#3b4148 0%,#171b20 32%,#090b0e 70%,#252a30 100%) !important;
-       border: 1px solid rgba(226,197,126,.88) !important;
-       border-radius: 12px !important;
-       text-shadow: 0 1px 2px #000, 0 0 7px rgba(222,218,203,.2);
-       animation: sim-alien-breathe 3.8s ease-in-out infinite;
-       transform-style: preserve-3d;
-       transition: transform .18s ease, filter .18s ease;
-       -webkit-tap-highlight-color: transparent;
-     }
-     button::before,[role="button"]::before {
-       content: "";
-       position: absolute;
-       inset: 3px;
-       border: 1px solid rgba(221,226,232,.14);
-       border-radius: 8px;
-       pointer-events: none;
-       background: linear-gradient(120deg,rgba(255,255,255,.06),transparent 35%,rgba(201,166,75,.05));
-     }
-     button:active,[role="button"]:active {
-       animation: none !important;
-       transform: translateY(3px) scale(.97) !important;
-       filter: brightness(1.22);
-       box-shadow: inset 0 4px 10px rgba(0,0,0,.8), 0 2px 0 #4d442d !important;
-     }
-     @media (hover:hover) {
-       button:hover,[role="button"]:hover {
-         filter: brightness(1.18);
-         border-color: #fff0bd !important;
-       }
-     }
-     input,textarea,select {
-       background: rgba(5,8,11,.94) !important;
-       color: #f0e7cc !important;
-       border: 1px solid rgba(211,185,115,.72) !important;
-       box-shadow: inset 0 3px 9px rgba(0,0,0,.78), 0 0 8px rgba(201,166,75,.08) !important;
-     }
-     input::placeholder,textarea::placeholder { color: rgba(208,211,216,.55) !important; }
-     div[style*="border-radius"][style*="border"],
-     section[style*="border-radius"],article[style*="border-radius"] {
-       border-color: rgba(205,177,108,.52) !important;
-       background-color: rgba(7,10,13,.82);
-       box-shadow: inset 0 1px 0 rgba(255,255,255,.04),
-         0 8px 24px rgba(0,0,0,.42), 0 0 0 1px rgba(204,177,109,.06);
-     }
-     .sim-bottom-nav {
-       background: linear-gradient(180deg,rgba(42,45,48,.98),rgba(4,5,7,.99)) !important;
-       border-top: 1px solid #cdb16c !important;
-       box-shadow: 0 -5px 24px rgba(201,166,75,.14) !important;
-     }
-     .sim-bottom-nav-item {
-       color: #e6d5a2 !important;
-       background: linear-gradient(145deg,#34383d,#080a0c) !important;
-       border: 1px solid rgba(208,181,111,.6) !important;
-     }
-     @media (prefers-reduced-motion: reduce) {
-       button,[role="button"] { animation: none !important; transition: none !important; }
-     }
-   `;
-   document.head.appendChild(style);
-   return () => style.remove();
- }, []);
+  // ===== FULL-APP CASINO ARCADE SKIN =====
+  useEffect(() => {
+    const styleId = "sim-worth-casino-arcade-skin";
+    if (document.getElementById(styleId)) return;
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      :root {
+        --casino-gold:#ffd34d; --casino-gold2:#ff9d00;
+        --casino-cream:#fff3b0; --casino-purple:#4a116f;
+        --casino-red:#d9234e; --casino-green:#39e66f;
+        --casino-night:#09050f;
+      }
+      html,body,#__next { background:#08050d !important; color:#fff7d6 !important; }
+      body {
+        background:
+          radial-gradient(ellipse at 50% -10%,rgba(255,190,35,.22),transparent 40%),
+          radial-gradient(ellipse at 8% 35%,rgba(123,35,200,.20),transparent 38%),
+          radial-gradient(ellipse at 95% 60%,rgba(15,94,170,.16),transparent 40%),
+          linear-gradient(180deg,#0c0615 0%,#08050e 60%,#030307 100%) !important;
+        background-attachment:fixed !important;
+      }
+      h1,h2,h3,h4,h5,h6 {
+        color:var(--casino-gold) !important; font-weight:950 !important;
+        letter-spacing:.045em; text-transform:uppercase;
+        text-shadow:0 2px 0 #6e3600,0 0 10px rgba(255,195,40,.55),0 0 24px rgba(255,145,0,.22);
+      }
+      p,label,span,small,li,div { font-weight:700; }
+      button,[role="button"] {
+        position:relative; isolation:isolate; overflow:hidden;
+        color:#fff8dc !important;
+        background:linear-gradient(180deg,#5b287b 0%,#29103e 50%,#13091f 100%) !important;
+        border:1px solid #ffcc4d !important; border-radius:11px !important;
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.45),
+          inset 0 -4px 0 rgba(0,0,0,.48),
+          0 3px 0 #6b3a00,0 5px 12px rgba(0,0,0,.62),
+          0 0 10px rgba(255,191,45,.16) !important;
+        text-shadow:0 1px 2px #100016,0 0 8px rgba(255,213,91,.2);
+        font-weight:950 !important; letter-spacing:.025em;
+        transition:transform .14s ease,filter .14s ease,box-shadow .14s ease;
+        -webkit-tap-highlight-color:transparent;
+      }
+      button::before,[role="button"]::before {
+        content:"";position:absolute;inset:2px;border-radius:8px;
+        border:1px solid rgba(255,244,183,.20);pointer-events:none;
+        background:linear-gradient(115deg,rgba(255,255,255,.14),transparent 38%,rgba(255,197,35,.07));
+      }
+      button:active,[role="button"]:active {
+        transform:translateY(3px) scale(.965) !important;
+        filter:brightness(1.25) saturate(1.2);
+        box-shadow:inset 0 4px 10px rgba(0,0,0,.7),0 1px 0 #6b3a00 !important;
+      }
+      @media(hover:hover){button:hover,[role="button"]:hover{filter:brightness(1.22) saturate(1.18);border-color:#fff2a6!important;}}
+      input,textarea,select {
+        background:linear-gradient(180deg,#160d24,#08050e) !important;
+        color:#fff3c4 !important;border:1px solid rgba(255,203,65,.72)!important;
+        border-radius:10px!important;box-shadow:inset 0 3px 8px rgba(0,0,0,.75),0 0 8px rgba(255,194,30,.08)!important;
+        font-weight:850!important;
+      }
+      input::placeholder,textarea::placeholder{color:rgba(255,232,174,.5)!important;}
+      [style*="border-radius"][style*="border"] {
+        border-color:rgba(255,196,52,.48)!important;
+      }
+      /* Money / worth amounts become jackpot display numbers */
+      [data-casino-money],.casino-money,.worth-amount {
+        color:#ffe36a!important;font-weight:1000!important;
+        text-shadow:0 1px 0 #7a3900,0 0 8px rgba(255,211,67,.8),0 0 22px rgba(255,145,0,.42);
+        font-variant-numeric:tabular-nums;
+      }
+      .sim-bottom-nav,.bottom-nav {
+        background:linear-gradient(180deg,#32114c,#0a0610)!important;
+        border-top:2px solid #ffca43!important;
+        box-shadow:0 -5px 24px rgba(255,173,25,.18)!important;
+      }
+      .casino-spark {
+        position:fixed;z-index:2147483647;pointer-events:none;width:7px;height:7px;
+        border-radius:50%;background:#fff5a6;
+        box-shadow:0 0 6px #fff,0 0 14px #ffbf25,0 0 24px #ff6a00;
+        animation:casino-spark-burst .62s ease-out forwards;
+      }
+      @keyframes casino-spark-burst {
+        0%{opacity:1;transform:translate(0,0) scale(1)}
+        100%{opacity:0;transform:translate(var(--sx),var(--sy)) scale(.08)}
+      }
+      .casino-jackpot-flash {animation:casino-jackpot .8s ease-in-out infinite alternate;}
+      @keyframes casino-jackpot {
+        from{filter:drop-shadow(0 0 3px rgba(255,194,32,.35))}
+        to{filter:drop-shadow(0 0 13px rgba(255,194,32,.95))}
+      }
+      @media(prefers-reduced-motion:reduce){button,[role="button"],.casino-spark{animation:none!important;transition:none!important}}
+    `;
+    document.head.appendChild(style);
+    const spark = (event:any) => {
+      const target = event.target?.closest?.("button,[role='button']");
+      if (!target || target.disabled) return;
+      const x = event.clientX, y = event.clientY;
+      for (let i=0;i<9;i++) {
+        const dot=document.createElement("i");
+        dot.className="casino-spark";
+        dot.style.left=x+"px";dot.style.top=y+"px";
+        const angle=(Math.PI*2*i)/9+(Math.random()-.5)*.35;
+        const distance=24+Math.random()*38;
+        dot.style.setProperty("--sx",Math.cos(angle)*distance+"px");
+        dot.style.setProperty("--sy",Math.sin(angle)*distance+"px");
+        document.body.appendChild(dot);
+        window.setTimeout(()=>dot.remove(),700);
+      }
+    };
+    // Add readable tooltip/accessibility descriptions without replacing existing labels or actions.
+    const describeControls = () => {
+      document.querySelectorAll("button,[role='button']").forEach((node:any) => {
+        const label=(node.innerText||node.textContent||"").replace(/\\s+/g," ").trim();
+        if(label && !node.getAttribute("aria-label")) node.setAttribute("aria-label",label);
+        if(label && !node.getAttribute("title")) node.setAttribute("title","Tap to: "+label);
+      });
+    };
+    describeControls();
+    const observer=new MutationObserver(describeControls);
+    observer.observe(document.body,{childList:true,subtree:true});
+    document.addEventListener("pointerdown",spark,true);
+    return () => { observer.disconnect(); document.removeEventListener("pointerdown",spark,true); style.remove(); };
+  }, []);
+
+// ===== RGB DRUM-PAD GRID BUTTONS =====
+// Every button inside a CSS grid gets a vivid RGB pad finish. A tap briefly
+// triggers a brighter colour burst without changing the button's onClick logic.
+useEffect(() => {
+  const styleId = "sim-worth-rgb-grid-buttons";
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      [style*="display:grid"] > button,
+      [style*="display: grid"] > button {
+        position: relative !important;
+        isolation: isolate;
+        overflow: hidden;
+        color: #fff !important;
+        background: linear-gradient(145deg, #ff1744 0%, #b000ff 48%, #173bff 100%) !important;
+        border: 1px solid rgba(255,255,255,.72) !important;
+        box-shadow: 0 0 7px rgba(255,0,180,.42), 0 0 15px rgba(0,160,255,.28), inset 0 1px 0 rgba(255,255,255,.38) !important;
+        text-shadow: 0 1px 3px rgba(0,0,0,.9);
+        transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      [style*="display:grid"] > button:nth-child(8n+2),
+      [style*="display: grid"] > button:nth-child(8n+2) { filter: hue-rotate(42deg) saturate(1.35); }
+      [style*="display:grid"] > button:nth-child(8n+3),
+      [style*="display: grid"] > button:nth-child(8n+3) { filter: hue-rotate(88deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+4),
+      [style*="display: grid"] > button:nth-child(8n+4) { filter: hue-rotate(132deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+5),
+      [style*="display: grid"] > button:nth-child(8n+5) { filter: hue-rotate(180deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+6),
+      [style*="display: grid"] > button:nth-child(8n+6) { filter: hue-rotate(225deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n+7),
+      [style*="display: grid"] > button:nth-child(8n+7) { filter: hue-rotate(270deg) saturate(1.4); }
+      [style*="display:grid"] > button:nth-child(8n),
+      [style*="display: grid"] > button:nth-child(8n) { filter: hue-rotate(315deg) saturate(1.4); }
+      [style*="display:grid"] > button:active,
+      [style*="display: grid"] > button:active,
+      [style*="display:grid"] > button.sim-rgb-pop,
+      [style*="display: grid"] > button.sim-rgb-pop {
+        transform: scale(.94) !important;
+        filter: brightness(1.65) saturate(1.9) !important;
+        box-shadow: 0 0 10px #fff, 0 0 22px #ff00d4, 0 0 34px #00eaff, inset 0 0 14px rgba(255,255,255,.7) !important;
+      }
+      @media (hover:hover) {
+        [style*="display:grid"] > button:hover,
+        [style*="display: grid"] > button:hover {
+          transform: translateY(-2px);
+          filter: brightness(1.25) saturate(1.55);
+          box-shadow: 0 0 12px rgba(255,0,220,.7), 0 0 22px rgba(0,220,255,.45), inset 0 1px 0 rgba(255,255,255,.5) !important;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [style*="display:grid"] > button,
+        [style*="display: grid"] > button { transition: none; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  const popPad = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    const button = target?.closest("button") as HTMLButtonElement | null;
+    if (!button || !button.parentElement?.matches('[style*="display:grid"], [style*="display: grid"]')) return;
+    button.classList.add("sim-rgb-pop");
+    window.setTimeout(() => button.classList.remove("sim-rgb-pop"), 260);
+  };
+  document.addEventListener("pointerdown", popPad, true);
+  return () => document.removeEventListener("pointerdown", popPad, true);
+}, []);
 
 // ===== LUXURY BLACK & GOLD APP-WIDE FINISH =====
 // Presentation-only styling: keeps existing components, handlers and data intact.
@@ -585,13 +655,9 @@ useEffect(() => {
     }
     body {
       background-image:
-        linear-gradient(180deg, rgba(3,5,7,.72), rgba(3,5,7,.88)),
-        url("/alien-tech-background.webp"),
         radial-gradient(ellipse at 50% -18%, rgba(212,175,55,.17), transparent 48%),
+        radial-gradient(ellipse at 100% 45%, rgba(125,91,24,.075), transparent 42%),
         linear-gradient(145deg, #030303 0%, #0b0b0b 52%, #030303 100%) !important;
-      background-position: center, center top, center, center;
-      background-size: cover, cover, cover, cover;
-      background-repeat: no-repeat;
       background-attachment: fixed !important;
     }
     h1, h2, h3, h4, h5, h6, label, legend {
@@ -624,13 +690,10 @@ useEffect(() => {
       transform-origin: center;
       -webkit-tap-highlight-color: transparent;
     }
-    /* All button grids use the same metallic alien-tech breathing finish. */
+    /* Keep the RGB drum-pad grid animation intact; only other app buttons breathe. */
     [style*="display:grid"] > button,
     [style*="display: grid"] > button {
-      animation: sim-button-breathe 3.8s ease-in-out infinite !important;
-      background: linear-gradient(145deg, #3b4148, #171b20 42%, #080a0c) !important;
-      color: #e5e8ed !important;
-      border: 1px solid rgba(226,197,126,.88) !important;
+      animation: none !important;
     }
     button:active {
       animation: none !important;
