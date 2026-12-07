@@ -543,6 +543,7 @@ const [forgotWorthPin, setForgotWorthPin] = useState("");
 const [forgotSent, setForgotSent] = useState(false);
 const [forgotLoading, setForgotLoading] = useState(false);
 const [showResetPassword, setShowResetPassword] = useState(false);
+const [, setResetMode] = useState<"password" | "pin" | "both">("both");  
 const [newPassword, setNewPassword] = useState("");
 const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
 // BRO — FORGOT PIN TOO
