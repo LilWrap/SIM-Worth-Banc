@@ -778,7 +778,7 @@ const smoothGridStyle:any = {transition:"all 0.35s ease"};
     const {data:mine} = await supabase.from("sim_policy_members").select("*").eq("handle",myHandle).maybeSingle();
     if(mine) setMyPolicy(mine); else setMyPolicy(null);
     const {data:s} = await supabase.from("shop_statement").select("*").eq("handle",myHandle).order("created_at",{ascending:false});
-    if(s) setShopRows(s);
+if(s){ const now = Date.now(); const live = s.filter((r:any)=>{ const exp = r.expires_at ? new Date(r.expires_at).getTime() : new Date(r.created_at).getTime() + 3*24*60*60*1000; return exp > now; }); const dead = s.filter((r:any)=>{ const exp = r.expires_at ? new Date(r.expires_at).getTime() : new Date(r.created_at).getTime() + 3*24*60*60*1000; return exp <= now; }); for(const d of dead){ await supabase.from("shop_statement").delete().eq("id", d.id); } setShopRows(live); }
     const {data:w} = await supabase.from("will_items").select("*").eq("owner_handle",myHandle).order("created_at",{ascending:false});
     if(w) setWillRows(w);
     const {data:b} = await supabase.from("sim_beneficiaries").select("*").eq("owner_handle",myHandle).order("sort_order",{ascending:true});
@@ -4141,6 +4141,19 @@ window.location.reload();
   if(deleteTargetId){
     const t = products.find((x:any)=>x.id===deleteTargetId);
     const key = (t as any)?.drive_file_id || (t as any)?.img;
+    // 🧾 $LIP - TEXT ONLY, NO PIC bro - auto-expire 3 days bro
+    const slipItem:any = {
+      handle: myHandle,
+      seller_handle: myHandle,
+      seller_name: displayNameOf(myHandle),
+      item_title: (t as any)?.title || "Item",
+      amount: Number((t as any)?.price || 0),
+      buyer_handle: "",
+      buyer_name: "",
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 3*24*60*60*1000).toISOString()
+    };
+    await supabase.from("shop_statement").insert(slipItem);
     try{
       const { data:{session} } = await supabase.auth.getSession();
       await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
@@ -4149,8 +4162,8 @@ window.location.reload();
     await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
     await supabase.from("products").delete().eq("id", deleteTargetId);
     setProducts(products.filter(x=>x.id!==deleteTargetId));
-    loadFeed(); setShowSoldConfirm(false); setDeleteTargetId(null);
-    alert("✅ Marked SOLD & Removed");
+    loadFeed(); loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
+    alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
   }
 }} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>SOLD ❌ DELETE</button>
 </div>
@@ -4289,14 +4302,15 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   )}
     {searchTab==="statement" && (<div style={{padding:"15px", paddingBottom:"90px"}}>
 <div style={{marginTop:"16px", border:"1px solid #333", borderRadius:"12px", padding:"14px"}}>
-<div style={{display:"flex", justifyContent:"space-between"}}><div><div style={{color:"#aaa", fontSize:"11px"}}>$HOP TOTAL SOLD</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>R{shopTotal}</div></div><div style={{fontSize:"11px", color:"#888", textAlign:"right"}}>Total = sum of items<br/>Delete asset = total drops</div></div>
-<div style={{color:"#666", fontSize:"12px", marginTop:"10px"}}>Each row = 1 SOLD item • Date | Item | Amount | Buyer • Delete item only, no edit</div>
+<div style={{display:"flex", justifyContent:"space-between"}}><div><div style={{color:"#aaa", fontSize:"11px"}}>$HOP TOTAL SOLD - $LIP ONLY</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>R{shopTotal.toFixed(2)}</div></div><div style={{fontSize:"11px", color:"#888", textAlign:"right"}}>Private • Separate<br/>NOT in Net Worth / Rand<br/>Auto-deletes after 3 days</div></div>
+<div style={{color:"#666", fontSize:"12px", marginTop:"10px"}}>Each row = 1 SOLD item • TEXT ONLY, NO PIC • Delete 1 slip = total drops</div>
 {shopRows.length===0 && <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No sold items yet. $0LD! items listed here.</div>}
 {shopRows.map((r:any)=>(
 <div key={r.id} style={{background:"#0a0a0a", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"8px"}}>
-<div style={{display:"flex", justifyContent:"space-between"}}><div style={{fontWeight:"900"}}>{r.item_title}</div><div style={{fontWeight:"900", color:"#D4AF37"}}>R{r.amount}</div></div>
-<div style={{fontSize:"11px", color:"#888"}}>{new Date(r.created_at).toLocaleString()} • Buyer: {r.buyer_name || r.buyer_handle || "No buyer yet"}</div>
-<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>setShopBuyer(r)} style={{flex:1, background:"#D4AF37", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Choose Buyer</button><button onClick={()=>deleteShopRow(r.id)} style={{flex:1, background:"#ff4444", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900", color:"white"}}>Delete Row</button></div>
+<div style={{textAlign:"center", color:"#D4AF37", fontWeight:"900", fontSize:"13px", letterSpacing:"2px"}}>🧾 $IM $LIP</div>
+<div style={{display:"flex", justifyContent:"space-between", marginTop:"6px"}}><div style={{fontWeight:"900"}}>{r.item_title}</div><div style={{fontWeight:"900", color:"#D4AF37"}}>R{Number(r.amount||0).toFixed(2)}</div></div>
+<div style={{fontSize:"11px", color:"#888", marginTop:"4px", lineHeight:"1.6"}}>📅 {new Date(r.created_at).toLocaleString()}<br/>👤 Seller: {r.seller_name || displayNameOf(r.seller_handle || r.handle)} ({r.seller_handle || r.handle})<br/>🛒 Buyer: {r.buyer_name || r.buyer_handle || "No buyer yet"}<br/>⏳ Auto-deletes: {r.expires_at ? new Date(r.expires_at).toLocaleString() : "3 days after sale"}</div>
+<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>{ const txt = "SIM $LIP\n\nItem: " + r.item_title + "\nPrice: R" + Number(r.amount||0).toFixed(2) + "\nDate: " + new Date(r.created_at).toLocaleString() + "\nSeller: " + (r.seller_name || "") + " (" + (r.seller_handle || r.handle) + ")\nBuyer: " + (r.buyer_name || r.buyer_handle || "No buyer yet") + "\n\n$IM - Proof of Sale"; const w = window.open("", "_blank"); if(w){ w.document.write("<pre style='font-family:monospace;font-size:16px;white-space:pre-wrap'>" + txt + "</pre>"); w.document.close(); w.print(); } }} style={{flex:1, background:"#D4AF37", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>📄 PDF</button><button onClick={()=>{ const buyerProf = profiles.find((p:any)=>p.handle===r.buyer_handle); const toEmail = buyerProf?.email || ""; const subject = encodeURIComponent("SIM $LIP - " + r.item_title); const body = encodeURIComponent("SIM $LIP\n\nItem: " + r.item_title + "\nPrice: R" + Number(r.amount||0).toFixed(2) + "\nDate: " + new Date(r.created_at).toLocaleString() + "\nSeller: " + (r.seller_name || "") + " (" + (r.seller_handle || r.handle) + ")\nBuyer: " + (r.buyer_name || r.buyer_handle || "") + "\n\n$IM - Proof of Sale"); window.location.href = "mailto:" + toEmail + "?subject=" + subject + "&body=" + body; }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>📧 Email Buyer</button><button onClick={()=>setShopBuyer(r)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Choose Buyer</button><button onClick={()=>deleteShopRow(r.id)} style={{flex:1, background:"#ff4444", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900", color:"white"}}>🗑️ Delete</button></div>
 </div>))}
 </div>
 </div>)}
@@ -4483,7 +4497,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>⭕ Circle</h2><div style={{color:"#888", fontSize:"12px"}}>8 Pages</div></div>
 
 <div key={spinKey} style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"12px", marginBottom:"16px", ...smoothGridStyle}}>
-{circleOrder.map((k:string)=> k==="family" ? <button key="family" onClick={()=>setCircleTab("family")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>❤️<br/>FAMILY<br/><span style={{fontSize:"11px"}}>({circleFamilyAccepted.length})</span></button> : k==="friends" ? <button key="friends" onClick={()=>setCircleTab("friends")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>FRIENDS<br/><span style={{fontSize:"11px"}}>({circleFriendsAccepted.length})</span></button> : k==="leaders" ? <button key="leaders" onClick={()=>setCircleTab("leaders")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADERS<br/><span style={{fontSize:"11px"}}>({myLeaderFollowProfiles.length})</span></button> : k==="leading" ? <button key="leading" onClick={()=>setCircleTab("leading")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADING<br/><span style={{fontSize:"11px"}}>({myLeadingProfiles.length})</span></button> : k==="myquads" ? <button key="myquads" onClick={()=>{setCircleTab("myquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>MY $QUAT$<br/><span style={{fontSize:"11px"}}>({myQuads.length}/10)</span></button> : k==="joinedquads" ? <button key="joinedquads" onClick={()=>{setCircleTab("joinedquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>JOINED $QUAT$<br/><span style={{fontSize:"11px"}}>({joinedQuads.length})</span></button> : k==="supporters" ? <button key="supporters" onClick={()=>setCircleTab("supporters")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>SUPPORTERS<br/><span style={{fontSize:"11px"}}>({mySupporterProfiles.length})</span></button> : <button key="page" onClick={()=>{loadMyPage(); setCircleTab("page");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>📄<br/>PAGE<br/><span style={{fontSize:"11px"}}>({pagePosts.filter((p:any)=>p.status==="approved").length})</span></button>)}
+{circleOrder.map((k:string)=> k==="family" ? <button key="family" onClick={()=>setCircleTab("family")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>❤️<br/>FAMILY<br/><span style={{fontSize:"11px"}}>({circleFamilyAccepted.length})</span></button> : k==="friends" ? <button key="friends" onClick={()=>setCircleTab("friends")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>FRIEND$<br/><span style={{fontSize:"11px"}}>({circleFriendsAccepted.length})</span></button> : k==="leaders" ? <button key="leaders" onClick={()=>setCircleTab("leaders")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADER$<br/><span style={{fontSize:"11px"}}>({myLeaderFollowProfiles.length})</span></button> : k==="leading" ? <button key="leading" onClick={()=>setCircleTab("leading")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADING<br/><span style={{fontSize:"11px"}}>({myLeadingProfiles.length})</span></button> : k==="myquads" ? <button key="myquads" onClick={()=>{setCircleTab("myquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>MY $QUAT$<br/><span style={{fontSize:"11px"}}>({myQuads.length}/10)</span></button> : k==="joinedquads" ? <button key="joinedquads" onClick={()=>{setCircleTab("joinedquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>JOINED $QUAT$<br/><span style={{fontSize:"11px"}}>({joinedQuads.length})</span></button> : k==="supporters" ? <button key="supporters" onClick={()=>setCircleTab("supporters")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>$UPPORTER$<br/><span style={{fontSize:"11px"}}>({mySupporterProfiles.length})</span></button> : <button key="page" onClick={()=>{loadMyPage(); setCircleTab("page");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>📄<br/>PAGE<br/><span style={{fontSize:"11px"}}>({pagePosts.filter((p:any)=>p.status==="approved").length})</span></button>)}
 </div>
 <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}><button onPointerDown={()=>startRotateHold("circle", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#222", color:"white", border:"2px solid #D4AF37"}}>↺</button><button onPointerDown={()=>startRotateHold("circle", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#D4AF37", color:"black", border:"none"}}>↻</button></div>
 </div>
@@ -4493,7 +4507,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
 <div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
 <button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
-<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>👑 LEADERS</div><div style={{fontSize:"11px", color:"#D4AF37"}}>People YOU Follow as Leader</div></div>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>👑 LEADER$</div><div style={{fontSize:"11px", color:"#D4AF37"}}>People YOU Follow as Leader</div></div>
 <button onClick={()=>changeCircleCover("leaders")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
 </div>
 </div>
@@ -4513,7 +4527,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
 <div style={{position:"relative", display:"flex", alignItems:"center", gap:"10px", padding:"12px"}}>
 <button onClick={()=>setCircleTab("hub")} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333", fontWeight:"900"}}>← Circle</button>
-<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💚 FRIENDS</div><div style={{fontSize:"11px", color:"#99ff99"}}>Mutual • Both Must Accept</div></div>
+<div><div style={{fontWeight:"900", fontSize:"20px", color:"white"}}>💚 FRIEND$</div><div style={{fontSize:"11px", color:"#99ff99"}}>Mutual • Both Must Accept</div></div>
 <button onClick={()=>changeCircleCover("friends")} style={{marginLeft:"auto", background:"rgba(0,0,0,0.6)", color:"white", border:"1px solid #fff", padding:"8px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>📷 Cover</button>
 </div>
 </div>
@@ -4566,7 +4580,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 {mySupporterProfiles.length===0 ? (<div style={{textAlign:"center", color:"#666", background:"#111", padding:"20px", borderRadius:"12px"}}>No Supporters yet</div>) : mySupporterProfiles.map((u:any)=>(
 <div key={u.handle} style={{display:"flex", gap:"10px", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"10px", border:"1px solid #222", alignItems:"center", cursor:"pointer"}} onClick={()=>{ if(u.handle===myHandle) setView("profile"); else loadPublicUser(u); }}>
 <img src={u.avatar} style={{width:"44px", height:"44px", borderRadius:"50%"}}/>
-<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.name}</div><div style={{fontSize:"11px", color:"#00ff88"}}>{u.handle} • Supporter 💚</div></div>
+<div style={{flex:1}}><div style={{fontWeight:"bold"}}>{u.name}</div><div style={{fontSize:"11px", color:"#00ff88"}}>{u.handle} • $upporter 💚</div></div>
 </div>))}
 </div>)}
 {circleTab==="page" && (<div>
@@ -5013,7 +5027,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
 <div style={{background:"#111", border:"2px solid #ff4444", borderRadius:"20px", padding:"20px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
 <div style={{fontSize:"32px"}}>⏰</div>
-<div style={{color:"white", fontWeight:"900", fontSize:"18px", margin:"8px 0"}}>Your ad time is up bro</div>
+<div style={{color:"white", fontWeight:"900", fontSize:"18px", margin:"8px 0"}}>Your ad time is up</div>
 <div style={{color:"#888", fontSize:"13px", marginBottom:"16px"}}>This item was removed from the $hop.<br/>Delete it, or re-post it with a new timer?</div>
 <div style={{display:"flex", flexDirection:"column", gap:"10px"}}>
 <button onClick={()=>repostExpiredAd(adExpiredChoiceId)} style={{background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>🔁 RE-POST WITH NEW TIMER</button>
