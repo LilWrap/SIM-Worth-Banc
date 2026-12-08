@@ -4379,7 +4379,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={jobForm.phone} onChange={e=>jobSet("phone", e.target.value)} style={jobInput} />
           <div style={jobLabel}>JOB DESCRIPTION</div><textarea placeholder="What will they do? Hours? Start date?" value={jobForm.description} onChange={e=>jobSet("description", e.target.value)} style={{...jobInput, minHeight:"80px"}} />
           <div style={{fontSize:"11px", color:"#ff4444", fontWeight:"900", marginBottom:"10px"}}>⚠️ CHECK BEFORE YOU POST — NO EDIT AFTER POST. Expires in 7 days.</div>
-          <button disabled={isJobSaving} onClick={async()=>{ if(isJobSaving) return; setIsJobSaving(true); try{ await postJob(); }finally{ setIsJobSaving(false); } }} style={{width:"100%", background: isJobSaving ? "#333" : "#D4AF37", color: isJobSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isJobSaving ? "wait" : "pointer"}}>{isJobSaving ? "$ Posting Job..." : "✅ PO$T JOB"}</button>
+          <button onClick={postJob} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>✅ PO$T JOB</button>
         </div>)}
         {filteredJobs.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No jobs yet bro.<br/>Be the first to post 💼</div>}
         {filteredJobs.map((j:any)=>(<div key={j.id} style={{background:"#111", border: j.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
@@ -4424,7 +4424,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={jobLabel}>EMAIL *</div><input placeholder="you@gmail.com" value={skillForm.email} onChange={e=>skillSet("email", e.target.value)} style={jobInput} />
           <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={skillForm.phone} onChange={e=>skillSet("phone", e.target.value)} style={jobInput} />
           <div style={jobLabel}>ABOUT ME</div><textarea placeholder="e.g. Hard worker, on time, can start now" value={skillForm.about} onChange={e=>skillSet("about", e.target.value)} style={{...jobInput, minHeight:"60px"}} />
-          <button disabled={isSkillSaving} onClick={async()=>{ if(isSkillSaving) return; setIsSkillSaving(true); try{ await postSkill(); }finally{ setIsSkillSaving(false); } }} style={{width:"100%", background: isSkillSaving ? "#333" : "#D4AF37", color: isSkillSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isSkillSaving ? "wait" : "pointer"}}>{isSkillSaving ? "$ Saving $KILL$..." : (editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$")}</button>
+          <button onClick={postSkill} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$"}</button>
         </div>)}
         {filteredSkills.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No $KILL$ yet.<br/>list YOUR$ Now 🛠️</div>}
         {filteredSkills.map((s:any)=>(<div key={s.id} style={{background:"#111", border: s.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
