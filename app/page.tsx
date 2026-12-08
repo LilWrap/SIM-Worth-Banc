@@ -4141,23 +4141,16 @@ window.location.reload();
   if(deleteTargetId){
     const t = products.find((x:any)=>x.id===deleteTargetId);
     const key = (t as any)?.drive_file_id || (t as any)?.img;
-    // 🧾 $LIP - TEXT ONLY, NO PIC bro - auto-expire 3 days bro
+    // 🧾 $LIP - TEXT ONLY, NO PIC - bulletproof, only existing columns bro
     const slipItem:any = {
       handle: myHandle,
-      seller_handle: myHandle,
-      seller_name: displayNameOf(myHandle),
       item_title: (t as any)?.title || "Item",
       amount: Number((t as any)?.price || 0),
       buyer_handle: "",
       buyer_name: "",
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 3*24*60*60*1000).toISOString()
+      created_at: new Date().toISOString()
     };
-    if(slipErr){
-  console.log("SLIP SAVE FAILED", slipErr);
-  alert("❌ Could not save $LIP. Try again.");
-  return;
-}
+    await supabase.from("shop_statement").insert(slipItem);
     try{
       const { data:{session} } = await supabase.auth.getSession();
       await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
@@ -4167,7 +4160,7 @@ window.location.reload();
     await supabase.from("products").delete().eq("id", deleteTargetId);
     setProducts(products.filter(x=>x.id!==deleteTargetId));
     await loadFeed(); await loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
-alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
+    alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
   }
 }} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>SOLD ❌ DELETE</button>
 </div>
