@@ -563,9 +563,7 @@ const [isDeleteSaving, setIsDeleteSaving] = useState(false);
 const [isLoginSaving, setIsLoginSaving] = useState(false);
 const [isProofSaving, setIsProofSaving] = useState(false);
 const [isAddSaving, setIsAddSaving] = useState(false);
-const [isJobSaving, setIsJobSaving] = useState(false);
-const [isSkillSaving, setIsSkillSaving] = useState(false);
-const [isWithdrawSaving, setIsWithdrawSaving] = useState(false);  
+  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
