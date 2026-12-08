@@ -558,7 +558,8 @@ const [resetPinLoading, setResetPinLoading] = useState(false);
 const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 const [showSoldConfirm, setShowSoldConfirm] = useState(false);
-const [isSoldSaving, setIsSoldSaving] = useState(false);  
+const [isSoldSaving, setIsSoldSaving] = useState(false);
+const [isDeleteSaving, setIsDeleteSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -4108,23 +4109,27 @@ window.location.reload();
 <div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>Are you sure you want to delete this item?<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowDeleteConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
-<button onClick={async()=>{
-  if(deleteTargetId){
-    const t = products.find((x:any)=>x.id===deleteTargetId);
-    const key = (t as any)?.drive_file_id || (t as any)?.img;
-    // 1. R2 first — same Edge Function as uploadToR2, action:"delete" in clever-endpoint
-    try{
-      const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
-    }catch(e){}
-    // 2. Then DB + local
-    await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
-    await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
-    await supabase.from("products").delete().eq("id", deleteTargetId);
-    setProducts(products.filter(x=>x.id!==deleteTargetId));
-    loadFeed(); setShowDeleteConfirm(false); setDeleteTargetId(null);
+<button disabled={isDeleteSaving} onClick={async()=>{
+  if(isDeleteSaving) return;
+  setIsDeleteSaving(true);
+  try{
+    if(deleteTargetId){
+      const t = products.find((x:any)=>x.id===deleteTargetId);
+      const key = (t as any)?.drive_file_id || (t as any)?.img;
+      try{
+        const { data:{session} } = await supabase.auth.getSession();
+        await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+      }catch(e){}
+      await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
+      await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
+      await supabase.from("products").delete().eq("id", deleteTargetId);
+      setProducts(products.filter(x=>x.id!==deleteTargetId));
+      loadFeed(); setShowDeleteConfirm(false); setDeleteTargetId(null);
+    }
+  }finally{
+    setIsDeleteSaving(false);
   }
-}} style={{flex:1, background:"#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor:"pointer"}}>YES, DELETE</button>
+}} style={{flex:1, background: isDeleteSaving ? "#333" : "#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isDeleteSaving ? "wait" : "pointer"}}>{isDeleteSaving ? "$ Deleting..." : "YES, DELETE"}</button>
 </div>
 </div>
 </div>
