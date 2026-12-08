@@ -4171,9 +4171,10 @@ await supabase.from("shop_statement").insert(slipItem);
     await supabase.from("products").delete().eq("id", deleteTargetId);
     setProducts(products.filter(x=>x.id!==deleteTargetId));
     await loadFeed(); await loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
-    alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
-  }
-}} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>SOLD ❌ DELETE</button>
+alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
+}
+}finally{ setBusy(null); }
+}} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>{busy==="sold" ? (<span><DollarLoader /> Saving $LIP...</span>) : "SOLD ❌ DELETE"}</button>
 </div>
 </div>
 </div>
