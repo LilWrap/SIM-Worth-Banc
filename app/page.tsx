@@ -559,7 +559,8 @@ const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 const [showSoldConfirm, setShowSoldConfirm] = useState(false);
 const [isSoldSaving, setIsSoldSaving] = useState(false);
-const [isDeleteSaving, setIsDeleteSaving] = useState(false);  
+const [isDeleteSaving, setIsDeleteSaving] = useState(false);
+const [isLoginSaving, setIsLoginSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -2958,7 +2959,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
     <div style={{fontSize:"10px", color:"#D4AF37", marginBottom:"14px", textAlign:"center", border:"1px solid #222", padding:"6px", borderRadius:"8px"}}>🔐 WORTH PIN = Lock DOOR$ when Gate is Open.</div>
   </>
 )}
-<button onClick={doLogin} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"14px", borderRadius:"12px", border:"none", cursor:"pointer"}}>{authMode==="signup"?"SIGN UP →":"LOGIN →"}</button>
+<button disabled={isLoginSaving} onClick={async()=>{ if(isLoginSaving) return; setIsLoginSaving(true); try{ await doLogin(); }finally{ setIsLoginSaving(false); } }} style={{width:"100%", background: isLoginSaving ? "#333" : "#D4AF37", color: isLoginSaving ? "white" : "black", fontWeight:"900", padding:"14px", borderRadius:"12px", border:"none", cursor: isLoginSaving ? "wait" : "pointer"}}>{isLoginSaving ? "$ Logging in..." : (authMode==="signup" ? "SIGN UP →" : "LOGIN →")}</button>
 
 <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"16px"}}>
   <div style={{color:"#666", fontSize:"13px", cursor:"pointer"}} onClick={()=>setAuthMode(authMode==="signup"?"login":"signup")}>{authMode==="signup"?"Have account? Login":"No account? Sign Up"}</div>
