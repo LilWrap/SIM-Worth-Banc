@@ -777,7 +777,7 @@ const smoothGridStyle:any = {transition:"all 0.35s ease"};
     if(p) setPolicyPayments(p);
     const {data:mine} = await supabase.from("sim_policy_members").select("*").eq("handle",myHandle).maybeSingle();
     if(mine) setMyPolicy(mine); else setMyPolicy(null);
-    const {data:s} = await supabase.from("shop_statement").select("*").eq("handle",myHandle).order("created_at",{ascending:false});
+    const {data:s} = await supabase.from("shop_statement").select("*").eq("seller_handle",myHandle).order("created_at",{ascending:false});
 if(s){ const now = Date.now(); const live = s.filter((r:any)=>{ const exp = r.expires_at ? new Date(r.expires_at).getTime() : new Date(r.created_at).getTime() + 3*24*60*60*1000; return exp > now; }); const dead = s.filter((r:any)=>{ const exp = r.expires_at ? new Date(r.expires_at).getTime() : new Date(r.created_at).getTime() + 3*24*60*60*1000; return exp <= now; }); for(const d of dead){ await supabase.from("shop_statement").delete().eq("id", d.id); } setShopRows(live); }
     const {data:w} = await supabase.from("will_items").select("*").eq("owner_handle",myHandle).order("created_at",{ascending:false});
     if(w) setWillRows(w);
@@ -4143,14 +4143,19 @@ window.location.reload();
     const key = (t as any)?.drive_file_id || (t as any)?.img;
     // 🧾 $LIP - TEXT ONLY, NO PIC - bulletproof, only existing columns bro
     const slipItem:any = {
-      handle: myHandle,
-      item_title: (t as any)?.title || "Item",
-      amount: Number((t as any)?.price || 0),
-      buyer_handle: "",
-      buyer_name: "",
-      created_at: new Date().toISOString()
-    };
-    await supabase.from("shop_statement").insert(slipItem);
+  user_id: myId,
+  seller_handle: myHandle,
+  seller_name: displayNameOf(myHandle),
+  item: (t as any)?.title || "Item",
+  amount: Number((t as any)?.price || 0),
+  buyer_handle: "",
+  buyer_name: "",
+  date: new Date().toISOString(),
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+  expires_at: new Date(Date.now() + 3*24*60*60*1000).toISOString()
+};
+await supabase.from("shop_statement").insert(slipItem);
     try{
       const { data:{session} } = await supabase.auth.getSession();
       await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
@@ -4306,8 +4311,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div key={r.id} style={{background:"#0a0a0a", padding:"12px", borderRadius:"12px", border:"1px solid #333", marginBottom:"8px"}}>
 <div style={{textAlign:"center", color:"#D4AF37", fontWeight:"900", fontSize:"13px", letterSpacing:"2px"}}>🧾 $IM $LIP</div>
 <div style={{display:"flex", justifyContent:"space-between", marginTop:"6px"}}><div style={{fontWeight:"900"}}>{r.item_title}</div><div style={{fontWeight:"900", color:"#D4AF37"}}>R{Number(r.amount||0).toFixed(2)}</div></div>
-<div style={{fontSize:"11px", color:"#888", marginTop:"4px", lineHeight:"1.6"}}>📅 {new Date(r.created_at).toLocaleString()}<br/>👤 Seller: {r.seller_name || displayNameOf(r.seller_handle || r.handle)} ({r.seller_handle || r.handle})<br/>🛒 Buyer: {r.buyer_name || r.buyer_handle || "No buyer yet"}<br/>⏳ Auto-deletes: {r.expires_at ? new Date(r.expires_at).toLocaleString() : "3 days after sale"}</div>
-<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>{ const txt = "SIM $LIP\n\nItem: " + r.item_title + "\nPrice: R" + Number(r.amount||0).toFixed(2) + "\nDate: " + new Date(r.created_at).toLocaleString() + "\nSeller: " + (r.seller_name || "") + " (" + (r.seller_handle || r.handle) + ")\nBuyer: " + (r.buyer_name || r.buyer_handle || "No buyer yet") + "\n\n$IM - Proof of Sale"; const w = window.open("", "_blank"); if(w){ w.document.write("<pre style='font-family:monospace;font-size:16px;white-space:pre-wrap'>" + txt + "</pre>"); w.document.close(); w.print(); } }} style={{flex:1, background:"#D4AF37", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>📄 PDF</button><button onClick={()=>{ const buyerProf = profiles.find((p:any)=>p.handle===r.buyer_handle); const toEmail = buyerProf?.email || ""; const subject = encodeURIComponent("SIM $LIP - " + r.item_title); const body = encodeURIComponent("SIM $LIP\n\nItem: " + r.item_title + "\nPrice: R" + Number(r.amount||0).toFixed(2) + "\nDate: " + new Date(r.created_at).toLocaleString() + "\nSeller: " + (r.seller_name || "") + " (" + (r.seller_handle || r.handle) + ")\nBuyer: " + (r.buyer_name || r.buyer_handle || "") + "\n\n$IM - Proof of Sale"); window.location.href = "mailto:" + toEmail + "?subject=" + subject + "&body=" + body; }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>📧 Email Buyer</button><button onClick={()=>setShopBuyer(r)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Choose Buyer</button><button onClick={()=>deleteShopRow(r.id)} style={{flex:1, background:"#ff4444", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900", color:"white"}}>🗑️ Delete</button></div>
+<div style={{fontSize:"11px", color:"#888", marginTop:"4px", lineHeight:"1.6"}}>📅 {new Date(r.created_at).toLocaleString()}<br/>👤 Seller: {r.seller_name || displayNameOf(r.seller_handle)} ({r.seller_handle})<br/>🛒 Buyer: {r.buyer_name || r.buyer_handle || "No buyer yet"}<br/>⏳ Auto-deletes: {r.expires_at ? new Date(r.expires_at).toLocaleString() : "3 days after sale"}</div>
+<div style={{display:"flex", gap:"6px", marginTop:"8px"}}><button onClick={()=>{ const txt = "SIM $LIP\n\nItem: " + r.item + "\nPrice: R" + Number(r.amount||0).toFixed(2) + "\nDate: " + new Date(r.created_at).toLocaleString() + "\nSeller: " + (r.seller_name || "") + " (" + (r.seller_handle || r.seller_handle) + ")\nBuyer: " + (r.buyer_name || r.buyer_handle || "No buyer yet") + "\n\n$IM - Proof of Sale"; const w = window.open("", "_blank"); if(w){ w.document.write("<pre style='font-family:monospace;font-size:16px;white-space:pre-wrap'>" + txt + "</pre>"); w.document.close(); w.print(); } }} style={{flex:1, background:"#D4AF37", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>📄 PDF</button><button onClick={()=>{ const buyerProf = profiles.find((p:any)=>p.handle===r.buyer_handle); const toEmail = buyerProf?.email || ""; const subject = encodeURIComponent("SIM $LIP - " + r.item_title); const body = encodeURIComponent("SIM $LIP\n\nItem: " + r.item_title + "\nPrice: R" + Number(r.amount||0).toFixed(2) + "\nDate: " + new Date(r.created_at).toLocaleString() + "\nSeller: " + (r.seller_name || "") + " (" + (r.seller_handle || r.handle) + ")\nBuyer: " + (r.buyer_name || r.buyer_handle || "") + "\n\n$IM - Proof of Sale"); window.location.href = "mailto:" + toEmail + "?subject=" + subject + "&body=" + body; }} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>📧 Email Buyer</button><button onClick={()=>setShopBuyer(r)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px", fontWeight:"900"}}>Choose Buyer</button><button onClick={()=>deleteShopRow(r.id)} style={{flex:1, background:"#ff4444", border:"none", padding:"10px", borderRadius:"10px", fontWeight:"900", color:"white"}}>🗑️ Delete</button></div>
 </div>))}
 </div>
 </div>)}
