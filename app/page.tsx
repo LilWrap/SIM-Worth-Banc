@@ -561,7 +561,8 @@ const [showSoldConfirm, setShowSoldConfirm] = useState(false);
 const [isSoldSaving, setIsSoldSaving] = useState(false);
 const [isDeleteSaving, setIsDeleteSaving] = useState(false);
 const [isLoginSaving, setIsLoginSaving] = useState(false);
-const [isProofSaving, setIsProofSaving] = useState(false);  
+const [isProofSaving, setIsProofSaving] = useState(false);
+const [isAddSaving, setIsAddSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -4350,7 +4351,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           </div>
         </div>
       ))}
-      <div onClick={addProduct} style={{background:"#0a0a0a", border:"2px dashed #D4AF37", borderRadius:"14px", height:"220px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer"}}>+ Add</div>
+      <div onClick={async()=>{ if(isAddSaving) return; setIsAddSaving(true); try{ await addProduct(); }finally{ setIsAddSaving(false); } }} style={{background:"#0a0a0a", border:"2px dashed #D4AF37", borderRadius:"14px", height:"220px", display:"flex", alignItems:"center", justifyContent:"center", cursor: isAddSaving ? "wait" : "pointer"}}>{isAddSaving ? "$ Adding..." : "+ Add"}</div>
         </div></div>)}
      {/* ===== 💼 JOB$ PAGE - PUBLIC LIVE FEED - STICKY HEADER + STICKY SEARCH ===== */}
     {searchTab==="jobs" && storePage==="jobs" && (
