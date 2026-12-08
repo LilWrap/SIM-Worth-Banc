@@ -560,7 +560,8 @@ const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 const [showSoldConfirm, setShowSoldConfirm] = useState(false);
 const [isSoldSaving, setIsSoldSaving] = useState(false);
 const [isDeleteSaving, setIsDeleteSaving] = useState(false);
-const [isLoginSaving, setIsLoginSaving] = useState(false);  
+const [isLoginSaving, setIsLoginSaving] = useState(false);
+const [isProofSaving, setIsProofSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -4223,7 +4224,7 @@ window.location.reload();
 <label style={{width:"100%", background:"#222", padding:"12px", borderRadius:"10px", display:"block", textAlign:"center"}}>📷🎬🎵 Pick from Phone — Photo / Video / Music<input type="file" accept="image/*,video/*,audio/*" style={{display:"none"}} onChange={e=>setProofFile(e.target.files?.[0]||null)} /></label><div>{proofFile ? "Picked: "+proofFile.name : "No file picked yet"}</div>
 <div style={{display:"flex", gap:"8px", marginBottom:"8px"}}><select value={proofCat} onChange={e=>setProofCat(e.target.value)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px"}}>{["Music","Video","Art","Coding","Bricklayer","Sports","Cooking","Business"].map(c=><option key={c}>{c}</option>)}</select><select value={proofType} onChange={e=>setProofType(e.target.value)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px"}}><option value="music">🎵 Music</option><option value="video">🎬 Video</option><option value="photo">📸 Photo / Art</option></select></div>
 <label style={{fontSize:"12px", color:"#888"}}><input type="checkbox" checked={proofFree} onChange={e=>setProofFree(e.target.checked)} /> Preview</label>
-<button onClick={uploadProofFromPhone} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"10px"}}>⬆️ Upload in Worth Hub</button>
+<button disabled={isProofSaving} onClick={async()=>{ if(isProofSaving) return; setIsProofSaving(true); try{ await uploadProofFromPhone(); }finally{ setIsProofSaving(false); } }} style={{width:"100%", background: isProofSaving ? "#333" : "#D4AF37", color: isProofSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"10px", cursor: isProofSaving ? "wait" : "pointer"}}>{isProofSaving ? "$ Uploading..." : "⬆️ Upload in Worth Hub"}</button>
 <div style={{fontSize:"11px", color:"#888", marginTop:"6px"}}>Upload to Drive.</div></div>
 {/* ALL PROOF — Vault, all Drives */}
     <div style={{display:"flex", gap:"8px", overflowX:"auto", paddingBottom:"8px"}}>{["All", ...Array.from(new Set(worthProof.map((p:any)=>p.category||"Music")))].map((f:any)=>(<button key={f} onClick={()=>setStoreWorthFolder(f)} style={{whiteSpace:"nowrap", background: storeWorthFolder===f ? "#D4AF37" : "#222", color: storeWorthFolder===f ? "black" : "white", border:"none", padding:"8px 14px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>📁 {f} ({f==="All" ? worthProof.length : worthProof.filter((p:any)=>(p.category||"Music")===f).length})</button>))}</div>
