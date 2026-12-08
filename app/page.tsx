@@ -4153,7 +4153,11 @@ window.location.reload();
       created_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + 3*24*60*60*1000).toISOString()
     };
-    await supabase.from("shop_statement").insert(slipItem);
+    if(slipErr){
+  console.log("SLIP SAVE FAILED", slipErr);
+  alert("❌ Could not save $LIP. Try again.");
+  return;
+}
     try{
       const { data:{session} } = await supabase.auth.getSession();
       await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
@@ -4162,8 +4166,8 @@ window.location.reload();
     await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
     await supabase.from("products").delete().eq("id", deleteTargetId);
     setProducts(products.filter(x=>x.id!==deleteTargetId));
-    loadFeed(); loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
-    alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
+    await loadFeed(); await loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
+alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
   }
 }} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>SOLD ❌ DELETE</button>
 </div>
