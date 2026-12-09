@@ -563,7 +563,7 @@ const [isDeleteSaving, setIsDeleteSaving] = useState(false);
 const [isLoginSaving, setIsLoginSaving] = useState(false);
 const [isProofSaving, setIsProofSaving] = useState(false);
 const [isAddSaving, setIsAddSaving] = useState(false);
-  
+const [isJobSaving, setIsJobSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -3026,7 +3026,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 </div>
 </div>
 );
-
+}
 
 return(
 <div style={{minHeight:"100vh", width:"100%", maxWidth:"100%", background: theme.bg, color: theme.text, margin:"0 auto", paddingBottom:"80px", boxSizing:"border-box"}}>
@@ -4377,7 +4377,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={jobForm.phone} onChange={e=>jobSet("phone", e.target.value)} style={jobInput} />
           <div style={jobLabel}>JOB DESCRIPTION</div><textarea placeholder="What will they do? Hours? Start date?" value={jobForm.description} onChange={e=>jobSet("description", e.target.value)} style={{...jobInput, minHeight:"80px"}} />
           <div style={{fontSize:"11px", color:"#ff4444", fontWeight:"900", marginBottom:"10px"}}>⚠️ CHECK BEFORE YOU POST — NO EDIT AFTER POST. Expires in 7 days.</div>
-          <button onClick={postJob} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>✅ PO$T JOB</button>
+          <button disabled={isJobSaving} onClick={async()=>{ if(isJobSaving) return; setIsJobSaving(true); try{ await postJob(); }finally{ setIsJobSaving(false); } }} style={{width:"100%", background: isJobSaving ? "#333" : "#D4AF37", color: isJobSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isJobSaving ? "wait" : "pointer"}}>{isJobSaving ? "$ Posting Job..." : "✅ PO$T JOB"}</button>
         </div>)}
         {filteredJobs.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No jobs yet bro.<br/>Be the first to post 💼</div>}
         {filteredJobs.map((j:any)=>(<div key={j.id} style={{background:"#111", border: j.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
@@ -4981,7 +4981,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
  {simBancBlock==="balance" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>💰 Balance</h2></div>
 <div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"20px", textAlign:"center"}}><div style={{color:"#aaa", fontSize:"11px"}}>AVAILABLE BALANCE — YOUR 75% ONLY</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>R{walletBalance.toFixed(2)}</div><div style={{color:"#888", fontSize:"11px", marginTop:"6px"}}>Lifetime earned: R{walletLifetime.toFixed(2)} • This month: R{walletMonth.toFixed(2)}</div><div style={{color:"#D4AF37", fontSize:"11px"}}>All money sits in Peach • Balance = what Peach owes you</div></div>
 {isAdmin && (<div style={{background:"#0a1a00", border:"1px solid #00ff88", borderRadius:"16px", padding:"16px", marginTop:"12px", textAlign:"center"}}><div style={{color:"#00ff88", fontSize:"11px"}}>🏛️ ADMIN — WORTH HUB 25% POT</div><div style={{color:"white", fontSize:"28px", fontWeight:"900"}}>R{adminPlatformBalance.toFixed(2)}</div><div style={{color:"#888", fontSize:"11px"}}>Sum of all 25% shares • Admin only</div></div>)}
-<div style={{display:"flex", gap:"10px", marginTop:"14px"}}><button onClick={()=>setSimBancBlock("statement")} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>🧾 View $tatement</button><button onClick={requestWithdraw} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>💸 Withdraw</button>
+<div style={{display:"flex", gap:"10px", marginTop:"14px"}}><button onClick={()=>setSimBancBlock("statement")} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>🧾 View $tatement</button><button onClick={requestWithdraw} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>💸 Withdraw</button></div>
 <div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"10px"}}>Transfer from $IM Banc</div></div>)}
 {simBancBlock==="statement" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🧾 $tatement</h2><button onClick={downloadStatementPDF} style={{marginLeft:"auto", background:"#222", color:"white", border:"1px solid #D4AF37", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>⬇️ PDF</button></div>
 <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}><input placeholder="🔍 Search by handle / category" value={stmtSearch} onChange={e=>setStmtSearch(e.target.value)} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}/><select value={stmtFilter} onChange={e=>setStmtFilter(e.target.value)} style={{background:"#111", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"12px"}}><option value="all">All</option><option value="in">Received</option><option value="out">Withdrawn</option></select></div>
