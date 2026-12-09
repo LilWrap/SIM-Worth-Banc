@@ -563,7 +563,8 @@ const [isDeleteSaving, setIsDeleteSaving] = useState(false);
 const [isLoginSaving, setIsLoginSaving] = useState(false);
 const [isProofSaving, setIsProofSaving] = useState(false);
 const [isAddSaving, setIsAddSaving] = useState(false);
-const [isJobSaving, setIsJobSaving] = useState(false);  
+const [isJobSaving, setIsJobSaving] = useState(false);
+const [isSkillSaving, setIsSkillSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -4422,7 +4423,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={jobLabel}>EMAIL *</div><input placeholder="you@gmail.com" value={skillForm.email} onChange={e=>skillSet("email", e.target.value)} style={jobInput} />
           <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={skillForm.phone} onChange={e=>skillSet("phone", e.target.value)} style={jobInput} />
           <div style={jobLabel}>ABOUT ME</div><textarea placeholder="e.g. Hard worker, on time, can start now" value={skillForm.about} onChange={e=>skillSet("about", e.target.value)} style={{...jobInput, minHeight:"60px"}} />
-          <button onClick={postSkill} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$"}</button>
+          <button disabled={isSkillSaving} onClick={async()=>{ if(isSkillSaving) return; setIsSkillSaving(true); try{ await postSkill(); }finally{ setIsSkillSaving(false); } }} style={{width:"100%", background: isSkillSaving ? "#333" : "#D4AF37", color: isSkillSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isSkillSaving ? "wait" : "pointer"}}>{isSkillSaving ? "$ Saving $KILL$..." : (editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$")}</button>
         </div>)}
         {filteredSkills.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No $KILL$ yet.<br/>list YOUR$ Now 🛠️</div>}
         {filteredSkills.map((s:any)=>(<div key={s.id} style={{background:"#111", border: s.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
