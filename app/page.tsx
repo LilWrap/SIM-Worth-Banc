@@ -4155,9 +4155,9 @@ window.location.reload();
 <div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>This will mark it SOLD and remove it from $hop.<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowSoldConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
-<button disabled={isSoldSaving} onClick={async()=>{
-  if(isSoldSaving) return;
-  setIsSoldSaving(true);
+<button disabled={!!busy} onClick={async()=>{
+  if(busy) return;
+  setBusy("sold");
   try{
     if(deleteTargetId){
       const t = products.find((x:any)=>x.id===deleteTargetId);
@@ -4187,10 +4187,10 @@ window.location.reload();
       await loadFeed(); await loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
       alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
     }
-  }finally{
-    setIsSoldSaving(false);
+    }finally{
+    setBusy(null);
   }
-}} style={{flex:1, background: isSoldSaving ? "#333" : "#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor: isSoldSaving ? "wait" : "pointer"}}>{isSoldSaving ? "$ Saving $LIP..." : "SOLD ❌ DELETE"}</button>
+}} style={{flex:1, background: busy==="sold" ? "#333" : "#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor: busy==="sold" ? "wait" : "pointer"}}>{busy==="sold" ? (<span><DollarLoader /> Saving $LIP...</span>) : "SOLD ❌ DELETE"}</button>
 </div>
 </div>
 </div>
