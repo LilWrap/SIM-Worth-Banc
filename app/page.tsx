@@ -564,6 +564,14 @@ const DollarLoader = ()=>{
   useEffect(()=>{ const t = setInterval(()=> setN((v)=> v >= 5 ? 1 : v + 1), 250); return ()=> clearInterval(t); },[]);
   return (<span style={{color:"#D4AF37", fontWeight:"900", letterSpacing:"2px"}}>{"$".repeat(n)}</span>);
 };  
+const [isSoldSaving, setIsSoldSaving] = useState(false);
+const [isDeleteSaving, setIsDeleteSaving] = useState(false);
+const [isLoginSaving, setIsLoginSaving] = useState(false);
+const [isProofSaving, setIsProofSaving] = useState(false);
+const [isAddSaving, setIsAddSaving] = useState(false);
+const [isJobSaving, setIsJobSaving] = useState(false);
+const [isSkillSaving, setIsSkillSaving] = useState(false);
+const [isWithdrawSaving, setIsWithdrawSaving] = useState(false);  
 const [products, setProducts] = useState<Product[]>([]);
 const [profiles, setProfiles] = useState<any[]>([]);
 const [feedProducts, setFeedProducts] = useState<Product[]>([]);
@@ -2962,7 +2970,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
     <div style={{fontSize:"10px", color:"#D4AF37", marginBottom:"14px", textAlign:"center", border:"1px solid #222", padding:"6px", borderRadius:"8px"}}>🔐 WORTH PIN = Lock DOOR$ when Gate is Open.</div>
   </>
 )}
-<button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("login"); try{ await doLogin(); }finally{ setBusy(null); } }} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"14px", borderRadius:"12px", border:"none", cursor:"pointer"}}>{busy==="login" ? (<span><DollarLoader /> Logging in...</span>) : (authMode==="signup" ? "SIGN UP →" : "LOGIN →")}</button>
+<button disabled={isLoginSaving} onClick={async()=>{ if(isLoginSaving) return; setIsLoginSaving(true); try{ await doLogin(); }finally{ setIsLoginSaving(false); } }} style={{width:"100%", background: isLoginSaving ? "#333" : "#D4AF37", color: isLoginSaving ? "white" : "black", fontWeight:"900", padding:"14px", borderRadius:"12px", border:"none", cursor: isLoginSaving ? "wait" : "pointer"}}>{isLoginSaving ? "$ Logging in..." : (authMode==="signup" ? "SIGN UP →" : "LOGIN →")}</button>
 
 <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"16px"}}>
   <div style={{color:"#666", fontSize:"13px", cursor:"pointer"}} onClick={()=>setAuthMode(authMode==="signup"?"login":"signup")}>{authMode==="signup"?"Have account? Login":"No account? Sign Up"}</div>
@@ -4113,23 +4121,27 @@ window.location.reload();
 <div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>Are you sure you want to delete this item?<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowDeleteConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
-<button onClick={async()=>{
-  if(deleteTargetId){
-    const t = products.find((x:any)=>x.id===deleteTargetId);
-    const key = (t as any)?.drive_file_id || (t as any)?.img;
-    // 1. R2 first — same Edge Function as uploadToR2, action:"delete" in clever-endpoint
-    try{
-      const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
-    }catch(e){}
-    // 2. Then DB + local
-    await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
-    await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
-    await supabase.from("products").delete().eq("id", deleteTargetId);
-    setProducts(products.filter(x=>x.id!==deleteTargetId));
-    loadFeed(); setShowDeleteConfirm(false); setDeleteTargetId(null);
+<button disabled={isDeleteSaving} onClick={async()=>{
+  if(isDeleteSaving) return;
+  setIsDeleteSaving(true);
+  try{
+    if(deleteTargetId){
+      const t = products.find((x:any)=>x.id===deleteTargetId);
+      const key = (t as any)?.drive_file_id || (t as any)?.img;
+      try{
+        const { data:{session} } = await supabase.auth.getSession();
+        await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+      }catch(e){}
+      await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
+      await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
+      await supabase.from("products").delete().eq("id", deleteTargetId);
+      setProducts(products.filter(x=>x.id!==deleteTargetId));
+      loadFeed(); setShowDeleteConfirm(false); setDeleteTargetId(null);
+    }
+  }finally{
+    setIsDeleteSaving(false);
   }
-}} style={{flex:1, background:"#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor:"pointer"}}>YES, DELETE</button>
+}} style={{flex:1, background: isDeleteSaving ? "#333" : "#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isDeleteSaving ? "wait" : "pointer"}}>{isDeleteSaving ? "$ Deleting..." : "YES, DELETE"}</button>
 </div>
 </div>
 </div>
@@ -4143,42 +4155,46 @@ window.location.reload();
 <div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>This will mark it SOLD and remove it from $hop.<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowSoldConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
-<button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("sold"); try{
-  if(deleteTargetId){
-    const t = products.find((x:any)=>x.id===deleteTargetId);
-    const key = (t as any)?.drive_file_id || (t as any)?.img;
-    // 🧾 $LIP - TEXT ONLY, NO PIC - bulletproof, only existing columns bro
-    const slipItem:any = {
-  user_id: myId,
-  seller_handle: myHandle,
-  seller_name: displayNameOf(myHandle),
-  item: (t as any)?.title || "Item",
-  amount: Number((t as any)?.price || 0),
-  buyer_handle: "",
-  buyer_name: "",
-  date: new Date().toISOString(),
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-  expires_at: new Date(Date.now() + 3*24*60*60*1000).toISOString()
-};
-await supabase.from("shop_statement").insert(slipItem);
-    try{
-      const { data:{session} } = await supabase.auth.getSession();
-      await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
-    }catch(e){}
-    await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
-    await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
-    await supabase.from("products").delete().eq("id", deleteTargetId);
-    setProducts(products.filter(x=>x.id!==deleteTargetId));
-    await loadFeed(); await loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
-    alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
+<button disabled={isSoldSaving} onClick={async()=>{
+  if(isSoldSaving) return;
+  setIsSoldSaving(true);
+  try{
+    if(deleteTargetId){
+      const t = products.find((x:any)=>x.id===deleteTargetId);
+      const key = (t as any)?.drive_file_id || (t as any)?.img;
+      const slipItem:any = {
+        user_id: myId,
+        seller_handle: myHandle,
+        seller_name: displayNameOf(myHandle),
+        item: (t as any)?.title || "Item",
+        amount: Number((t as any)?.price || 0),
+        buyer_handle: "",
+        buyer_name: "",
+        date: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 3*24*60*60*1000).toISOString()
+      };
+      await supabase.from("shop_statement").insert(slipItem);
+      try{
+        const { data:{session} } = await supabase.auth.getSession();
+        await fetch("https://gmhtgfbfczgggcsldoky.supabase.co/functions/v1/clever-endpoint", {method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`}, body: JSON.stringify({action:"delete", key})});
+      }catch(e){}
+      await supabase.from("product_reactions").delete().eq("product_id", deleteTargetId);
+      await supabase.from("product_comments").delete().eq("product_id", deleteTargetId);
+      await supabase.from("products").delete().eq("id", deleteTargetId);
+      setProducts(products.filter(x=>x.id!==deleteTargetId));
+      await loadFeed(); await loadBanc(); setShowSoldConfirm(false); setDeleteTargetId(null);
+      alert("✅ Marked SOLD & Removed\n🧾 $LIP created - Auto-deletes in 3 days");
+    }
+  }finally{
+    setIsSoldSaving(false);
   }
-}} style={{flex:1, background:"#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor:"pointer"}}>SOLD ❌ DELETE</button>
+}} style={{flex:1, background: isSoldSaving ? "#333" : "#000000", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid white", fontWeight:"900", cursor: isSoldSaving ? "wait" : "pointer"}}>{isSoldSaving ? "$ Saving $LIP..." : "SOLD ❌ DELETE"}</button>
 </div>
 </div>
 </div>
 )}
-{busy && (<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", zIndex:999999, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center"}}><div style={{fontSize:"48px"}}><DollarLoader /></div><div style={{color:"white", fontWeight:"900", marginTop:"10px"}}>$1M Working...</div></div>)}  
 {view==="accounts" && (
 <div>
 {/* STICKY $TORE HEADER - everything sticks, only items scroll */}
@@ -4218,7 +4234,7 @@ await supabase.from("shop_statement").insert(slipItem);
 <label style={{width:"100%", background:"#222", padding:"12px", borderRadius:"10px", display:"block", textAlign:"center"}}>📷🎬🎵 Pick from Phone — Photo / Video / Music<input type="file" accept="image/*,video/*,audio/*" style={{display:"none"}} onChange={e=>setProofFile(e.target.files?.[0]||null)} /></label><div>{proofFile ? "Picked: "+proofFile.name : "No file picked yet"}</div>
 <div style={{display:"flex", gap:"8px", marginBottom:"8px"}}><select value={proofCat} onChange={e=>setProofCat(e.target.value)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px"}}>{["Music","Video","Art","Coding","Bricklayer","Sports","Cooking","Business"].map(c=><option key={c}>{c}</option>)}</select><select value={proofType} onChange={e=>setProofType(e.target.value)} style={{flex:1, background:"#222", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"10px"}}><option value="music">🎵 Music</option><option value="video">🎬 Video</option><option value="photo">📸 Photo / Art</option></select></div>
 <label style={{fontSize:"12px", color:"#888"}}><input type="checkbox" checked={proofFree} onChange={e=>setProofFree(e.target.checked)} /> Preview</label>
-<button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("proof"); try{ await uploadProofFromPhone(); }finally{ setBusy(null); } }} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"10px"}}>{busy==="proof" ? (<span><DollarLoader /> Uploading...</span>) : "⬆️ Upload in Worth Hub"}</button>
+<button disabled={isProofSaving} onClick={async()=>{ if(isProofSaving) return; setIsProofSaving(true); try{ await uploadProofFromPhone(); }finally{ setIsProofSaving(false); } }} style={{width:"100%", background: isProofSaving ? "#333" : "#D4AF37", color: isProofSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", marginTop:"10px", cursor: isProofSaving ? "wait" : "pointer"}}>{isProofSaving ? "$ Uploading..." : "⬆️ Upload in Worth Hub"}</button>
 <div style={{fontSize:"11px", color:"#888", marginTop:"6px"}}>Upload to Drive.</div></div>
 {/* ALL PROOF — Vault, all Drives */}
     <div style={{display:"flex", gap:"8px", overflowX:"auto", paddingBottom:"8px"}}>{["All", ...Array.from(new Set(worthProof.map((p:any)=>p.category||"Music")))].map((f:any)=>(<button key={f} onClick={()=>setStoreWorthFolder(f)} style={{whiteSpace:"nowrap", background: storeWorthFolder===f ? "#D4AF37" : "#222", color: storeWorthFolder===f ? "black" : "white", border:"none", padding:"8px 14px", borderRadius:"20px", fontWeight:"900", fontSize:"12px"}}>📁 {f} ({f==="All" ? worthProof.length : worthProof.filter((p:any)=>(p.category||"Music")===f).length})</button>))}</div>
@@ -4344,7 +4360,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           </div>
         </div>
       ))}
-      <div onClick={async()=>{ if(busy) return; setBusy("add"); try{ await addProduct(); }finally{ setBusy(null); } }} style={{background:"#0a0a0a", border:"2px dashed #D4AF37", borderRadius:"14px", height:"220px", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer"}}>{busy==="add" ? (<span><DollarLoader /></span>) : "+ Add"}</div>
+      <div onClick={async()=>{ if(isAddSaving) return; setIsAddSaving(true); try{ await addProduct(); }finally{ setIsAddSaving(false); } }} style={{background:"#0a0a0a", border:"2px dashed #D4AF37", borderRadius:"14px", height:"220px", display:"flex", alignItems:"center", justifyContent:"center", cursor: isAddSaving ? "wait" : "pointer"}}>{isAddSaving ? "$ Adding..." : "+ Add"}</div>
         </div></div>)}
      {/* ===== 💼 JOB$ PAGE - PUBLIC LIVE FEED - STICKY HEADER + STICKY SEARCH ===== */}
     {searchTab==="jobs" && storePage==="jobs" && (
@@ -4369,7 +4385,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={jobForm.phone} onChange={e=>jobSet("phone", e.target.value)} style={jobInput} />
           <div style={jobLabel}>JOB DESCRIPTION</div><textarea placeholder="What will they do? Hours? Start date?" value={jobForm.description} onChange={e=>jobSet("description", e.target.value)} style={{...jobInput, minHeight:"80px"}} />
           <div style={{fontSize:"11px", color:"#ff4444", fontWeight:"900", marginBottom:"10px"}}>⚠️ CHECK BEFORE YOU POST — NO EDIT AFTER POST. Expires in 7 days.</div>
-          <button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("job"); try{ await postJob(); }finally{ setBusy(null); } }} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{busy==="job" ? (<span><DollarLoader /> Posting Job...</span>) : "✅ PO$T JOB"}</button>
+          <button disabled={isJobSaving} onClick={async()=>{ if(isJobSaving) return; setIsJobSaving(true); try{ await postJob(); }finally{ setIsJobSaving(false); } }} style={{width:"100%", background: isJobSaving ? "#333" : "#D4AF37", color: isJobSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isJobSaving ? "wait" : "pointer"}}>{isJobSaving ? "$ Posting Job..." : "✅ PO$T JOB"}</button>
         </div>)}
         {filteredJobs.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No jobs yet bro.<br/>Be the first to post 💼</div>}
         {filteredJobs.map((j:any)=>(<div key={j.id} style={{background:"#111", border: j.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
@@ -4414,7 +4430,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={jobLabel}>EMAIL *</div><input placeholder="you@gmail.com" value={skillForm.email} onChange={e=>skillSet("email", e.target.value)} style={jobInput} />
           <div style={jobLabel}>PHONE / WHATSAPP</div><input placeholder="e.g. 082 123 4567" value={skillForm.phone} onChange={e=>skillSet("phone", e.target.value)} style={jobInput} />
           <div style={jobLabel}>ABOUT ME</div><textarea placeholder="e.g. Hard worker, on time, can start now" value={skillForm.about} onChange={e=>skillSet("about", e.target.value)} style={{...jobInput, minHeight:"60px"}} />
-          <button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("skill"); try{ await postSkill(); }finally{ setBusy(null); } }} style={{width:"100%", background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{busy==="skill" ? (<span><DollarLoader /> Saving $KILL$...</span>) : (editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$")}</button>
+          <button disabled={isSkillSaving} onClick={async()=>{ if(isSkillSaving) return; setIsSkillSaving(true); try{ await postSkill(); }finally{ setIsSkillSaving(false); } }} style={{width:"100%", background: isSkillSaving ? "#333" : "#D4AF37", color: isSkillSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isSkillSaving ? "wait" : "pointer"}}>{isSkillSaving ? "$ Saving $KILL$..." : (editingSkillId ? "💾 SAVE EDITED $KILL$" : "✅ LI$T MY $KILL$")}</button>
         </div>)}
         {filteredSkills.length===0 && <div style={{textAlign:"center", color:"#666", padding:"30px"}}>No $KILL$ yet.<br/>list YOUR$ Now 🛠️</div>}
         {filteredSkills.map((s:any)=>(<div key={s.id} style={{background:"#111", border: s.handle===myHandle ? "2px solid #D4AF37" : "1px solid #333", borderRadius:"16px", padding:"14px", marginBottom:"10px"}}>
@@ -4973,7 +4989,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
  {simBancBlock==="balance" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>💰 Balance</h2></div>
 <div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"20px", textAlign:"center"}}><div style={{color:"#aaa", fontSize:"11px"}}>AVAILABLE BALANCE — YOUR 75% ONLY</div><div style={{color:"white", fontSize:"32px", fontWeight:"900"}}>R{walletBalance.toFixed(2)}</div><div style={{color:"#888", fontSize:"11px", marginTop:"6px"}}>Lifetime earned: R{walletLifetime.toFixed(2)} • This month: R{walletMonth.toFixed(2)}</div><div style={{color:"#D4AF37", fontSize:"11px"}}>All money sits in Peach • Balance = what Peach owes you</div></div>
 {isAdmin && (<div style={{background:"#0a1a00", border:"1px solid #00ff88", borderRadius:"16px", padding:"16px", marginTop:"12px", textAlign:"center"}}><div style={{color:"#00ff88", fontSize:"11px"}}>🏛️ ADMIN — WORTH HUB 25% POT</div><div style={{color:"white", fontSize:"28px", fontWeight:"900"}}>R{adminPlatformBalance.toFixed(2)}</div><div style={{color:"#888", fontSize:"11px"}}>Sum of all 25% shares • Admin only</div></div>)}
-<div style={{display:"flex", gap:"10px", marginTop:"14px"}}><button onClick={()=>setSimBancBlock("statement")} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>🧾 View $tatement</button><button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("withdraw"); try{ await requestWithdraw(); }finally{ setBusy(null); } }} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{busy==="withdraw" ? (<span><DollarLoader /> Withdrawing...</span>) : "💸 Withdraw"}</button></div>
+<div style={{display:"flex", gap:"10px", marginTop:"14px"}}><button onClick={()=>setSimBancBlock("statement")} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>🧾 View $tatement</button><button disabled={isWithdrawSaving} onClick={async()=>{ if(isWithdrawSaving) return; setIsWithdrawSaving(true); try{ await requestWithdraw(); }finally{ setIsWithdrawSaving(false); } }} style={{flex:1, background: isWithdrawSaving ? "#333" : "#D4AF37", color: isWithdrawSaving ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isWithdrawSaving ? "wait" : "pointer"}}>{isWithdrawSaving ? "$ Withdrawing..." : "💸 Withdraw"}</button></div>
 <div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"10px"}}>Transfer from $IM Banc</div></div>)}
 {simBancBlock==="statement" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🧾 $tatement</h2><button onClick={downloadStatementPDF} style={{marginLeft:"auto", background:"#222", color:"white", border:"1px solid #D4AF37", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>⬇️ PDF</button></div>
 <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}><input placeholder="🔍 Search by handle / category" value={stmtSearch} onChange={e=>setStmtSearch(e.target.value)} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}/><select value={stmtFilter} onChange={e=>setStmtFilter(e.target.value)} style={{background:"#111", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"12px"}}><option value="all">All</option><option value="in">Received</option><option value="out">Withdrawn</option></select></div>
@@ -4984,7 +5000,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   {checkoutPage && (<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}><div style={{background:"#111", border:"2px solid #D4AF37", borderRadius:"20px", padding:"20px", width:"100%", maxWidth:"340px", textAlign:"center"}}>
 <div style={{fontSize:"32px"}}>🧾</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", margin:"8px 0"}}>Worth Hub Checkout</div>
 <div style={{textAlign:"left", background:"#222", borderRadius:"12px", padding:"12px", fontSize:"13px", color:"white"}}><div><b>Pay to:</b> {checkoutPage.creator_handle}</div><div><b>Page:</b> {checkoutPage.category}</div><div><b>Price:</b> R{Number(checkoutPage.price||0).toFixed(2)} / month</div><div style={{marginTop:"8px", color:"#888", fontSize:"11px"}}>Worth Hub (Pty) Ltd<br/>Checkout opens here</div><div style={{marginTop:"8px", color:"#00ff88", fontSize:"11px"}}>Creator gets 75% = R{(Number(checkoutPage.price||0)*0.75).toFixed(2)} • Worth Hub gets 25% = R{(Number(checkoutPage.price||0)*0.25).toFixed(2)}</div></div>
-<div style={{display:"flex", gap:"10px", marginTop:"16px"}}><button onClick={()=>setCheckoutPage(null)} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700"}}>Cancel</button><button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("pay"); try{ await confirmPeachPayV1(); }finally{ setBusy(null); } }} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>{busy==="pay" ? (<span><DollarLoader /> Paying...</span>) : ("💳 Pay R" + Number(checkoutPage.price||0).toFixed(2))}</button>
+<div style={{display:"flex", gap:"10px", marginTop:"16px"}}><button onClick={()=>setCheckoutPage(null)} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700"}}>Cancel</button><button onClick={confirmPeachPayV1} style={{flex:1, background:"#D4AF37", color:"black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900"}}>💳 Pay R{Number(checkoutPage.price||0).toFixed(2)}</button></div>
 </div></div>)}
 {showDriveGate && (<div style={{position:"fixed", inset:0, background:"#000", zIndex:999999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px", textAlign:"center"}}><div><div style={{fontSize:"40px"}}>💾</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px", margin:"10px 0"}}>Connect Your Drive First</div><div style={{color:"#888", fontSize:"13px", marginBottom:"16px"}}>Signup = Gmail + Drive permission.<br/>Your Drive = Your $torage.<br/>Your Files.</div><button onClick={()=>connectDriveAuto(1, email)} style={{background:"#D4AF37", color:"black", padding:"14px 22px", borderRadius:"12px", border:"none", fontWeight:"900"}}>✅ Connect Drive 1 — {email}</button><div style={{color:"#888", fontSize:"11px", marginTop:"10px"}}>Allow Worth Hub $torage Acsess.</div><button onClick={()=>setView("feed")} style={{background:"#222", color:"white", padding:"12px 20px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", marginTop:"10px", width:"100%"}}>Skip for now — Browse Only</button></div></div>)}
         {nowPlaying && nowPlaying.id && getLiveDriveUrl(nowPlaying) && (<div style={{position:"fixed", top:0, left:0, right:0, height:"50vh", background:"rgba(0,0,0,0.95)", zIndex:999999, display:"flex", flexDirection:"column", padding:"16px", borderBottom:"2px solid #D4AF37", overflow:"auto"}}>
@@ -5339,4 +5355,3 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>
 );
 }
-  }
