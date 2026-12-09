@@ -5339,3 +5339,4 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>
 );
 }
+  }
