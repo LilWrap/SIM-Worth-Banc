@@ -4121,9 +4121,9 @@ window.location.reload();
 <div style={{color:"#aaa", fontSize:"13px", marginBottom:"24px"}}>Are you sure you want to delete this item?<br/>This cannot be undone.</div>
 <div style={{display:"flex", gap:"12px"}}>
 <button onClick={()=>{ setShowDeleteConfirm(false); setDeleteTargetId(null); }} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"700", cursor:"pointer"}}>Cancel</button>
-<button disabled={isDeleteSaving} onClick={async()=>{
-  if(isDeleteSaving) return;
-  setIsDeleteSaving(true);
+<button disabled={!!busy} onClick={async()=>{
+  if(busy) return;
+  setBusy("delete");
   try{
     if(deleteTargetId){
       const t = products.find((x:any)=>x.id===deleteTargetId);
@@ -4138,10 +4138,10 @@ window.location.reload();
       setProducts(products.filter(x=>x.id!==deleteTargetId));
       loadFeed(); setShowDeleteConfirm(false); setDeleteTargetId(null);
     }
-  }finally{
-    setIsDeleteSaving(false);
+    }finally{
+    setBusy(null);
   }
-}} style={{flex:1, background: isDeleteSaving ? "#333" : "#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: isDeleteSaving ? "wait" : "pointer"}}>{isDeleteSaving ? "$ Deleting..." : "YES, DELETE"}</button>
+}} style={{flex:1, background: busy==="delete" ? "#333" : "#ff4444", color:"white", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: busy==="delete" ? "wait" : "pointer"}}>{busy==="delete" ? (<span><DollarLoader /> Deleting...</span>) : "YES, DELETE"}</button>
 </div>
 </div>
 </div>
