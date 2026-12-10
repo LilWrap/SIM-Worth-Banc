@@ -100,10 +100,10 @@ function HeaderTop({ avatarPreview, totalWorth, onAvatarClick, myHandle, display
 <div onClick={()=>{ if(onAddressBookClick) onAddressBookClick(); }} style={{marginTop:"5px", border:"1px solid gold", color:"gold", padding:"4px 10px", borderRadius:"20px", fontSize:"10px", cursor:"pointer", background: "#1a1a00"}}>Addre$$</div>
         </div>
       </div>
-      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginTop:"10px", padding:"0 4px"}}>
-        <button onClick={onCountClick} style={{flex:1, background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer", textAlign:"center"}}>🧮 Count</button>
-        <div onClick={onSettingsClick} style={{flex:1, background:"black", border:"1px solid gold", color:"gold", fontSize:"11px", padding:"6px 12px", borderRadius:"20px", fontWeight:"900", cursor:"pointer", textAlign:"center", whiteSpace:"nowrap"}}>$IM Worth ⚙️</div>
-        <button onClick={onNotesClick} style={{flex:1, background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer", textAlign:"center"}}>📝 Notes</button>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"stretch", gap:"8px", marginTop:"10px", padding:"0 4px"}}>
+        <button onClick={onCountClick} style={{flex:1, background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:"6px", lineHeight:"1.1", textAlign:"center"}}><span style={{fontSize:"24px"}}>🧮</span><span>Count</span></button>
+        <div onClick={onSettingsClick} style={{flex:1, background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:"6px", lineHeight:"1.1", textAlign:"center"}}><span style={{fontSize:"24px"}}>⚙️</span><span>$IM<br/>Worth</span></div>
+        <button onClick={onNotesClick} style={{flex:1, background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:"6px", lineHeight:"1.1", textAlign:"center"}}><span style={{fontSize:"24px"}}>📝</span><span>Note</span></button>
       </div>
     </div>
   );
