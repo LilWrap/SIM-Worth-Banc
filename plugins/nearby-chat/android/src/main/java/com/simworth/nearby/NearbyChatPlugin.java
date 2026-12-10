@@ -39,8 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
         )
     }
 )
-public class NearbyChatPlugin extends Plugin
-    implements EndpointDiscoveryCallback, ConnectionLifecycleCallback, PayloadCallback {
+public class NearbyChatPlugin extends Plugin {
 
     // MUST stay same on ALL phones, or they never find each other
     private static final String SERVICE_ID = "com.simworth.nearby";
@@ -50,6 +49,80 @@ public class NearbyChatPlugin extends Plugin
     private ConnectionsClient client;
     private String localHandle = "user";
     private final ConcurrentHashMap<String, String> endpointHandles = new ConcurrentHashMap<>();
+
+    // FIX: These are ABSTRACT CLASSES in play-services-nearby:19.2.0, NOT interfaces.
+    // Java CANNOT "implements" them, and CANNOT "extends" 3 classes at once.
+    // So we make 3 SEPARATE callback objects instead of "implements ... , ... , ..."
+    private final EndpointDiscoveryCallback discoveryCallback = new EndpointDiscoveryCallback() {
+        @Override
+        public void onEndpointFound(String endpointId, DiscoveredEndpointInfo info) {
+            endpointHandles.put(endpointId, info.getEndpointName());
+            JSObject ret = new JSObject();
+            ret.put("endpointId", endpointId);
+            ret.put("handle", info.getEndpointName());
+            notifyListeners("onPeerFound", ret);
+        }
+
+        @Override
+        public void onEndpointLost(String endpointId) {
+            JSObject ret = new JSObject();
+            ret.put("endpointId", endpointId);
+            notifyListeners("onPeerLost", ret);
+        }
+    };
+
+    private final ConnectionLifecycleCallback connectionCallback = new ConnectionLifecycleCallback() {
+        @Override
+        public void onConnectionInitiated(String endpointId, ConnectionInfo info) {
+            endpointHandles.put(endpointId, info.getEndpointName());
+            if (client != null) client.acceptConnection(endpointId, payloadCallback);
+        }
+
+        @Override
+        public void onConnectionResult(String endpointId, ConnectionResolution result) {
+            if (result.getStatus().isSuccess()) {
+                JSObject ret = new JSObject();
+                ret.put("endpointId", endpointId);
+                ret.put("handle", endpointHandles.getOrDefault(endpointId, ""));
+                notifyListeners("onConnected", ret);
+            } else {
+                JSObject ret = new JSObject();
+                ret.put("endpointId", endpointId);
+                ret.put("status", result.getStatus().getStatusCode());
+                notifyListeners("onConnectionFailed", ret);
+            }
+        }
+
+        @Override
+        public void onDisconnected(String endpointId) {
+            String h = endpointHandles.getOrDefault(endpointId, "");
+            endpointHandles.remove(endpointId);
+            JSObject ret = new JSObject();
+            ret.put("endpointId", endpointId);
+            ret.put("handle", h);
+            notifyListeners("onDisconnected", ret);
+        }
+    };
+
+    private final PayloadCallback payloadCallback = new PayloadCallback() {
+        @Override
+        public void onPayloadReceived(String endpointId, Payload payload) {
+            if (payload.getType() != Payload.Type.BYTES) return;
+            byte[] bytes = payload.asBytes();
+            if (bytes == null) return;
+            String text = new String(bytes, StandardCharsets.UTF_8);
+            JSObject ret = new JSObject();
+            ret.put("endpointId", endpointId);
+            ret.put("fromHandle", endpointHandles.getOrDefault(endpointId, ""));
+            ret.put("text", text);
+            notifyListeners("onMessage", ret);
+        }
+
+        @Override
+        public void onPayloadTransferUpdate(String endpointId, PayloadTransferUpdate update) {
+            // Byte payload delivery is complete when remote side receives it.
+        }
+    };
 
     @PluginMethod
     public void start(PluginCall call) {
@@ -77,9 +150,11 @@ public class NearbyChatPlugin extends Plugin
         AdvertisingOptions advertising = new AdvertisingOptions.Builder().setStrategy(STRATEGY).build();
         DiscoveryOptions discovery = new DiscoveryOptions.Builder().setStrategy(STRATEGY).build();
 
-        client.startAdvertising(localHandle, SERVICE_ID, this, advertising)
+        // FIX: pass connectionCallback, NOT "this"
+        client.startAdvertising(localHandle, SERVICE_ID, connectionCallback, advertising)
             .addOnFailureListener(e -> call.reject("Nearby advertise failed: " + e.getMessage()));
-        client.startDiscovery(SERVICE_ID, this, discovery)
+        // FIX: pass discoveryCallback, NOT "this"
+        client.startDiscovery(SERVICE_ID, discoveryCallback, discovery)
             .addOnFailureListener(e -> call.reject("Nearby discovery failed: " + e.getMessage()))
             .addOnSuccessListener(v -> {
                 JSObject ret = new JSObject();
@@ -97,7 +172,9 @@ public class NearbyChatPlugin extends Plugin
             return;
         }
         if (client == null) client = Nearby.getConnectionsClient(getContext());
-        client.requestConnection(localHandle, endpointId, this)
+        // FIX: 19.2.0 wants byte[] endpointInfo, NOT String - use getBytes()
+        // FIX: pass connectionCallback, NOT "this"
+        client.requestConnection(localHandle.getBytes(StandardCharsets.UTF_8), endpointId, connectionCallback)
             .addOnSuccessListener(v -> {
                 JSObject ret = new JSObject();
                 ret.put("requested", true);
@@ -140,73 +217,5 @@ public class NearbyChatPlugin extends Plugin
         JSObject ret = new JSObject();
         ret.put("stopped", true);
         call.resolve(ret);
-    }
-
-    // ===== Discovery =====
-    @Override
-    public void onEndpointFound(String endpointId, DiscoveredEndpointInfo info) {
-        endpointHandles.put(endpointId, info.getEndpointName());
-        JSObject ret = new JSObject();
-        ret.put("endpointId", endpointId);
-        ret.put("handle", info.getEndpointName());
-        notifyListeners("onPeerFound", ret);
-    }
-
-    @Override
-    public void onEndpointLost(String endpointId) {
-        JSObject ret = new JSObject();
-        ret.put("endpointId", endpointId);
-        notifyListeners("onPeerLost", ret);
-    }
-
-    // ===== Connection =====
-    @Override
-    public void onConnectionInitiated(String endpointId, ConnectionInfo info) {
-        endpointHandles.put(endpointId, info.getEndpointName());
-        if (client != null) client.acceptConnection(endpointId, this);
-    }
-
-    @Override
-    public void onConnectionResult(String endpointId, ConnectionResolution result) {
-        if (result.getStatus().isSuccess()) {
-            JSObject ret = new JSObject();
-            ret.put("endpointId", endpointId);
-            ret.put("handle", endpointHandles.getOrDefault(endpointId, ""));
-            notifyListeners("onConnected", ret);
-        } else {
-            JSObject ret = new JSObject();
-            ret.put("endpointId", endpointId);
-            ret.put("status", result.getStatus().getStatusCode());
-            notifyListeners("onConnectionFailed", ret);
-        }
-    }
-
-    @Override
-    public void onDisconnected(String endpointId) {
-        String h = endpointHandles.getOrDefault(endpointId, "");
-        endpointHandles.remove(endpointId);
-        JSObject ret = new JSObject();
-        ret.put("endpointId", endpointId);
-        ret.put("handle", h);
-        notifyListeners("onDisconnected", ret);
-    }
-
-    // ===== Messages / Game moves =====
-    @Override
-    public void onPayloadReceived(String endpointId, Payload payload) {
-        if (payload.getType() != Payload.Type.BYTES) return;
-        byte[] bytes = payload.asBytes();
-        if (bytes == null) return;
-        String text = new String(bytes, StandardCharsets.UTF_8);
-        JSObject ret = new JSObject();
-        ret.put("endpointId", endpointId);
-        ret.put("fromHandle", endpointHandles.getOrDefault(endpointId, ""));
-        ret.put("text", text);
-        notifyListeners("onMessage", ret);
-    }
-
-    @Override
-    public void onPayloadTransferUpdate(String endpointId, PayloadTransferUpdate update) {
-        // Byte payload delivery is complete when remote side receives it.
     }
 }
