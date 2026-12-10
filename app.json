@@ -15,7 +15,7 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#000000"
       },
-      "package": "com.bigwrapper.simworth"
+      "package": "com.simworth.app"
     },
     "web": {
       "favicon": "./assets/icon.png"
