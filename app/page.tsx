@@ -4035,32 +4035,31 @@ window.location.reload();
         </div>
       </div>
       {showWorthBox && (
-        <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:60, maxHeight:"40dvh", overflowY:"auto", boxShadow:"0 10px 30px rgba(0,0,0,0.9)", background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px"}}>
-          <div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>{hideWorth ? "$ ****" : `$ ${totalWorthUSD.toFixed(2)}`}</div></div>
-          <div style={{display:"flex", gap:"8px"}}>
-            <div onClick={()=>setView("offers")} style={{cursor:"pointer", textAlign:"right", background: myOffersCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"6px 12px", borderRadius:"10px"}}>
-              <div style={{color:"#E8E8E8", fontSize:"10px"}}>OFFER$ {myOffersCount>0 && "🟢"}</div>
-              <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px"}}>{myOffersCount}</div>
-            </div>
-            <div onClick={()=>setView("notifications")} style={{cursor:"pointer", textAlign:"center", background: notifCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"6px 12px", borderRadius:"10px", position:"relative", minWidth:"52px"}}>
-              <div style={{color:"#E8E8E8", fontSize:"10px"}}>NOTIFS</div>
-              <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px"}}>🔔{notifCount>0 && <span style={{position:"absolute", top:"-6px", right:"-4px", background:"red", color:"white", fontSize:"10px", padding:"1px 6px", borderRadius:"10px", fontWeight:"900"}}>{notifCount}</span>}</div>
-            </div>
+        <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:60, maxHeight:"40dvh", overflowY:"auto", boxShadow:"0 10px 30px rgba(0,0,0,0.9)", background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", alignItems:"center"}}>
+          <div style={{width:"28px", flexShrink:0}}></div>
+          <div style={{flex:1, textAlign:"center"}}>
+            <div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET WORTH</div>
+            <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"26px"}}>{hideWorth ? "$ ****" : `$ ${totalWorthUSD.toFixed(2)}`}</div>
           </div>
+          <div style={{width:"28px", flexShrink:0}}></div>
         </div>
       )}
     </div>
-    <div style={{margin:"0 15px 6px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px 14px", position:"relative", overflow:"visible"}}>
-      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
-        <div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"12px"}}>ABOUT ME</div>
-        <div style={{display:"flex", gap:"8px", alignItems:"center"}}>
-          {editingBio ? (<><div onClick={saveBio} style={{color:"black", background:"#D4AF37", fontSize:"12px", cursor:"pointer", border:"1px solid #D4AF37", padding:"4px 10px", borderRadius:"12px", fontWeight:"900"}}>Save ✓</div><div onClick={()=>setEditingBio(false)} style={{color:"white", fontSize:"12px", cursor:"pointer", border:"1px solid #333", padding:"4px 10px", borderRadius:"12px"}}>Cancel</div></>) : (<div onClick={()=>{ setShowAboutBox(true); setEditingBio(true); }} style={{color:"#D4AF37", fontSize:"12px", cursor:"pointer", border:"1px solid #D4AF37", padding:"4px 10px", borderRadius:"12px"}}>Edit Profile ✏️</div>)}
-          <div onClick={handleLogout} style={{color:"#ff4444", fontSize:"12px", cursor:"pointer", border:"1px solid #ff4444", padding:"4px 10px", borderRadius:"12px"}}>Logout ⎋</div>
+    <div style={{margin:"0 15px 6px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px 8px", position:"relative", overflow:"visible"}}>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"4px", flexWrap:"nowrap"}}>
+        <div style={{display:"flex", gap:"4px", alignItems:"center", flexShrink:0}}>
+          <div onClick={()=>setView("offers")} style={{cursor:"pointer", textAlign:"center", background: myOffersCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"3px 7px", borderRadius:"12px", fontSize:"10px", color:"#D4AF37", fontWeight:"900", whiteSpace:"nowrap"}}>OFFER$ {myOffersCount>0 && "🟢"} {myOffersCount}</div>
+          <div onClick={()=>setView("notifications")} style={{cursor:"pointer", textAlign:"center", background: notifCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"3px 7px", borderRadius:"12px", fontSize:"10px", color:"#D4AF37", fontWeight:"900", whiteSpace:"nowrap", position:"relative"}}>NOTIF$ 🔔{notifCount>0 && <span style={{position:"absolute", top:"-6px", right:"-4px", background:"red", color:"white", fontSize:"10px", padding:"1px 6px", borderRadius:"10px", fontWeight:"900"}}>{notifCount}</span>}</div>
+        </div>
+        <div style={{display:"flex", gap:"4px", alignItems:"center", flexShrink:0}}>
+          {editingBio ? (<><div onClick={saveBio} style={{color:"black", background:"#D4AF37", fontSize:"10px", cursor:"pointer", border:"1px solid #D4AF37", padding:"3px 7px", borderRadius:"12px", fontWeight:"900", whiteSpace:"nowrap"}}>Save ✓</div><div onClick={()=>setEditingBio(false)} style={{color:"white", fontSize:"10px", cursor:"pointer", border:"1px solid #333", padding:"3px 7px", borderRadius:"12px", whiteSpace:"nowrap"}}>Cancel</div></>) : (<div onClick={()=>{ setShowAboutBox(true); setEditingBio(true); }} style={{color:"#D4AF37", fontSize:"10px", cursor:"pointer", border:"1px solid #D4AF37", padding:"3px 7px", borderRadius:"12px", whiteSpace:"nowrap"}}>Edit Profile ✏️</div>)}
+          <div onClick={handleLogout} style={{color:"#ff4444", fontSize:"10px", cursor:"pointer", border:"1px solid #ff4444", padding:"3px 7px", borderRadius:"12px", whiteSpace:"nowrap"}}>Logout ⎋</div>
           <div onClick={()=>setShowAboutBox(!showAboutBox)} style={{color:"#D4AF37", fontSize:"14px", cursor:"pointer", fontWeight:"900"}}>{showAboutBox ? "▲" : "▼"}</div>
         </div>
       </div>
       {showAboutBox && (
         <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:60, maxHeight:"40dvh", overflowY:"auto", boxShadow:"0 10px 30px rgba(0,0,0,0.9)", background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px"}}>
+          <div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"12px"}}>ABOUT ME</div>
           {editingBio ? (
             <div style={{marginTop:"10px"}}>
               <input value={bio} onChange={e=>setBio(e.target.value)} placeholder="Bio" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
