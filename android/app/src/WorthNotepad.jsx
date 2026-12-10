@@ -55,7 +55,7 @@ export default function WorthNotepad({ userId }) {
         if (data) {
           setNotes(prev => prev.map(n => n.id === activeId ? data : n));
           setActiveId(data.id);
-          localStorage.setItem("worth_notes_offline", JSON.stringify(prev => prev));
+          // already saved above, do not overwrite with function
           loadNotes();
         }
       }
