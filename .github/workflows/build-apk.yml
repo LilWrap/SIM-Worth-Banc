@@ -30,8 +30,7 @@ jobs:
           npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.0.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
           test -f plugins/nearby-chat/package.json || { echo "ERROR: plugins/nearby-chat/package.json missing"; exit 1; }
           grep -Fq "play-services-nearby:19.2.0" plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat must remain on play-services-nearby:19.2.0"; exit 1; }
-          npm install ./plugins/nearby-chat || true
-                    # Build NearbyChat ONLY - subshell so we NEVER get stuck in plugin folder
+          # Build NearbyChat ONLY - subshell so we NEVER get stuck in plugin folder
           # -p tsconfig.json + include ["src"] = tsc ONLY compiles plugins/nearby-chat/src, NOT app/page.tsx
           (cd plugins/nearby-chat && npm install && npx tsc -p tsconfig.json --skipLibCheck || echo "NearbyChat tsc skipped - JS fallback used") || true
           # ALWAYS back in repo root for next checks
@@ -39,10 +38,23 @@ jobs:
           ls capacitor.config.json || { echo "ERROR: capacitor.config.json missing in ROOT"; exit 1; }
           if [ ! -f capacitor.config.json ]; then echo "ERROR: capacitor.config.json missing"; exit 1; fi
           if ! grep -q '"appId"' capacitor.config.json; then echo "ERROR: capacitor.config.json missing appId"; exit 1; fi
-          if [ ! -f android/app/src/main/java/com/simworth/app/MainActivity.java ]; then
+          # Install plugin AFTER tsc so dist/ exists
+          npm install ./plugins/nearby-chat || true
+          # Backup custom files BEFORE cap add wipes them
+          mkdir -p /tmp/simbackup
+          cp android/app/src/main/java/com/simworth/app/MainActivity.java /tmp/simbackup/MainActivity.java 2>/dev/null || true
+          cp android/app/src/main/AndroidManifest.xml /tmp/simbackup/AndroidManifest.xml 2>/dev/null || true
+          cp android/variables.gradle /tmp/simbackup/variables.gradle 2>/dev/null || true
+          # If gradlew missing, android project is incomplete - RECREATE it
+          if [ ! -f android/gradlew ]; then
             rm -rf android
             npx cap add android
           fi
+          # Restore custom files AFTER cap add
+          mkdir -p android/app/src/main/java/com/simworth/app
+          cp /tmp/simbackup/MainActivity.java android/app/src/main/java/com/simworth/app/MainActivity.java 2>/dev/null || true
+          cp /tmp/simbackup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml 2>/dev/null || true
+          cp /tmp/simbackup/variables.gradle android/variables.gradle 2>/dev/null || true
           npx cap sync android
           echo "=== FORCING CUSTOM ICON ==="
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
@@ -60,6 +72,7 @@ jobs:
           ls -lh android/app/src/main/res/mipmap-xxxhdpi/ || true
           sed -i "s/kotlin_version = .*/kotlin_version = '1.8.22'/" android/variables.gradle || true
           cd android
+          ls -lh gradlew || { echo "ERROR: gradlew still missing after cap add"; exit 1; }
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
       - name: Upload APK
