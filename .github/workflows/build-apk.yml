@@ -41,20 +41,20 @@ jobs:
           # Install plugin AFTER tsc so dist/ exists
           npm install ./plugins/nearby-chat || true
           # Backup custom files BEFORE cap add wipes them
+          # DO NOT backup variables.gradle - old one is missing androidxCoordinatorLayoutVersion and breaks Capacitor 7
           mkdir -p /tmp/simbackup
           cp android/app/src/main/java/com/simworth/app/MainActivity.java /tmp/simbackup/MainActivity.java 2>/dev/null || true
           cp android/app/src/main/AndroidManifest.xml /tmp/simbackup/AndroidManifest.xml 2>/dev/null || true
-          cp android/variables.gradle /tmp/simbackup/variables.gradle 2>/dev/null || true
           # If gradlew missing, android project is incomplete - RECREATE it
           if [ ! -f android/gradlew ]; then
             rm -rf android
             npx cap add android
           fi
           # Restore custom files AFTER cap add
+          # DO NOT restore variables.gradle - let cap add create fresh Capacitor 7 one
           mkdir -p android/app/src/main/java/com/simworth/app
           cp /tmp/simbackup/MainActivity.java android/app/src/main/java/com/simworth/app/MainActivity.java 2>/dev/null || true
           cp /tmp/simbackup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml 2>/dev/null || true
-          cp /tmp/simbackup/variables.gradle android/variables.gradle 2>/dev/null || true
           npx cap sync android
           echo "=== FORCING CUSTOM ICON ==="
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
