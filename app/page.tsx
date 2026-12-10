@@ -87,12 +87,8 @@ function HeaderTop({ avatarPreview, totalWorth, onAvatarClick, myHandle, display
         <div style={{textAlign:"center"}}>
           <img src="/sim_banc.png" onClick={handlePayMe} style={{width:"85px", height:"85px", objectFit:"contain", cursor:"pointer"}} alt="banc"/>
           <div onClick={handlePayMe} style={{marginTop:"5px", border:"1px solid gold", color:"gold", padding:"4px 10px", borderRadius:"20px", fontSize:"10px", cursor:"pointer", background: payHandle || payLink ? "#1a1a00" : "black"}}>{isMyProfile ? "$IM ₿anc" : "Pay Me"}</div>
-          <div style={{marginTop:"14px", overflow:"visible", paddingBottom:"4px"}}>
-            <button onClick={onCountClick} style={{background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer"}}>🧮 Count</button>
-          </div>
         </div>
         <div style={{textAlign:"center", display:"flex", flexDirection:"column", alignItems:"center", position:"relative"}}>
-          <div onClick={onSettingsClick} style={{background:"black", border:"1px solid gold", color:"gold", fontSize:"8px", padding:"3px 8px", borderRadius:"20px", fontWeight:"900", marginBottom:"6px", cursor:"pointer"}}>$IM Worth ⚙️</div>
           <div style={{position:"relative"}}>
   <img src={avatarPreview} onClick={onAvatarClick} style={{width:"95px", height:"95px", borderRadius:"50%", border:"3px solid gold", objectFit:"cover", cursor:"pointer", filter: profileStatus==="sold" ? "grayscale(60%)" : "none"}} alt="avatar"/>
   <div style={{position:"absolute", bottom:"-8px", left:"50%", transform:"translateX(-50%)", background: badge.bg, color: badge.color, fontSize:"7px", fontWeight:"900", padding:"3px 8px", borderRadius:"12px", whiteSpace:"nowrap", border:"1px solid #222"}}>{badge.text}</div>
@@ -102,10 +98,12 @@ function HeaderTop({ avatarPreview, totalWorth, onAvatarClick, myHandle, display
         <div style={{textAlign:"center"}}>
           <img src="/sim_maps.png" onClick={()=>{ if(onAddressBookClick) onAddressBookClick(); }} style={{width:"85px", height:"85px", objectFit:"contain", cursor:"pointer"}} alt="maps"/>
 <div onClick={()=>{ if(onAddressBookClick) onAddressBookClick(); }} style={{marginTop:"5px", border:"1px solid gold", color:"gold", padding:"4px 10px", borderRadius:"20px", fontSize:"10px", cursor:"pointer", background: "#1a1a00"}}>Addre$$</div>
-          <div style={{marginTop:"14px", overflow:"visible", paddingBottom:"4px"}}>
-            <button onClick={onNotesClick} style={{background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer"}}>📝 Notes</button>
-          </div>
         </div>
+      </div>
+      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginTop:"10px", padding:"0 4px"}}>
+        <button onClick={onCountClick} style={{flex:1, background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer", textAlign:"center"}}>🧮 Count</button>
+        <div onClick={onSettingsClick} style={{flex:1, background:"black", border:"1px solid gold", color:"gold", fontSize:"11px", padding:"6px 12px", borderRadius:"20px", fontWeight:"900", cursor:"pointer", textAlign:"center", whiteSpace:"nowrap"}}>$IM Worth ⚙️</div>
+        <button onClick={onNotesClick} style={{flex:1, background:"#111", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900", cursor:"pointer", textAlign:"center"}}>📝 Notes</button>
       </div>
     </div>
   );
@@ -4007,7 +4005,7 @@ window.location.reload();
 )}
 
 {view==="profile" && (
-<div style={{height:"100dvh", display:"flex", flexDirection:"column", overflow:"hidden", background:"black"}}>
+<div style={{position:"fixed", inset:0, height:"100dvh", maxHeight:"100dvh", display:"flex", flexDirection:"column", overflow:"hidden", overscrollBehavior:"none", touchAction:"pan-x", background:"black"}}>
   <div style={{height:"30dvh", flexShrink:0, flexGrow:0, overflow:"hidden", background:"black", borderBottom:"1px solid #222", position:"relative", zIndex:20}}>
     {coverSwapped ? (<ProfileCoverBlock />) : (
       <div style={{height:"168px", overflow:"visible"}}><HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} myUserId={myId} myHandle={email?.split("@")[0] || "user"} displayName={displayNameOf(myHandle)} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} onAvatarClick={()=>openImageModal(avatarPreview, {handle: email?.split("@")[0] || "user", bio: bio, isMine:true, profile_status: profileStatus})} onSettingsClick={()=>setView("settings")} onCountClick={()=>setShowCalculator(true)} onNotesClick={()=>setShowNotes(true)} skills={skills} isMyProfile={true} onBancClick={() => { if(askPinForRoom("Banc", lockBanc)) setView("simBanc"); }} onAddressBookClick={async()=>{ await loadAddressBook(); setBookTab("recent"); setShowAddressBook(true); }} /></div>
@@ -4024,7 +4022,7 @@ window.location.reload();
       <div><span style={{fontWeight:"900"}}>{leaderFollows.filter((f:any)=>f.follower_handle===myHandle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leaders</span></div>
       <div><span style={{fontWeight:"900", color:"#00ff88"}}>{new Set([...follows.filter((f:any)=>f.following_handle===myHandle).map((f:any)=>f.follower_handle), ...buyerFollows.filter((f:any)=>f.following_handle===myHandle).map((f:any)=>f.follower_handle)]).size}</span><span style={{color:"#888", fontSize:"12px"}}> Supporters</span></div>
     </div>
-    <div style={{padding:"0 15px 4px 15px"}}>
+    <div style={{padding:"0 15px 4px 15px", position:"relative", overflow:"visible"}}>
       <div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", alignItems:"center"}}>
         <div style={{width:"28px", flexShrink:0}}></div>
         <div onClick={()=>setShowWorthBox(!showWorthBox)} style={{flex:1, cursor:"pointer", textAlign:"center"}}>
@@ -4037,7 +4035,7 @@ window.location.reload();
         </div>
       </div>
       {showWorthBox && (
-        <div style={{position:"absolute", top:"100%", left:"15px", right:"15px", zIndex:50, background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px"}}>
+        <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:60, maxHeight:"40dvh", overflowY:"auto", boxShadow:"0 10px 30px rgba(0,0,0,0.9)", background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px"}}>
           <div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>{hideWorth ? "$ ****" : `$ ${totalWorthUSD.toFixed(2)}`}</div></div>
           <div style={{display:"flex", gap:"8px"}}>
             <div onClick={()=>setView("offers")} style={{cursor:"pointer", textAlign:"right", background: myOffersCount>0 ? "#1a1a00" : "transparent", border:"1px solid #D4AF37", padding:"6px 12px", borderRadius:"10px"}}>
@@ -4052,7 +4050,7 @@ window.location.reload();
         </div>
       )}
     </div>
-    <div style={{margin:"0 15px 6px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px 14px"}}>
+    <div style={{margin:"0 15px 6px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px 14px", position:"relative", overflow:"visible"}}>
       <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
         <div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"12px"}}>ABOUT ME</div>
         <div style={{display:"flex", gap:"8px", alignItems:"center"}}>
@@ -4062,7 +4060,7 @@ window.location.reload();
         </div>
       </div>
       {showAboutBox && (
-        <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:50, background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px"}}>
+        <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:60, maxHeight:"40dvh", overflowY:"auto", boxShadow:"0 10px 30px rgba(0,0,0,0.9)", background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px"}}>
           {editingBio ? (
             <div style={{marginTop:"10px"}}>
               <input value={bio} onChange={e=>setBio(e.target.value)} placeholder="Bio" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
@@ -4079,8 +4077,8 @@ window.location.reload();
             </div>
           ) : (
             <div>
-              <div style={{color:"white", fontSize:"13px", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflowY:"auto", maxHeight:"80px"}}>{bio}</div>
-              <div style={{color:"#888", fontSize:"11px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflowY:"auto", maxHeight:"60px"}}>{about}</div>
+              <div style={{color:"white", fontSize:"13px", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflow:"hidden", maxHeight:"none", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical"}}>{bio}</div>
+              <div style={{color:"#888", fontSize:"11px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflow:"hidden", maxHeight:"none", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical"}}>{about}</div>
               <div style={{display:"flex", gap:"6px", marginTop:"10px", flexWrap:"wrap", alignItems:"center"}}>
                 <span style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900", whiteSpace:"nowrap"}}>📅 Joined {fmtDate(profiles.find((p:any)=>p.handle===myHandle)?.created_at || authCreatedAt)}</span>
                 <button onClick={()=>setProfileStatusDirect("free")} style={{background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"none", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900"}}>FREE</button>
