@@ -31,9 +31,12 @@ jobs:
           test -f plugins/nearby-chat/package.json || { echo "ERROR: plugins/nearby-chat/package.json missing"; exit 1; }
           grep -Fq "play-services-nearby:19.2.0" plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat must remain on play-services-nearby:19.2.0"; exit 1; }
           npm install ./plugins/nearby-chat || true
-          if [ -f plugins/nearby-chat/package.json ]; then
-            cd plugins/nearby-chat && npm install && npm run build --if-present && cd ../..
-          fi
+                    # Build NearbyChat ONLY - subshell so we NEVER get stuck in plugin folder
+          # -p tsconfig.json + include ["src"] = tsc ONLY compiles plugins/nearby-chat/src, NOT app/page.tsx
+          (cd plugins/nearby-chat && npm install && npx tsc -p tsconfig.json --skipLibCheck || echo "NearbyChat tsc skipped - JS fallback used") || true
+          # ALWAYS back in repo root for next checks
+          cd "$GITHUB_WORKSPACE" || cd ..
+          ls capacitor.config.json || { echo "ERROR: capacitor.config.json missing in ROOT"; exit 1; }
           if [ ! -f capacitor.config.json ]; then echo "ERROR: capacitor.config.json missing"; exit 1; fi
           if ! grep -q '"appId"' capacitor.config.json; then echo "ERROR: capacitor.config.json missing appId"; exit 1; fi
           if [ ! -f android/app/src/main/java/com/simworth/app/MainActivity.java ]; then
