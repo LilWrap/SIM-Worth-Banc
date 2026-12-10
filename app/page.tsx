@@ -114,7 +114,7 @@ function HeaderTop({ avatarPreview, totalWorth, onAvatarClick, myHandle, display
 // ===== NAME ONLY — the anchor — never moves in the swap =====
 function HeaderName({ displayName, myHandle, skills }: { displayName?: string; myHandle: string; skills?: string[] }) {
   return (
-    <div style={{textAlign:"center", marginTop:"4px", background:"black", padding:"0 10px 6px"}}>
+    <div style={{textAlign:"center", marginTop:"-6px", background:"black", padding:"0 10px 2px"}}>
       <div style={{color:"gold", fontWeight:"900", fontSize:"16px"}}>{displayName || "@"+myHandle}</div>
       <div style={{color:"#888", fontSize:"12px"}}>@{myHandle}</div>
       {skills && skills.length > 0 && <div style={{display:"flex", gap:"5px", justifyContent:"center", flexWrap:"wrap", marginTop:"5px"}}>{skills.map((s,i)=>(<span key={i} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"9px", fontWeight:"700", padding:"3px 8px", borderRadius:"12px"}}>{s}</span>))}</div>}
@@ -2592,8 +2592,8 @@ const changeProfileCover = async () => {
 };
 
 const ProfileCoverBlock = () => (
-  <div onTouchStart={onCoverTouchStart} onTouchEnd={onCoverTouchEnd} onClick={changeProfileCover} style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden", background: "#111", cursor: "pointer" }}>
-    {profileCover ? (<img src={profileCover} style={{ width: "100%", height: "100%", objectFit: "cover" }} alt="cover" />) : (<div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#888", fontSize: "12px", fontWeight: "900", textAlign: "center", padding: "12px" }}>📷 Change cover photo</div>)}
+  <div onTouchStart={onCoverTouchStart} onTouchEnd={onCoverTouchEnd} onClick={changeProfileCover} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", position: "relative", overflow: "hidden", background: "black", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+    {profileCover ? (<img src={profileCover} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", objectFit: "cover", objectPosition: "center", display: "block" }} alt="cover" />) : (<div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#888", fontSize: "12px", fontWeight: "900", textAlign: "center", padding: "12px" }}>📷 Change cover photo</div>)}
   </div>
 );
 
@@ -4009,22 +4009,22 @@ window.location.reload();
 {view==="profile" && (
 <div style={{height:"100dvh", display:"flex", flexDirection:"column", overflow:"hidden", background:"black"}}>
   <div style={{flexShrink:0, background:"black", zIndex:20, borderBottom:"1px solid #222"}}>
-    <div style={{height:"auto", minHeight:"190px", overflow:"visible", paddingBottom:"10px"}}>
-      {coverSwapped ? <ProfileCoverBlock /> : (
+    <div style={{height:"168px", overflow:"visible", paddingBottom:"0px"}}>
+      {coverSwapped ? <div style={{position:"fixed", inset:0, zIndex:5, background:"black", display:"flex", alignItems:"center", justifyContent:"center", overflow:"hidden", borderRadius:"0px", marginTop:"0px"}}><ProfileCoverBlock /></div> : (
         <HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} myUserId={myId} myHandle={email?.split("@")[0] || "user"} displayName={displayNameOf(myHandle)} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} onAvatarClick={()=>openImageModal(avatarPreview, {handle: email?.split("@")[0] || "user", bio: bio, isMine:true, profile_status: profileStatus})} onSettingsClick={()=>setView("settings")} onCountClick={()=>setShowCalculator(true)} onNotesClick={()=>setShowNotes(true)} skills={skills} isMyProfile={true} onBancClick={() => { if(askPinForRoom("Banc", lockBanc)) setView("simBanc"); }} onAddressBookClick={async()=>{ await loadAddressBook(); setBookTab("recent"); setShowAddressBook(true); }} />
       )}
     </div>
     <div style={{textAlign:"center", marginTop:"4px", background:"black", padding:"0 10px 6px"}}>
       <div style={{color:"gold", fontWeight:"900", fontSize:"16px"}}>{displayNameOf(myHandle)}</div>
       <div style={{color:"#888", fontSize:"12px"}}>@{email?.split("@")[0] || "user"}</div>
-      {skills && skills.length > 0 && <div style={{display:"flex", gap:"5px", justifyContent:"center", flexWrap:"wrap", marginTop:"5px"}}>{skills.map((s,i)=>(<span key={i} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"9px", fontWeight:"700", padding:"3px 8px", borderRadius:"12px"}}>{s}</span>))}</div>}
+      {skills && skills.length > 0 && <div style={{display:"flex", gap:"5px", justifyContent:"center", flexWrap:"wrap", marginTop:"2px"}}>{skills.map((s,i)=>(<span key={i} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"9px", fontWeight:"700", padding:"3px 8px", borderRadius:"12px"}}>{s}</span>))}</div>}
     </div>
-    <div style={{display:"flex", justifyContent:"center", gap:"20px", marginTop:"6px", paddingBottom:"8px"}}>
+    <div style={{display:"flex", justifyContent:"center", gap:"20px", marginTop:"2px", paddingBottom:"4px"}}>
       <div><span style={{fontWeight:"900", color:"#D4AF37"}}>{leaderFollows.filter((f:any)=>f.following_handle===myHandle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leading</span></div>
       <div><span style={{fontWeight:"900"}}>{leaderFollows.filter((f:any)=>f.follower_handle===myHandle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leaders</span></div>
       <div><span style={{fontWeight:"900", color:"#00ff88"}}>{new Set([...follows.filter((f:any)=>f.following_handle===myHandle).map((f:any)=>f.follower_handle), ...buyerFollows.filter((f:any)=>f.following_handle===myHandle).map((f:any)=>f.follower_handle)]).size}</span><span style={{color:"#888", fontSize:"12px"}}> Supporters</span></div>
     </div>
-    <div style={{padding:"0 15px 8px 15px"}}>
+    <div style={{padding:"0 15px 4px 15px"}}>
       <div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px", display:"flex", alignItems:"center"}}>
         <div style={{width:"28px", flexShrink:0}}></div>
         <div onClick={()=>setShowWorthBox(!showWorthBox)} style={{flex:1, cursor:"pointer", textAlign:"center"}}>
@@ -4052,7 +4052,7 @@ window.location.reload();
         </div>
       )}
     </div>
-    <div style={{margin:"0 15px 10px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px"}}>
+    <div style={{margin:"0 15px 6px 15px", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px 14px"}}>
       <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
         <div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"12px"}}>ABOUT ME</div>
         <div style={{display:"flex", gap:"8px", alignItems:"center"}}>
@@ -4095,9 +4095,9 @@ window.location.reload();
   </div>
   <div style={{flex:1, overflowY:"auto", padding:"12px", scrollbarWidth:"none", msOverflowStyle:"none"}}>
   <div style={{display:"flex", gap:"8px", marginBottom:"12px"}}></div>
-  <div onTouchStart={coverSwapped ? onCoverTouchStart : undefined} onTouchEnd={coverSwapped ? onCoverTouchEnd : undefined} style={{height:"auto", minHeight:"190px", overflow:"visible", paddingBottom:"10px", borderRadius:"12px", marginTop:"12px"}}>
+  <div onTouchStart={coverSwapped ? onCoverTouchStart : undefined} onTouchEnd={coverSwapped ? onCoverTouchEnd : undefined} style={{position:"fixed", inset:0, zIndex:5, background:"black", display:"flex", alignItems:"center", justifyContent:"center", overflow:"hidden", borderRadius:"0px", marginTop:"0px"}}>
     {coverSwapped ? (
-      <HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} myUserId={myId} myHandle={email?.split("@")[0] || "user"} displayName={displayNameOf(myHandle)} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} onAvatarClick={()=>openImageModal(avatarPreview, {handle: email?.split("@")[0] || "user", bio: bio, isMine:true, profile_status: profileStatus})} onSettingsClick={()=>setView("settings")} onCountClick={()=>setShowCalculator(true)} onNotesClick={()=>setShowNotes(true)} skills={skills} isMyProfile={true} onBancClick={() => { if(askPinForRoom("Banc", lockBanc)) setView("simBanc"); }} onAddressBookClick={async()=>{ await loadAddressBook(); setBookTab("recent"); setShowAddressBook(true); }} />
+      <div style={{width:"100%", height:"100dvh", overflow:"hidden", display:"flex", alignItems:"center", justifyContent:"center"}}><HeaderTop avatarPreview={avatarPreview} totalWorth={totalWorth} myUserId={myId} myHandle={email?.split("@")[0] || "user"} displayName={displayNameOf(myHandle)} userLocation={userLocation} userLat={userLat} userLng={userLng} streetAddress={streetAddress} suburb={suburb} city={city} payLink={payLink} payHandle={payHandle} payMethod={payMethod} profileStatus={profileStatus} onAvatarClick={()=>openImageModal(avatarPreview, {handle: email?.split("@")[0] || "user", bio: bio, isMine:true, profile_status: profileStatus})} onSettingsClick={()=>setView("settings")} onCountClick={()=>setShowCalculator(true)} onNotesClick={()=>setShowNotes(true)} skills={skills} isMyProfile={true} onBancClick={() => { if(askPinForRoom("Banc", lockBanc)) setView("simBanc"); }} onAddressBookClick={async()=>{ await loadAddressBook(); setBookTab("recent"); setShowAddressBook(true); }} /></div>
     ) : (<ProfileCoverBlock />)}
   </div>
   <div style={{height:"90px"}}></div>
