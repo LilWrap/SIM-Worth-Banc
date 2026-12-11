@@ -1,5 +1,5 @@
-import { Capacitor } from "@capacitor/core";
-import { LocalNotifications } from "@capacitor/local-notifications";
+// lib/notification-sound.ts - SIM Worth - FIXED: NO '@capacitor/*' imports
+// Uses window.Capacitor.Plugins.LocalNotifications instead - no npm package needed
 
 export type NotificationSoundType =
   | "notification"
@@ -19,6 +19,20 @@ const MUTE_KEY = "sim_notif_sound";
 const SEEN_KEY = "sim_notif_sound_seen";
 const CHANNEL_ID = "sim-worth-notifications";
 
+// Same as window.Capacitor - no import needed
+function getCapacitor(): any {
+  if (typeof window === "undefined") return null;
+  return (window as any).Capacitor || null;
+}
+
+function getLocalNotifications(): any {
+  return getCapacitor()?.Plugins?.LocalNotifications || null;
+}
+
+function isNative(): boolean {
+  try { return !!getCapacitor()?.isNativePlatform?.(); } catch { return false; }
+}
+
 export function isNotificationSoundMuted(): boolean {
   if (typeof window === "undefined") return true;
   try {
@@ -32,9 +46,7 @@ export function setNotificationSoundMuted(muted: boolean): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(MUTE_KEY, muted ? "off" : "on");
-  } catch {
-    // If the preference cannot be saved, the in-memory UI state still updates.
-  }
+  } catch {}
 }
 
 /**
@@ -73,16 +85,20 @@ export function shouldPlaySound(event: any): boolean {
 let channelReady = false;
 async function ensureAndroidChannel(): Promise<void> {
   if (channelReady) return;
-  await LocalNotifications.createChannel({
-    id: CHANNEL_ID,
-    name: "SIM Worth notifications",
-    description: "Invites, messages, offers and activity",
-    importance: 5,
-    visibility: 1,
-    sound: "notif",
-    vibration: true,
-  });
-  channelReady = true;
+  const LN = getLocalNotifications();
+  if (!LN?.createChannel) return;
+  try {
+    await LN.createChannel({
+      id: CHANNEL_ID,
+      name: "SIM Worth notifications",
+      description: "Invites, messages, offers and activity",
+      importance: 5,
+      visibility: 1,
+      sound: "notif",
+      vibration: true,
+    });
+    channelReady = true;
+  } catch {}
 }
 
 export async function playNotificationSound(
@@ -94,15 +110,17 @@ export async function playNotificationSound(
   const title = details?.title || "SIM Worth";
   const body = details?.body || notificationLabel(type);
 
-  if (Capacitor.isNativePlatform()) {
+  if (isNative()) {
+    const LN = getLocalNotifications();
+    const Cap = getCapacitor();
     try {
-      await LocalNotifications.requestPermissions();
-      if (Capacitor.getPlatform() === "android") await ensureAndroidChannel();
+      await LN?.requestPermissions?.();
+      if (Cap?.getPlatform?.() === "android") await ensureAndroidChannel();
       const idText = String(details?.id ?? Date.now());
       let stableId = 0;
       for (let i = 0; i < idText.length; i++) stableId = (stableId * 31 + idText.charCodeAt(i)) | 0;
       const notificationId = Math.abs(stableId) % 2_000_000_000 || 1;
-      await LocalNotifications.schedule({
+      await LN?.schedule({
         notifications: [{
           id: notificationId,
           title,
