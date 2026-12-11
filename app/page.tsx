@@ -3022,7 +3022,7 @@ const showLudoDiceAnimation=(value:number,handle:string)=>{
 };
 useEffect(()=>()=>clearLudoDiceAnimation(),[]);
 const rollGameDice = async ()=>{
-  if(!activeGame || gameTurn!==myHandle || gameDiceRolling) return;
+  if(!activeGame || gameTurn!==myHandle || gameDiceRolling || (activeGame.type==="ludo"&&gameDice!==null)) return;
   setGameDiceRolling(true);
   let value=0;
   if(gameMode==="online"){
@@ -3030,56 +3030,76 @@ const rollGameDice = async ()=>{
     if(error || !data){setGameDiceRolling(false);return alert("Server dice unavailable — install secure game_roll_dice RPC. No local roll was used.");}
     value=Number(data.value||data.dice);
   }else{
-    if(activeGame.host_handle!==myHandle){
-      setGameDiceRolling(false);
-      await gameSendOffline({type:"GAME_DICE_REQUEST",gameId:activeGame.id,handle:myHandle});
-      return;
-    }
+    if(activeGame.host_handle!==myHandle){setGameDiceRolling(false);await gameSendOffline({type:"GAME_DICE_REQUEST",gameId:activeGame.id,handle:myHandle});return;}
     const limit=Math.floor(0x100000000/6)*6;let rollValue=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);rollValue=bytes[0];}while(rollValue>=limit);value=(rollValue%6)+1;
     await gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value,handle:myHandle});
   }
-  setGameDice(value);setGameDiceRolling(false);if(activeGame.type==="ludo")showLudoDiceAnimation(value,myHandle);addGameLog(`${myHandle} rolled ${value}`);
+  setGameDice(value);setGameDiceRolling(false);
+  if(activeGame.type==="ludo"){
+    const updatedBoard={...gameBoard,lastRoll:value,lastRollHandle:myHandle};setGameBoard(updatedBoard);setActiveGame((prev:any)=>prev?({...prev,board_state:updatedBoard}):prev);showLudoDiceAnimation(value,myHandle);
+    const color=getMyLudoColor();
+    if(!canAnyChipMove(color,value,updatedBoard)){
+      addGameLog(value===6?"No legal chip move":"Need a 6 to get out bro - turn passes");
+      setTimeout(()=>{if(activeGame?.status==="playing"&&gameTurn===myHandle)void passLudoTurn("No chip can move with "+value+" • turn passed");},800);
+    }
+  }
+  addGameLog(`${myHandle} rolled ${value}`);
   if(gameMode==="online")try{await gameChannel?.send({type:"broadcast",event:"game_dice",payload:{gameId:activeGame.id,value,handle:myHandle}});}catch{}
 };
+const ludoDiceGlyph=(n:number|null|undefined)=>({1:"⚀",2:"⚁",3:"⚂",4:"⚃",5:"⚄",6:"⚅"} as any)[Number(n)]||"🎲";
+const getMyLudoColor=()=>{const colors=gameBoard?.colors||["red","green","yellow","blue"];return activeGame?.player_colors?.[myHandle]||colors[(activeGame?.players||[]).indexOf(myHandle)]||"red";};
+const canAnyChipMove=(color:string,dice:number,board:any=gameBoard)=>{
+  const positions=board?.pieces?.[color]||[-1,-1,-1,-1];
+  return positions.some((pos:number)=>pos===-1?dice===6:(pos>=0&&pos<57&&pos+dice<=57));
+};
+const passLudoTurn=async(reason:string)=>{
+  if(!activeGame||activeGame.type!=="ludo")return;
+  const players=activeGame.players||[];const idx=players.indexOf(myHandle);const next=players[(idx+1)%Math.max(1,players.length)]||myHandle;
+  setGameDice(null);setGameSelectedPiece(null);
+  await publishGameState({board_state:{...gameBoard,lastRoll:gameBoard?.lastRoll??diceFace,lastRollHandle:gameBoard?.lastRollHandle??diceRoller},turn_handle:next,last_move:{action:"ludo-pass",reason}},reason);
+};
 const ludoMovePiece = async (pieceNo:number)=>{
-  if(!activeGame || gameTurn!==myHandle || !gameDice) return;
+  if(!activeGame || gameTurn!==myHandle || gameDice===null) return;
   const colors=gameBoard.colors||["red","green","yellow","blue"];
-  const color=activeGame.player_colors?.[myHandle]||colors[(activeGame.players||[]).indexOf(myHandle)]||"red";
+  const color=getMyLudoColor();
   const pieces={...gameBoard.pieces}; const list=[...(pieces[color]||[-1,-1,-1,-1])];
-  if(pieceNo<1||pieceNo>4) return;
-  let pos=list[pieceNo-1]; const roll=gameDice;
-  if(pos===-1 && roll!==6) return alert(`That chip can't move with a ${roll} bro - tap another chip`);
+  if(pieceNo<1||pieceNo>4)return;
+  const pos=list[pieceNo-1],roll=gameDice;
+  if(pos===-1&&roll!==6)return alert("Need a 6 to get out bro");
   const target=pos===-1?0:pos+roll;
-  if(target>57) return alert(`That chip can't move with a ${roll} bro - tap another chip`);
+  if(target>57)return alert("Need exact number bro");
   for(let step=pos===-1?0:pos+1;step<=target;step++){
-    list[pieceNo-1]=step;pieces[color]=[...list];setGameBoard({...gameBoard,pieces:{...pieces}});
-    await new Promise(res=>setTimeout(res,200));
+    list[pieceNo-1]=step;pieces[color]=[...list];setGameBoard({...gameBoard,pieces:{...pieces},lastRoll:roll,lastRollHandle:myHandle});
+    await new Promise(res=>setTimeout(res,120));
   }
+  let captured=false;
   if(target<52){
     const global=(target+(colors.indexOf(color)*13))%52;
     const safe=[0,8,13,21,26,34,39,47];
     if(!safe.includes(global)){
       for(const other of colors.filter((c:string)=>c!==color)){
         const arr=[...(pieces[other]||[])];
-        arr.forEach((v:number,i:number)=>{if(v>=0&&v<52&&(v+(colors.indexOf(other)*13))%52===global)arr[i]=-1;});
+        arr.forEach((v:number,i:number)=>{if(v>=0&&v<52&&(v+(colors.indexOf(other)*13))%52===global){arr[i]=-1;captured=true;}});
         pieces[other]=arr;
       }
     }
   }
-  const board={...gameBoard,pieces}; const won=list.every((x:number)=>x>=57);
+  const board={...gameBoard,pieces,lastRoll:roll,lastRollHandle:myHandle};
+  const won=list.every((x:number)=>x>=57);
   setGameSelectedPiece(null);setGameDice(null);
-  if(won){setGameBoard(board);await finishGame(myHandle,"ludo");return;}
-  const nextTurn=roll===6?myHandle:activeGame.players[(activeGame.players.indexOf(myHandle)+1)%activeGame.players.length];
-  await publishGameState({board_state:board,turn_handle:nextTurn,last_move:{piece:pieceNo,dice:roll}},`${myHandle} moved ${color} ${pieceNo}`);
+  if(won){setGameBoard(board);await publishGameState({board_state:board,last_move:{piece:pieceNo,dice:roll}},`${myHandle} finished all four chips`);await finishGame(myHandle,"ludo");return;}
+  const nextTurn=(roll===6||captured)?myHandle:activeGame.players[(activeGame.players.indexOf(myHandle)+1)%activeGame.players.length];
+  await publishGameState({board_state:board,turn_handle:nextTurn,last_move:{piece:pieceNo,dice:roll,captured}},`${myHandle} moved ${color} ${pieceNo}${captured?" • captured a chip":""}${roll===6?" • rolled 6, roll again":""}`);
 };
 const onLudoChipTap=(color:string,pieceIndex:number)=>{
-  if(!activeGame||gameTurn!==myHandle||color!== (activeGame.player_colors?.[myHandle]||(["red","green","yellow","blue"][(activeGame.players||[]).indexOf(myHandle)]||"red")))return;
-  if(!gameDice)return alert("Roll dice first bro");
+  if(!activeGame||gameTurn!==myHandle||color!==getMyLudoColor())return;
+  if(gameDice===null)return alert("Roll dice first bro");
   const selected=pieceIndex+1;
   const positions=gameBoard?.pieces?.[color]||[-1,-1,-1,-1];
   const pos=positions[pieceIndex];
+  if(pos===-1&&gameDice!==6){setGameSelectedPiece(null);return alert("Need a 6 to get out bro - turn passes");}
   const target=pos===-1?0:pos+gameDice;
-  if((pos===-1&&gameDice!==6)||target>57){setGameSelectedPiece(null);return alert(`That chip can't move with a ${gameDice} bro - tap another chip`);}
+  if(target>57){setGameSelectedPiece(null);return alert("Need exact number bro");}
   if(gameSelectedPiece===selected){void ludoMovePiece(selected);return;}
   setGameSelectedPiece(selected);
 };
@@ -3174,11 +3194,11 @@ const handleGameIncomingPacket=(payload:any)=>{
   if(payload.type==="GAME_INVITE_RESPONSE"&&payload.invite){setGameInvites((prev:any)=>prev.map((x:any)=>x.id===payload.invite.id?payload.invite:x));return;}
   if(payload.type==="GAME_START"&&payload.game){setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
   if(payload.gameId!==activeGame?.id)return;
-  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE")addGameLog(payload.log||"Move received");}
-  if(payload.type==="GAME_DICE"){setGameDice(Number(payload.value));if(activeGame?.type==="ludo")showLudoDiceAnimation(Number(payload.value),payload.handle||"Host");addGameLog(`Host rolled ${payload.value}`);}
+  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
+  if(payload.type==="GAME_DICE"){const value=Number(payload.value);setGameDice(value);if(activeGame?.type==="ludo"){const updated={...gameBoard,lastRoll:value,lastRollHandle:payload.handle||"Host"};setGameBoard(updated);showLudoDiceAnimation(value,payload.handle||"Host");if(gameTurn===myHandle&&!canAnyChipMove(getMyLudoColor(),value,updated)){addGameLog("Need a 6 to get out bro - turn passes");setTimeout(()=>{if(activeGame?.status==="playing"&&gameTurn===myHandle)void passLudoTurn("No chip can move with "+value+" • turn passed");},800);}}addGameLog(`Host rolled ${payload.value}`);}
   if(payload.type==="GAME_DICE_REQUEST"&&activeGame?.host_handle===myHandle&&gameTurn===payload.handle){
     const limit=Math.floor(0x100000000/6)*6;let n=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);n=bytes[0];}while(n>=limit);
-    const value=(n%6)+1;setGameDice(value);if(activeGame?.type==="ludo")showLudoDiceAnimation(value,payload.handle);addGameLog(`${payload.handle} rolled ${value} (host crypto)`);gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value,handle:myHandle});
+    const value=(n%6)+1;setGameDice(value);if(activeGame?.type==="ludo"){const updated={...gameBoard,lastRoll:value,lastRollHandle:payload.handle};setGameBoard(updated);showLudoDiceAnimation(value,payload.handle);if(payload.handle===myHandle&&!canAnyChipMove(getMyLudoColor(),value,updated)){addGameLog("Need a 6 to get out bro - turn passes");setTimeout(()=>{if(activeGame?.status==="playing"&&gameTurn===myHandle)void passLudoTurn("No chip can move with "+value+" • turn passed");},800);}}addGameLog(`${payload.handle} rolled ${value} (host crypto)`);gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value,handle:myHandle});
   }
   if(payload.type==="GAME_PING")setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));
   if(payload.type==="GAME_QUIT"){
@@ -3202,7 +3222,7 @@ useEffect(()=>{
 },[gameMode,activeGame?.id]);
 useEffect(()=>{
   if(gameMode==="online"&&activeGame?.status==="playing"&&activeGame.game_mode==="online"){
-    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board)setGameBoard(payload.board);}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo")showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){setActiveGame(payload.game);setGameBoard(payload.game.board_state);setGameTurn(payload.game.turn_handle);}}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle);addGameLog(payload.log||"Move received");}}).subscribe();
+    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board)setGameBoard(payload.board);}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){setActiveGame(payload.game);setGameBoard(payload.game.board_state);if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);}}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
     setGameChannel(ch);
     return ()=>{try{supabase.removeChannel(ch);}catch{}};
   }
@@ -5136,7 +5156,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={{position:"absolute",inset:0,background:"#FF4444",clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
           {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"44%",height:"44%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
         </div>
-        {diceAnim!=="idle"&&diceFace!==null&&<div style={{position:"absolute",left:diceAnim==="docked"?undefined:"50%",top:diceAnim==="docked"?undefined:"50%",right:diceAnim==="docked"?6:undefined,bottom:diceAnim==="docked"?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",zIndex:30,width:diceAnim==="docked"?28:64,height:diceAnim==="docked"?28:64,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?16:36,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{diceFace}{diceAnim==="showing"&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {diceFace}</span>}</div>}
+        {diceAnim!=="idle"&&(diceFace!==null||gameBoard?.lastRoll)&&<div style={{position:"absolute",left:diceAnim==="docked"?undefined:"50%",top:diceAnim==="docked"?undefined:"50%",right:diceAnim==="docked"?6:undefined,bottom:diceAnim==="docked"?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",zIndex:30,width:diceAnim==="docked"?32:64,height:diceAnim==="docked"?32:64,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?20:36,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{ludoDiceGlyph(diceFace??gameBoard?.lastRoll)}{diceAnim==="showing"&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {diceFace}</span>}</div>}
       </div>;
     })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {activeGame.type==="checkers"&&<div style={{textAlign:"center",fontSize:"clamp(9px,2.7vw,12px)",fontWeight:900,marginBottom:"6px",color:"#D4AF37"}}>YOU = 12 BITCOIN ₿ CHIPS (bottom) | OPPONENT = 12 SILVER $ CHIPS (top)</div>}
@@ -5185,9 +5205,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <div style={{fontSize:11,color:"#aaa",marginTop:5}}>Pips remaining: {(activeGame.players||[]).map((h:string)=>`${h}: ${(gameBoard?.hands?.[h]||[]).reduce((n:number,t:any)=>n+t.a+t.b,0)}`).join(" • ")}</div>
     </div>}
     {activeGame.type==="ludo" && <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"10px auto 0",boxSizing:"border-box"}}>
-      <button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} style={{width:"100%",background:gameTurn===myHandle&&gameDice===null?"linear-gradient(135deg,#FFF1A8,#D4AF37,#8B6914)":"#555",color:"#111",border:"2px solid #8B6914",borderRadius:12,padding:14,fontWeight:900,fontSize:16,boxSizing:"border-box",opacity:gameTurn===myHandle&&gameDice===null?1:.65}}>🎲 {gameDiceRolling?"ROLLING…":"ROLL DICE"}</button>
-      <div style={{fontSize:11,color:"#D4AF37",textAlign:"center",marginTop:8}}>🎲 Roll dice → TAP your chip anywhere on board → TAP again to MOVE</div>
-      {diceAnim==="docked"&&diceFace!==null&&<div style={{fontSize:11,color:"#aaa",textAlign:"right",marginTop:3}}>Last roll: {diceFace}</div>}
+      <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} aria-label="Roll dice" style={{width:64,height:64,flex:"0 0 64px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===myHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,fontWeight:900,cursor:gameTurn===myHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===myHandle&&gameDice===null?1:.65,animation:gameTurn===myHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}>{gameDiceRolling?"🎲":ludoDiceGlyph(gameDice??gameBoard?.lastRoll??diceFace)}</button></div>
+      <div style={{fontSize:10,color:"#999",textAlign:"center",marginTop:5,whiteSpace:"nowrap"}}>Tap dice → Tap your chip → Tap again to MOVE</div>
     </div>}
     <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"10px",marginTop:"10px"}}>
       <b style={{color:"#D4AF37",fontSize:"12px"}}>GAME LOG</b>
