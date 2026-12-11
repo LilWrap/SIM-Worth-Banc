@@ -2627,19 +2627,21 @@ const [circleTab, setCircleTab] = useState<"hub"|"games"|"leaders"|"leading"|"fr
   const [gameTurn, setGameTurn] = useState("");
   const [gameDice, setGameDice] = useState<number|null>(null);
   const [gameDiceRolling, setGameDiceRolling] = useState(false);
+  const [diceAnim, setDiceAnim] = useState<"idle"|"rolling"|"showing"|"docked">("idle");
+  const [diceFace, setDiceFace] = useState<number|null>(null);
+  const [diceRoller, setDiceRoller] = useState("");
+  const ludoDiceIntervalRef = useRef<any>(null);
+  const ludoDiceTimeoutsRef = useRef<any[]>([]);
   const [gameBoard, setGameBoard] = useState<any>(null);
   const [gameLog, setGameLog] = useState<string[]>([]);
   const [gameOfflineQueue, setGameOfflineQueue] = useState<any[]>([]);
   const [gameInviteHandles, setGameInviteHandles] = useState<string[]>([]);
-  const [gamePieceInput, setGamePieceInput] = useState("");
   const [gameSelectedPiece, setGameSelectedPiece] = useState<number|null>(null);
   const [pokerDiscard, setPokerDiscard] = useState<number[]>([]);
   const [dominoSelected, setDominoSelected] = useState<number|null>(null);
   const [gameLastSeen, setGameLastSeen] = useState<any>({});
   const [gameSettleVotes, setGameSettleVotes] = useState<string[]>([]);
-  const [gameSwipeStart, setGameSwipeStart] = useState<any>(null);
   useEffect(()=>{try{setGameOfflineQueue(JSON.parse(localStorage.getItem("game_offline_queue")||"[]"));}catch{}},[]);
-  const [gameSwipeStyle, setGameSwipeStyle] = useState<any>({});
   const [gameChannel, setGameChannel] = useState<any>(null);
 
   const [quadCovers, setQuadCovers] = useState<any>(() => {
@@ -3000,6 +3002,25 @@ const quitGame = async ()=>{
     else {const next={...activeGame,players:remaining,turn_handle:remaining[0]||"",status:remaining.length?"playing":"finished"}; setActiveGame(next);setGamePlayers(remaining);setGameTurn(next.turn_handle);addGameLog(`${myHandle} quit — removed from Ludo`);if(gameMode==="offline") await gameSendOffline({type:"GAME_QUIT",gameId:activeGame.id,handle:myHandle});}
   }
 };
+const clearLudoDiceAnimation=()=>{
+  if(ludoDiceIntervalRef.current) clearInterval(ludoDiceIntervalRef.current);
+  ludoDiceIntervalRef.current=null;
+  ludoDiceTimeoutsRef.current.forEach((t:any)=>clearTimeout(t));
+  ludoDiceTimeoutsRef.current=[];
+};
+const showLudoDiceAnimation=(value:number,handle:string)=>{
+  clearLudoDiceAnimation();
+  setDiceRoller(handle||"Player");setDiceFace(1);setDiceAnim("rolling");
+  ludoDiceIntervalRef.current=setInterval(()=>setDiceFace(1+Math.floor(Math.random()*6)),80);
+  const settle=setTimeout(()=>{
+    if(ludoDiceIntervalRef.current)clearInterval(ludoDiceIntervalRef.current);
+    ludoDiceIntervalRef.current=null;setDiceFace(value);setDiceAnim("showing");
+    const dock=setTimeout(()=>setDiceAnim("docked"),1200);
+    ludoDiceTimeoutsRef.current.push(dock);
+  },600);
+  ludoDiceTimeoutsRef.current.push(settle);
+};
+useEffect(()=>()=>clearLudoDiceAnimation(),[]);
 const rollGameDice = async ()=>{
   if(!activeGame || gameTurn!==myHandle || gameDiceRolling) return;
   setGameDiceRolling(true);
@@ -3017,7 +3038,7 @@ const rollGameDice = async ()=>{
     const limit=Math.floor(0x100000000/6)*6;let rollValue=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);rollValue=bytes[0];}while(rollValue>=limit);value=(rollValue%6)+1;
     await gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value,handle:myHandle});
   }
-  setGameDice(value);setGameDiceRolling(false);addGameLog(`${myHandle} rolled ${value}`);
+  setGameDice(value);setGameDiceRolling(false);if(activeGame.type==="ludo")showLudoDiceAnimation(value,myHandle);addGameLog(`${myHandle} rolled ${value}`);
   if(gameMode==="online")try{await gameChannel?.send({type:"broadcast",event:"game_dice",payload:{gameId:activeGame.id,value,handle:myHandle}});}catch{}
 };
 const ludoMovePiece = async (pieceNo:number)=>{
@@ -3025,16 +3046,15 @@ const ludoMovePiece = async (pieceNo:number)=>{
   const colors=gameBoard.colors||["red","green","yellow","blue"];
   const color=activeGame.player_colors?.[myHandle]||colors[(activeGame.players||[]).indexOf(myHandle)]||"red";
   const pieces={...gameBoard.pieces}; const list=[...(pieces[color]||[-1,-1,-1,-1])];
-  if(pieceNo<1||pieceNo>4) return alert("Type piece 1-4 bro");
+  if(pieceNo<1||pieceNo>4) return;
   let pos=list[pieceNo-1]; const roll=gameDice;
-  if(pos===-1 && roll!==6){setGameDice(null);addGameLog("Can't move bro — need a 6. Your turn remains active.");return;}
+  if(pos===-1 && roll!==6) return alert(`That chip can't move with a ${roll} bro - tap another chip`);
   const target=pos===-1?0:pos+roll;
-  if(target>57){setGameDice(null);addGameLog("Can't move bro — exact number needed. Your turn remains active.");return;}
+  if(target>57) return alert(`That chip can't move with a ${roll} bro - tap another chip`);
   for(let step=pos===-1?0:pos+1;step<=target;step++){
     list[pieceNo-1]=step;pieces[color]=[...list];setGameBoard({...gameBoard,pieces:{...pieces}});
     await new Promise(res=>setTimeout(res,200));
   }
-  // Capture on non-safe shared-track squares.
   if(target<52){
     const global=(target+(colors.indexOf(color)*13))%52;
     const safe=[0,8,13,21,26,34,39,47];
@@ -3047,10 +3067,21 @@ const ludoMovePiece = async (pieceNo:number)=>{
     }
   }
   const board={...gameBoard,pieces}; const won=list.every((x:number)=>x>=57);
-  setGameDice(null);
+  setGameSelectedPiece(null);setGameDice(null);
   if(won){setGameBoard(board);await finishGame(myHandle,"ludo");return;}
   const nextTurn=roll===6?myHandle:activeGame.players[(activeGame.players.indexOf(myHandle)+1)%activeGame.players.length];
   await publishGameState({board_state:board,turn_handle:nextTurn,last_move:{piece:pieceNo,dice:roll}},`${myHandle} moved ${color} ${pieceNo}`);
+};
+const onLudoChipTap=(color:string,pieceIndex:number)=>{
+  if(!activeGame||gameTurn!==myHandle||color!== (activeGame.player_colors?.[myHandle]||(["red","green","yellow","blue"][(activeGame.players||[]).indexOf(myHandle)]||"red")))return;
+  if(!gameDice)return alert("Roll dice first bro");
+  const selected=pieceIndex+1;
+  const positions=gameBoard?.pieces?.[color]||[-1,-1,-1,-1];
+  const pos=positions[pieceIndex];
+  const target=pos===-1?0:pos+gameDice;
+  if((pos===-1&&gameDice!==6)||target>57){setGameSelectedPiece(null);return alert(`That chip can't move with a ${gameDice} bro - tap another chip`);}
+  if(gameSelectedPiece===selected){void ludoMovePiece(selected);return;}
+  setGameSelectedPiece(selected);
 };
 const chessFindKing=(board:any,color:string)=>{for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(board[r][c]===(color==="w"?"K":"k"))return [r,c];return null;};
 const chessAttacked=(board:any,r:number,c:number,by:string)=>{
@@ -3137,15 +3168,6 @@ const confirmOfflineSettlement = async (item:any)=>{
   localStorage.setItem("game_offline_queue",JSON.stringify(updated));setGameOfflineQueue(updated);
   await syncOfflineGames();
 };
-const gameHandleMove = async()=>{
-  const n=Number(gamePieceInput);if(!Number.isInteger(n)||n<1||n>4)return alert("Type piece 1-4 bro");await ludoMovePiece(n);setGamePieceInput("");
-};
-const gamePointerDown=(e:any)=>setGameSwipeStart({x:e.clientX,y:e.clientY,t:Date.now()});
-const gamePointerUp=(e:any)=>{
-  if(!gameSwipeStart)return;const dx=e.clientX-gameSwipeStart.x,dy=e.clientY-gameSwipeStart.y,angle=Math.atan2(dy,dx)*180/Math.PI;
-  setGameSwipeStyle({transform:`translate(${Math.max(-40,Math.min(40,dx/4))}px,${Math.max(-40,Math.min(40,dy/4))}px) rotate(${angle*2}deg)`,transition:"transform 600ms ease-out"});
-  setGameSwipeStart(null);rollGameDice();setTimeout(()=>setGameSwipeStyle({transform:"translate(0,0) rotate(0deg)",transition:"transform 300ms"}),650);
-};
 const handleGameIncomingPacket=(payload:any)=>{
   if(!payload)return;
   if(payload.type==="GAME_INVITE"&&payload.invite){setGameInvites((prev:any)=>[payload.invite,...prev.filter((x:any)=>x.id!==payload.invite.id)]);return;}
@@ -3153,10 +3175,10 @@ const handleGameIncomingPacket=(payload:any)=>{
   if(payload.type==="GAME_START"&&payload.game){setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
   if(payload.gameId!==activeGame?.id)return;
   if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE")addGameLog(payload.log||"Move received");}
-  if(payload.type==="GAME_DICE"){setGameDice(Number(payload.value));addGameLog(`Host rolled ${payload.value}`);}
+  if(payload.type==="GAME_DICE"){setGameDice(Number(payload.value));if(activeGame?.type==="ludo")showLudoDiceAnimation(Number(payload.value),payload.handle||"Host");addGameLog(`Host rolled ${payload.value}`);}
   if(payload.type==="GAME_DICE_REQUEST"&&activeGame?.host_handle===myHandle&&gameTurn===payload.handle){
     const limit=Math.floor(0x100000000/6)*6;let n=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);n=bytes[0];}while(n>=limit);
-    const value=(n%6)+1;setGameDice(value);addGameLog(`${payload.handle} rolled ${value} (host crypto)`);gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value,handle:myHandle});
+    const value=(n%6)+1;setGameDice(value);if(activeGame?.type==="ludo")showLudoDiceAnimation(value,payload.handle);addGameLog(`${payload.handle} rolled ${value} (host crypto)`);gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value,handle:myHandle});
   }
   if(payload.type==="GAME_PING")setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));
   if(payload.type==="GAME_QUIT"){
@@ -3180,7 +3202,7 @@ useEffect(()=>{
 },[gameMode,activeGame?.id]);
 useEffect(()=>{
   if(gameMode==="online"&&activeGame?.status==="playing"&&activeGame.game_mode==="online"){
-    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board)setGameBoard(payload.board);}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){setActiveGame(payload.game);setGameBoard(payload.game.board_state);setGameTurn(payload.game.turn_handle);}}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle);addGameLog(payload.log||"Move received");}}).subscribe();
+    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board)setGameBoard(payload.board);}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo")showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){setActiveGame(payload.game);setGameBoard(payload.game.board_state);setGameTurn(payload.game.turn_handle);}}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle);addGameLog(payload.log||"Move received");}}).subscribe();
     setGameChannel(ch);
     return ()=>{try{supabase.removeChannel(ch);}catch{}};
   }
@@ -5038,6 +5060,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <div style={{fontSize:"12px",color:"#aaa",marginTop:"8px"}}>Turn: <b style={{color:"#fff"}}>{gameTurn||"—"}</b> • {gameTurn===myHandle?"Your turn bro ✓":"Waiting bro..."}</div>
       {activeGame.game_mode==="offline" && <div style={{fontSize:"11px",color:"#0a84ff",marginTop:"6px"}}>📡 OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
     </div>
+    <style>{`@keyframes ludoDiceRoll{from{transform:translate(-50%,-50%) rotate(-12deg) scale(.9)}to{transform:translate(-50%,-50%) rotate(12deg) scale(1.08)}} @keyframes ludoLegalPulse{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}} @keyframes ludoChipBounce{0%,100%{transform:scale(1.15) translateY(0)}50%{transform:scale(1.15) translateY(-5px)}}`}</style>
     <div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:"8px",boxSizing:"border-box",overflowX:"hidden",background:["poker","dominoes"].includes(activeGame.type)?"transparent":"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:["poker","dominoes"].includes(activeGame.type)?"0":"1px solid #5b4920",borderRadius:["poker","dominoes"].includes(activeGame.type)?"0":"14px"}}>
     {activeGame.type==="ludo" ? (()=>{
       const colors=["red","green","yellow","blue"];
@@ -5073,7 +5096,6 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         if(target<=57){if(target<52)legalCell=GAME_TRACK[(target+Math.max(0,colors.indexOf(myColor))*13)%52];else if(target<=56)legalCell=lanes[myColor]?.[target-52];else legalCell=[7,7];}
       }
       const starCells=new Set(["2-6","6-1","6-2","8-1","1-8","6-13","13-6","8-13","13-8"]);
-      const socketCells=new Set(["2-2","2-4","4-2","4-4","2-10","2-12","4-10","4-12","10-2","10-4","12-2","12-4","10-10","10-12","12-10","12-12"]);
       const getLudoCellColor=(r:number,c:number)=>{
         if(r<=5&&c<=5)return r>=1&&r<=4&&c>=1&&c<=4?"#FFFFFF":"#FF4444";
         if(r<=5&&c>=9)return r>=1&&r<=4&&c>=10&&c<=13?"#FFFFFF":"#00CC66";
@@ -5092,21 +5114,19 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       const renderToken=(token:any)=>{
         const skin=palette[token.col]||palette.red;
         const selected=gameSelectedPiece===token.n+1&&gameTurn===myHandle&&myColor===token.col;
-        return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==myHandle||myColor!==token.col} onClick={()=>{if(myColor!==token.col)return;setGameSelectedPiece(token.n+1);setGamePieceInput(String(token.n+1));if(gameDice)ludoMovePiece(token.n+1);}} style={{width:"85%",height:"85%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:"pointer",transform:selected?"scale(1.2)":"scale(1)",zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"60%",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"25%",lineHeight:1,color:skin.dollar}}>$</span></button>;
+        return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==myHandle||myColor!==token.col} onClick={()=>onLudoChipTap(token.col,token.n)} style={{width:"92%",height:"92%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:gameTurn===myHandle&&myColor===token.col?"pointer":"default",transform:selected?"scale(1.15)":"scale(1)",animation:selected?"ludoChipBounce .45s ease-in-out infinite":undefined,zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"clamp(10px,3.1vw,18px)",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"clamp(7px,1.8vw,11px)",lineHeight:1,color:skin.dollar}}>$</span></button>;
       };
       return <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
         {Array.from({length:225},(_,idx)=>{
           const r=Math.floor(idx/15),c=idx%15,key=`${r}-${c}`;
           if(r>=6&&r<=8&&c>=6&&c<=8)return null;
           const tokens=piecesByCell[key]||[];
-          const circle=socketCells.has(key);
           const star=starCells.has(key);
           return <div key={key} style={{gridRow:r+1,gridColumn:c+1,position:"relative",display:"flex",alignItems:"center",justifyContent:"center",background:getLudoCellColor(r,c),borderRight:c===14?0:"1px solid #000",borderBottom:r===14?0:"1px solid #000",boxSizing:"border-box",minWidth:0,minHeight:0}}>
-            {circle&&<div style={{width:"70%",height:"70%",borderRadius:"50%",border:"2px solid #000",background:"#fff",boxSizing:"border-box"}}/>}
             {star&&<span style={{position:"absolute",fontSize:"14px",color:"#888",lineHeight:1,zIndex:1,pointerEvents:"none"}}>★</span>}
-            {legalCell&&legalCell[0]===r&&legalCell[1]===c&&<span style={{position:"absolute",width:"22%",height:"22%",borderRadius:"50%",background:"#FFD700",boxShadow:"0 0 8px #FFD700",animation:"pulse 1s infinite",zIndex:4,pointerEvents:"none"}}/>}
+            {legalCell&&legalCell[0]===r&&legalCell[1]===c&&<span style={{position:"absolute",width:"22%",height:"22%",borderRadius:"50%",background:"#FFD700",boxShadow:"0 0 8px #FFD700",animation:"ludoLegalPulse 1s infinite",zIndex:4,pointerEvents:"none"}}/>}
             {tokens.length===1&&renderToken(tokens[0])}
-            {tokens.length>1&&<div style={{width:"100%",height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:"1%"}}>{tokens.map((token:any)=> <div key={`${token.col}-${token.n}`} style={{width:"48%",height:"58%",display:"flex",alignItems:"center",justifyContent:"center"}}>{renderToken(token)}</div>)}</div>}
+            {tokens.length>1&&<div style={{width:"100%",height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:"1%"}}>{tokens.map((token:any)=> <div key={`${token.col}-${token.n}`} style={{width:"48%",height:"92%",display:"flex",alignItems:"center",justifyContent:"center"}}>{renderToken(token)}</div>)}</div>}
           </div>;
         })}
         <div style={{gridColumn:"7 / 10",gridRow:"7 / 10",position:"relative",overflow:"hidden",border:"1px solid #000",background:"#fff",boxSizing:"border-box"}}>
@@ -5114,8 +5134,9 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={{position:"absolute",inset:0,background:"#3399FF",clipPath:"polygon(100% 0,100% 100%,50% 50%)"}}/>
           <div style={{position:"absolute",inset:0,background:"#FFD700",clipPath:"polygon(0 100%,100% 100%,50% 50%)"}}/>
           <div style={{position:"absolute",inset:0,background:"#FF4444",clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
-          {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"28%",height:"28%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
+          {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"44%",height:"44%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
         </div>
+        {diceAnim!=="idle"&&diceFace!==null&&<div style={{position:"absolute",left:diceAnim==="docked"?undefined:"50%",top:diceAnim==="docked"?undefined:"50%",right:diceAnim==="docked"?6:undefined,bottom:diceAnim==="docked"?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",zIndex:30,width:diceAnim==="docked"?28:64,height:diceAnim==="docked"?28:64,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?16:36,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{diceFace}{diceAnim==="showing"&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {diceFace}</span>}</div>}
       </div>;
     })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {activeGame.type==="checkers"&&<div style={{textAlign:"center",fontSize:"clamp(9px,2.7vw,12px)",fontWeight:900,marginBottom:"6px",color:"#D4AF37"}}>YOU = 12 BITCOIN ₿ CHIPS (bottom) | OPPONENT = 12 SILVER $ CHIPS (top)</div>}
@@ -5163,13 +5184,10 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <div style={{fontSize:11,color:"#ddd",marginTop:8}}>{gameBoard?.lastMove||"Match either open end to play."}</div>
       <div style={{fontSize:11,color:"#aaa",marginTop:5}}>Pips remaining: {(activeGame.players||[]).map((h:string)=>`${h}: ${(gameBoard?.hands?.[h]||[]).reduce((n:number,t:any)=>n+t.a+t.b,0)}`).join(" • ")}</div>
     </div>}
-    {activeGame.type==="ludo" && <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginTop:"10px"}}>
-      <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-        <button onPointerDown={gamePointerDown} onPointerMove={(e:any)=>{if(gameSwipeStart){const dx=e.clientX-gameSwipeStart.x,dy=e.clientY-gameSwipeStart.y;setGameSwipeStyle({transform:`translate(${dx/4}px,${dy/4}px) rotate(${Math.atan2(dy,dx)*90/Math.PI}deg)`});}}} onPointerUp={gamePointerUp} onPointerLeave={()=>setGameSwipeStart(null)} onContextMenu={(e:any)=>e.preventDefault()} disabled={gameTurn!==myHandle||gameDiceRolling} style={{flex:"1 1 30%",minWidth:0,maxWidth:"100%",background:"#222",color:"#D4AF37",border:"1px solid #D4AF37",borderRadius:"12px",padding:"10px 6px",fontSize:"clamp(11px,3.5vw,24px)",fontWeight:"900",whiteSpace:"normal",wordBreak:"break-word",touchAction:"none",...gameSwipeStyle}}>{gameDiceRolling?"🎲 ...":`🎲 ${gameDice??"SWIPE"}`}</button>
-        <div style={{fontSize:"10px",color:"#aaa",flex:"1 1 30%",minWidth:0,wordBreak:"break-word"}}>SWIPE DICE 👆<br/>Swipe direction animates the dice; number comes from {activeGame.game_mode==="online"?"the server":"host crypto"}.</div>
-      </div>
-      <div style={{display:"flex",gap:"6px",marginTop:"10px",flexWrap:"wrap",width:"100%",boxSizing:"border-box"}}><input value={gamePieceInput} onChange={(e)=>setGamePieceInput(e.target.value)} placeholder="Type piece 1-4" inputMode="numeric" style={{flex:1,minWidth:0,background:"#222",color:"white",border:"1px solid #444",borderRadius:"8px",padding:"10px"}}/><button onClick={gameHandleMove} disabled={gameTurn!==myHandle||!gameDice} style={{flex:"1 1 30%",minWidth:0,maxWidth:"100%",background:"#D4AF37",color:"black",border:"none",borderRadius:"8px",padding:"10px 6px",fontSize:"clamp(11px,3.5vw,14px)",fontWeight:"900",whiteSpace:"normal",wordBreak:"break-word"}}>MOVE</button></div>
-      <div style={{fontSize:"10px",color:"#888",marginTop:"6px"}}>Tap your piece on the board OR type its number and MOVE.</div>
+    {activeGame.type==="ludo" && <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"10px auto 0",boxSizing:"border-box"}}>
+      <button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} style={{width:"100%",background:gameTurn===myHandle&&gameDice===null?"linear-gradient(135deg,#FFF1A8,#D4AF37,#8B6914)":"#555",color:"#111",border:"2px solid #8B6914",borderRadius:12,padding:14,fontWeight:900,fontSize:16,boxSizing:"border-box",opacity:gameTurn===myHandle&&gameDice===null?1:.65}}>🎲 {gameDiceRolling?"ROLLING…":"ROLL DICE"}</button>
+      <div style={{fontSize:11,color:"#D4AF37",textAlign:"center",marginTop:8}}>🎲 Roll dice → TAP your chip anywhere on board → TAP again to MOVE</div>
+      {diceAnim==="docked"&&diceFace!==null&&<div style={{fontSize:11,color:"#aaa",textAlign:"right",marginTop:3}}>Last roll: {diceFace}</div>}
     </div>}
     <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"10px",marginTop:"10px"}}>
       <b style={{color:"#D4AF37",fontSize:"12px"}}>GAME LOG</b>
