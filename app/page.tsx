@@ -2629,8 +2629,6 @@ const [circleTab, setCircleTab] = useState<"hub"|"games"|"leaders"|"leading"|"fr
   const [gameDiceRolling, setGameDiceRolling] = useState(false);
   const [gameBoard, setGameBoard] = useState<any>(null);
   const [gameLog, setGameLog] = useState<string[]>([]);
-  const [gameTimer, setGameTimer] = useState(30);
-  const [gameReconnect, setGameReconnect] = useState<any>(null);
   const [gameOfflineQueue, setGameOfflineQueue] = useState<any[]>([]);
   const [gameInviteHandles, setGameInviteHandles] = useState<string[]>([]);
   const [gamePieceInput, setGamePieceInput] = useState("");
@@ -2786,6 +2784,26 @@ const GAME_TRACK:any[] = [
   ...Array.from({length:13},(_,i)=>[14,13-i]), ...Array.from({length:13},(_,i)=>[13-i,0])
 ];
 const GAME_COLORS:any = {red:"#ff4444",green:"#00cc66",yellow:"#ffd700",blue:"#3399ff"};
+const gameMetal=(kind:string)=>kind==="gold"?"radial-gradient(circle at 30% 24%,#FFF8DC 0%,#FFD700 38%,#D4AF37 72%,#8B6914 100%)":"radial-gradient(circle at 30% 24%,#FFFFFF 0%,#E8E8E8 38%,#C0C0C0 72%,#808080 100%)";
+const renderGameCoin=(kind:string, size="92%", king=false, selected=false, color?:string)=> (
+  <div style={{width:size,height:size,borderRadius:"50%",boxSizing:"border-box",padding:"5%",display:"flex",alignItems:"center",justifyContent:"center",background:color?`radial-gradient(circle at 30% 24%,#fff 0%,${color} 48%,#333 100%)`:gameMetal(kind),border:`2px solid ${kind==="gold"?"#8B6914":"#666"}`,backgroundImage:`repeating-conic-gradient(from 0deg,${kind==="gold"?"#FFF1A8":"#FFFFFF"} 0deg 4deg,${kind==="gold"?"#B8860B":"#777"} 4deg 8deg),${color?`radial-gradient(circle at 30% 24%,#fff 0%,${color} 48%,#333 100%)`:gameMetal(kind)}`,boxShadow:`0 2px 4px #000b,inset 0 2px 3px #fff9,inset 0 -3px 5px #0008${selected?",0 0 0 3px #FFD700,0 0 12px #FFD700":""}`,transform:selected?"scale(1.08)":"scale(1)",position:"relative",flexShrink:0}}>
+    <div style={{width:"78%",height:"78%",borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",position:"relative",background:color?`radial-gradient(circle at 30% 24%,#fff 0%,${color} 55%,#222 100%)`:gameMetal(kind),border:`1px solid ${kind==="gold"?"#FFF0A0":"#fff"}`,boxShadow:"inset 0 2px 5px #fff9,inset 0 -3px 5px #0006"}}>
+      <span style={{fontSize:"clamp(14px,6vw,32px)",lineHeight:1,fontWeight:900,color:kind==="gold"?"#392600":"#252525",textShadow:"1px 1px 0 #fff7,-1px -1px 1px #0005"}}>$</span>
+      {king&&<span style={{position:"absolute",top:"-18%",right:"-12%",fontSize:"clamp(9px,2.6vw,15px)",filter:"drop-shadow(0 1px 1px #000)"}}>👑</span>}
+    </div>
+    <div style={{position:"absolute",top:"8%",left:"13%",width:"34%",height:"17%",borderRadius:"50%",background:"#fff9",filter:"blur(2px)",transform:"rotate(-28deg)"}}/>
+  </div>
+);
+const renderChessMetalPiece=(piece:string, selected=false, checked=false)=>{
+  if(!piece)return null;
+  const gold=piece===piece.toUpperCase(),fill=gold?"url(#chessGold)":"url(#chessSilver)",kind=piece.toLowerCase();
+  const common={fill,stroke:"#00000055",strokeWidth:1.5,strokeLinejoin:"round" as const};
+  return <svg viewBox="0 0 100 100" width="94%" height="94%" style={{overflow:"visible",filter:`drop-shadow(0 2px 2px #000b)${selected?" drop-shadow(0 0 7px #FFD700)":""}${checked?" drop-shadow(0 0 8px #f00)":""}`,transform:selected?"translateY(-4px) scale(1.1)":"none"}}>
+    <defs><linearGradient id="chessGold" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFF8DC"/><stop offset=".38" stopColor="#FFD700"/><stop offset=".75" stopColor="#D4AF37"/><stop offset="1" stopColor="#8B6914"/></linearGradient><linearGradient id="chessSilver" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff"/><stop offset=".4" stopColor="#E8E8E8"/><stop offset=".75" stopColor="#C0C0C0"/><stop offset="1" stopColor="#808080"/></linearGradient></defs>
+    {kind==="p"?<><circle cx="50" cy="24" r="12" {...common}/><path d="M39 39 Q50 32 61 39 L67 72 L33 72 Z" {...common}/></>:kind==="r"?<><path d="M31 18 H42 V29 H48 V18 H58 V29 H68 V18 H77 V42 H68 L73 72 H27 L32 42 H23 V18 Z" {...common}/></>:kind==="n"?<><path d="M27 72 L30 52 Q24 39 37 29 L34 18 Q49 19 59 31 Q75 36 73 58 L68 72 Z" {...common}/><circle cx="54" cy="35" r="2.5" fill="#222"/></>:kind==="b"?<><circle cx="50" cy="20" r="8" {...common}/><path d="M50 29 Q24 47 37 62 L29 72 H71 L63 62 Q76 47 50 29 Z" {...common}/><path d="M43 40 L57 53" stroke="#fff9" strokeWidth="4"/></>:kind==="q"?<><path d="M25 29 L37 40 L50 20 L63 40 L75 29 L68 70 H32 Z" {...common}/><circle cx="25" cy="24" r="5" {...common}/><circle cx="50" cy="14" r="5" {...common}/><circle cx="75" cy="24" r="5" {...common}/></>:<><path d="M45 12 H55 V27 H68 V37 H55 V48 H70 L75 72 H25 L30 48 H45 V37 H32 V27 H45 Z" {...common}/></>}
+    <path d="M24 73 H76 L82 84 H18 Z" {...common}/><text x="50" y="82" textAnchor="middle" fontSize="12" fontWeight="900" fill={gold?"#3b2900":"#333"}>$</text>
+  </svg>;
+};
 const gameBalance = Number((profiles.find((p:any)=>p.handle===myHandle)?.net_worth ?? profiles.find((p:any)=>p.handle===myHandle)?.total_worth) || 0);
 const gameMaxPlayers = gameTab==="ludo" ? 4 : 2;
 const gameInvitesAccepted = gameInvites.filter((x:any)=>x.status==="accepted" && x.from_handle===myHandle).map((x:any)=>x.to_handle);
@@ -2905,7 +2923,7 @@ const startGame = async ()=>{
     localStorage.setItem("game_offline_bets",JSON.stringify(locks));
     const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game,from_handle:myHandle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);
   }
-  setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false); setGameTimer(30);
+  setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
   if(gameMode==="offline"){
     const NC=getNearby();
     if(NC){try{await NC.start({handle:myHandle});}catch{}}
@@ -3126,33 +3144,7 @@ const handleGameIncomingPacket=(payload:any)=>{
   }
   if(payload.type==="GAME_DRAW_REFUND"){if(activeGame){setActiveGame({...activeGame,status:"draw"});addGameLog("Stalemate — offline bets marked for refund after confirmation.");}}
 };
-useEffect(()=>{
-  if(!activeGame||activeGame.status!=="playing")return;
-  const timer=setInterval(async()=>{
-    if(gameMode==="offline") await gameSendOffline({type:"GAME_PING",gameId:activeGame.id,handle:myHandle});
-    else try{await gameChannel?.send({type:"broadcast",event:"game_ping",payload:{gameId:activeGame.id,handle:myHandle}});}catch{}
-    setGameTimer((v:number)=>v>0?v-5:0);
-    const remote=(activeGame.players||[]).filter((h:string)=>h!==myHandle);
-    const stale=remote.map((h:string)=>({handle:h,age:Date.now()-(gameLastSeen[h]||Date.now())})).filter((x:any)=>x.age>10000);
-    if(stale.length && stale[0].age<=30000)setGameReconnect({handle:stale[0].handle,seconds:Math.max(0,30-Math.floor(stale[0].age/1000))});
-    const missing=remote.filter((h:string)=>Date.now()-(gameLastSeen[h]||Date.now())>30000);
-    if(missing.length){
-      const gone=missing[0];setGameReconnect({handle:gone,seconds:0});
-      if(gameMode==="online"){
-        const {error}=await supabase.rpc("game_forfeit_player",{p_game_id:activeGame.id,p_player:gone,p_reason:"reconnect-timeout"});
-        if(error){addGameLog("Reconnect timeout detected; server forfeit RPC is required.");return;}
-      }
-      if(activeGame.type==="ludo"){
-        const remaining=activeGame.players.filter((h:string)=>h!==gone);
-        const updated={...activeGame,players:remaining,host_handle:activeGame.host_handle===gone?(remaining[0]||myHandle):activeGame.host_handle,turn_handle:activeGame.turn_handle===gone?(remaining[0]||myHandle):activeGame.turn_handle};
-        setActiveGame(updated);setGamePlayers(remaining);setGameTurn(updated.turn_handle);addGameLog(`${gone} timed out — AUTO-LOSE, removed from Ludo`);
-        if(remaining.length===1) finishGame(remaining[0],"reconnect-timeout");
-        else if(gameMode==="offline") gameSendOffline({type:"GAME_QUIT",gameId:activeGame.id,handle:gone,reason:"timeout"});
-      }else finishGame(myHandle,"reconnect-timeout");
-    }else setGameReconnect(null);
-  },5000);
-  return ()=>clearInterval(timer);
-},[activeGame,gameMode,gameLastSeen]);
+
 useEffect(()=>{
   if(gameMode!=="offline")return;
   const NC=getNearby();if(!NC)return;
@@ -5010,56 +5002,68 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     <div style={{fontWeight:"900",fontSize:"21px",color:"#D4AF37"}}>🎲 GAME$</div>
     {activeGame?.status==="playing" && <span style={{marginLeft:"auto",fontSize:"10px",color:"#00ff88",fontWeight:"900"}}>LIVE</span>}
   </div>
-  {activeGame?.status==="playing" ? (<div>
-    <div style={{background:"#111",border:"1px solid #D4AF37",borderRadius:"12px",padding:"12px",marginBottom:"12px"}}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"}}>
+  {activeGame?.status==="playing" ? (<div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:"8px",boxSizing:"border-box",overflowX:"hidden"}}>
+    <div style={{background:"#111",border:"1px solid #D4AF37",borderRadius:"12px",padding:"12px",marginBottom:"12px",width:"100%",boxSizing:"border-box"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",width:"100%",boxSizing:"border-box"}}>
         <b style={{color:"#D4AF37"}}>🎲 {String(activeGame.type||gameTab).toUpperCase()} • Pot ${Number(activeGame.pot||gamePot).toFixed(2)}</b>
         <span style={{fontSize:"10px",fontWeight:"900",color:activeGame.game_mode==="online"?"#00ff88":"#0a84ff"}}>{activeGame.game_mode==="online"?"🌐 ONLINE":"📡 OFFLINE"}</span>
         <button onClick={quitGame} style={{background:"#441111",color:"white",border:"1px solid #ff4444",borderRadius:"8px",padding:"7px 10px",fontWeight:"900"}}>Quit ✕</button>
       </div>
       <div style={{fontSize:"12px",color:"#aaa",marginTop:"8px"}}>Turn: <b style={{color:"#fff"}}>{gameTurn||"—"}</b> • {gameTurn===myHandle?"Your turn bro ✓":"Waiting bro..."}</div>
-      {gameReconnect && <div style={{marginTop:"8px",padding:"8px",background:"#331100",borderRadius:"8px",color:"#ffcc66",fontSize:"12px"}}>Waiting for {gameReconnect.handle}... {gameReconnect.seconds}s • 30s reconnect limit</div>}
       {activeGame.game_mode==="offline" && <div style={{fontSize:"11px",color:"#0a84ff",marginTop:"6px"}}>📡 OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
     </div>
-    {activeGame.type==="ludo" ? (<div style={{background:"#111",border:"1px solid #D4AF37",borderRadius:"12px",padding:"8px"}}>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gap:"2px",aspectRatio:"1"}}>
-        {Array.from({length:225},(_,idx)=>{
-          const r=Math.floor(idx/15),c=idx%15,track=GAME_TRACK.findIndex((xy:any)=>xy[0]===r&&xy[1]===c);
-          const tokens:any[]=[];
-          const lanes:any={red:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],green:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]};
-          const bases:any={red:[3,3],green:[3,11],yellow:[11,11],blue:[11,3]};
-          Object.keys(gameBoard?.pieces||{}).forEach((col:string,ci:number)=>{
-            (gameBoard.pieces[col]||[]).forEach((pos:number,n:number)=>{
-              if(pos>=0&&pos<52&&((pos+ci*13)%52)===track)tokens.push({col,n:n+1});
-              if(pos===-1&&bases[col][0]===r&&bases[col][1]===c)tokens.push({col,n:n+1});
-              if(pos>=52&&pos<=57){const cell=pos===57?[7,7]:lanes[col][pos-52];if(cell&&cell[0]===r&&cell[1]===c)tokens.push({col,n:n+1});}
-            });
-          });
-          const token=tokens[0];const base=(r<6&&c<6)||(r<6&&c>8)||(r>8&&c<6)||(r>8&&c>8);
-          const bg=track>=0?"#333":base?"#1b1b1b":"#090909";
-          const myColor=activeGame.player_colors?.[myHandle]||["red","green","yellow","blue"][(activeGame.players||[]).indexOf(myHandle)]||"red";
-          return <button key={idx} disabled={gameTurn!==myHandle} onClick={()=>{if(token&&token.col===myColor){setGameSelectedPiece(token.n);setGamePieceInput(String(token.n));if(gameDice)ludoMovePiece(token.n);}}} style={{minWidth:0,minHeight:0,padding:0,border:"1px solid #222",borderRadius:"3px",background:bg,color:token?GAME_COLORS[token.col]:"#555",fontSize:"9px",fontWeight:"900"}}>{tokens.length>1?`${tokens[0].col[0].toUpperCase()}${tokens[0].n}+${tokens.length-1}`:token?`${token.col[0].toUpperCase()}${token.n}`:track>=0?"•":base?"□":""}</button>;
-        })}
-      </div>
-      <div style={{display:"flex",gap:"8px",justifyContent:"space-around",marginTop:"8px",fontSize:"10px",fontWeight:"900"}}>{Object.keys(GAME_COLORS).map((c:string)=><span key={c} style={{color:GAME_COLORS[c]}}>{c.toUpperCase()}</span>)}</div>
-    </div>) : (<div style={{display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",gap:"2px",background:"#111",padding:"6px",border:"1px solid #D4AF37",borderRadius:"12px"}}>
-      {Array.from({length:64},(_,idx)=>{
-        const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c);
-        const dark=(r+c)%2===1;
-        return <button key={idx} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{aspectRatio:"1",minWidth:0,padding:0,border:selected?"2px solid #00ff88":legal?"2px solid #D4AF37":"1px solid #222",background:selected?"#355533":legal?"#665522":dark?"#333":"#ddd",color:piece?(piece===piece.toUpperCase()?"#fff":"#111"):"transparent",fontSize:activeGame.type==="chess"?"clamp(17px,5vw,30px)":"clamp(16px,4.5vw,26px)",fontWeight:"900"}}>{activeGame.type==="chess"?({K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"} as any)[piece]||"":piece?(piece.toLowerCase()==="r"?"🔴":piece.toLowerCase()==="b"?"⚫":piece==="R"?"🔴👑":"⚫👑"):""}</button>;
+    <div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:"8px",boxSizing:"border-box",overflowX:"hidden",background:"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:"1px solid #5b4920",borderRadius:"14px"}}>
+    {activeGame.type==="ludo" ? (<div style={{width:"min(92vw, 400px, calc(100vh - 280px))",height:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"0 auto",aspectRatio:"1 / 1",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",gap:"1px",padding:"3px",boxSizing:"border-box",background:"linear-gradient(135deg,#e8d6a0,#72551d)"}}>
+      {Array.from({length:225},(_,idx)=>{
+        const r=Math.floor(idx/15),c=idx%15,track=GAME_TRACK.findIndex((xy:any)=>xy[0]===r&&xy[1]===c);
+        const tokens:any[]=[]; const lanes:any={red:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],green:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]};
+        const homes:any={red:[[1,1],[1,4],[4,1],[4,4]],green:[[1,10],[1,13],[4,10],[4,13]],yellow:[[10,1],[10,4],[13,1],[13,4]],blue:[[10,10],[10,13],[13,10],[13,13]]};
+        Object.keys(gameBoard?.pieces||{}).forEach((col:string,ci:number)=>{(gameBoard.pieces[col]||[]).forEach((pos:number,n:number)=>{
+          if(pos>=0&&pos<52&&((pos+ci*13)%52)===track)tokens.push({col,n:n+1});
+          if(pos===-1&&homes[col]?.[n]&&homes[col][n][0]===r&&homes[col][n][1]===c)tokens.push({col,n:n+1});
+          if(pos>=52&&pos<=57){const cell=pos===57?[7,7]:lanes[col][pos-52];if(cell&&cell[0]===r&&cell[1]===c)tokens.push({col,n:n+1});}
+        });});
+        const homeColor=(r<6&&c<6)?"red":(r<6&&c>8)?"green":(r>8&&c<6)?"yellow":(r>8&&c>8)?"blue":null;
+        const base=!!homeColor, center=r>=6&&r<=8&&c>=6&&c<=8, safe=[0,8,13,21,26,34,39,47].includes(track);
+        let bg=track>=0?"#f7f1e5":base?GAME_COLORS[homeColor]:center?(r===7&&c===7?"conic-gradient(#ff4444 0 25%,#00cc66 25% 50%,#3399ff 50% 75%,#ffd700 75% 100%)":"#fffdf7"):"#fffdf7";
+        if(!base&&track<0&&!center){const laneColor=Object.keys(lanes).find((col:string)=>lanes[col].some((xy:any)=>xy[0]===r&&xy[1]===c));if(laneColor)bg=GAME_COLORS[laneColor];}
+        const token=tokens[0],myColor=activeGame.player_colors?.[myHandle]||["red","green","yellow","blue"][(activeGame.players||[]).indexOf(myHandle)]||"red";
+        const homeLabel=base&&((r===0&&c===0)||(r===0&&c===14)||(r===14&&c===0)||(r===14&&c===14));
+        return <button key={idx} disabled={gameTurn!==myHandle} onClick={()=>{if(token&&token.col===myColor){setGameSelectedPiece(token.n);setGamePieceInput(String(token.n));if(gameDice)ludoMovePiece(token.n);}}} style={{minWidth:0,minHeight:0,width:"100%",height:"100%",aspectRatio:"1",overflow:"hidden",padding:0,border:"1px solid #bda56b",borderRadius:base?"2px":"1px",background:bg,display:"flex",alignItems:"center",justifyContent:"center",position:"relative",fontSize:"clamp(8px,2vw,12px)",color:"#241b0b",fontWeight:900}}>
+          {token?renderGameCoin("gold","92%",false,false,GAME_COLORS[token.col]):safe?"★":track>=0?String(track+1):homeLabel?<span style={{fontSize:"clamp(5px,1.2vw,8px)",color:"white",textShadow:"0 1px 2px #000"}}>HOME</span>:center?"":base&&((r===2||r===3||r===4)&&(c===2||c===3||c===4))?<span style={{width:"75%",height:"75%",borderRadius:"50%",background:"#fff",border:"2px solid #fff",display:"block"}}/>:""}
+        </button>;
       })}
+    </div>) : (<div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginBottom:"5px",background:"linear-gradient(135deg,#fff,#c0c0c0,#777)",border:"1px solid #888",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#222",fontSize:"10px"}}>SILVER HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"1px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toLowerCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"15px",height:"15px"}}>{renderChessMetalPiece("p")}</span>)}</div></div>}
+      <div style={{display:"flex",alignItems:"stretch",gap:"3px"}}>
+        {activeGame.type==="chess"&&<div style={{display:"flex",flexDirection:"column",justifyContent:"space-around",color:"#D4AF37",fontWeight:900,fontSize:"11px",width:"12px",textAlign:"center"}}>{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div>}
+        <div style={{width:"100%",aspectRatio:"1 / 1",display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",gridTemplateRows:"repeat(8,minmax(0,1fr))",gap:0,border:"2px solid #D4AF37",boxShadow:"0 4px 14px #000a",boxSizing:"border-box",background:"#b58863"}}>
+          {Array.from({length:64},(_,idx)=>{
+            const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c),dark=(r+c)%2===1;
+            const checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
+            const last=activeGame.last_move||gameBoard?.last_move;const lastCell=last&&((last.from?.[0]===r&&last.from?.[1]===c)||(last.to?.[0]===r&&last.to?.[1]===c));
+            const isGold=piece&&piece===piece.toUpperCase();
+            return <button key={idx} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{width:"100%",height:"100%",minWidth:0,minHeight:0,aspectRatio:"1",overflow:"hidden",padding:"1px",border:checked?"2px solid #ff3333":selected?"2px solid #FFD700":"1px solid #6c4c30",background:selected?"#d9b44a":lastCell?"#e6c86e":activeGame.type==="chess"?(dark?"#B58863":"#F0D9B5"):(dark?"#252525":"#555555"),boxShadow:checked?"inset 0 0 10px #f00":"none",display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
+              {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):piece?renderGameCoin(isGold?"gold":"silver","94%",piece===piece.toUpperCase()&&piece!=="r"&&piece!=="b",selected):legal?<span style={{width:"28%",height:"28%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",animation:"pulse 1.2s infinite"}}/>:null}
+            </button>;
+          })}
+        </div>
+      </div>
+      {activeGame.type==="chess"&&<div style={{display:"grid",gridTemplateColumns:"12px repeat(8,minmax(0,1fr))",gap:"3px",marginTop:"3px",color:"#D4AF37",fontWeight:900,fontSize:"11px",textAlign:"center"}}><span/>{"ABCDEFGH".split("").map(x=><span key={x}>{x}</span>)}</div>}
+      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"5px",background:"linear-gradient(135deg,#fff8dc,#ffd700,#8b6914)",border:"1px solid #8b6914",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#392600",fontSize:"10px"}}>GOLD HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"1px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toUpperCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"15px",height:"15px"}}>{renderChessMetalPiece("P")}</span>)}</div></div>}
     </div>)}
+    </div>
     {activeGame.type==="ludo" && <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginTop:"10px"}}>
       <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-        <button onPointerDown={gamePointerDown} onPointerMove={(e:any)=>{if(gameSwipeStart){const dx=e.clientX-gameSwipeStart.x,dy=e.clientY-gameSwipeStart.y;setGameSwipeStyle({transform:`translate(${dx/4}px,${dy/4}px) rotate(${Math.atan2(dy,dx)*90/Math.PI}deg)`});}}} onPointerUp={gamePointerUp} onPointerLeave={()=>setGameSwipeStart(null)} onContextMenu={(e:any)=>e.preventDefault()} disabled={gameTurn!==myHandle||gameDiceRolling} style={{flex:1,background:"#222",color:"#D4AF37",border:"1px solid #D4AF37",borderRadius:"12px",padding:"16px",fontSize:"24px",fontWeight:"900",touchAction:"none",...gameSwipeStyle}}>{gameDiceRolling?"🎲 ...":`🎲 ${gameDice??"SWIPE"}`}</button>
-        <div style={{fontSize:"10px",color:"#aaa",flex:1}}>SWIPE DICE 👆<br/>Swipe direction animates the dice; number comes from {activeGame.game_mode==="online"?"the server":"host crypto"}.</div>
+        <button onPointerDown={gamePointerDown} onPointerMove={(e:any)=>{if(gameSwipeStart){const dx=e.clientX-gameSwipeStart.x,dy=e.clientY-gameSwipeStart.y;setGameSwipeStyle({transform:`translate(${dx/4}px,${dy/4}px) rotate(${Math.atan2(dy,dx)*90/Math.PI}deg)`});}}} onPointerUp={gamePointerUp} onPointerLeave={()=>setGameSwipeStart(null)} onContextMenu={(e:any)=>e.preventDefault()} disabled={gameTurn!==myHandle||gameDiceRolling} style={{flex:"1 1 30%",minWidth:0,maxWidth:"100%",background:"#222",color:"#D4AF37",border:"1px solid #D4AF37",borderRadius:"12px",padding:"10px 6px",fontSize:"clamp(11px,3.5vw,24px)",fontWeight:"900",whiteSpace:"normal",wordBreak:"break-word",touchAction:"none",...gameSwipeStyle}}>{gameDiceRolling?"🎲 ...":`🎲 ${gameDice??"SWIPE"}`}</button>
+        <div style={{fontSize:"10px",color:"#aaa",flex:"1 1 30%",minWidth:0,wordBreak:"break-word"}}>SWIPE DICE 👆<br/>Swipe direction animates the dice; number comes from {activeGame.game_mode==="online"?"the server":"host crypto"}.</div>
       </div>
-      <div style={{display:"flex",gap:"8px",marginTop:"10px"}}><input value={gamePieceInput} onChange={(e)=>setGamePieceInput(e.target.value)} placeholder="Type piece 1-4" inputMode="numeric" style={{flex:1,minWidth:0,background:"#222",color:"white",border:"1px solid #444",borderRadius:"8px",padding:"10px"}}/><button onClick={gameHandleMove} disabled={gameTurn!==myHandle||!gameDice} style={{background:"#D4AF37",color:"black",border:"none",borderRadius:"8px",padding:"10px 16px",fontWeight:"900"}}>MOVE</button></div>
+      <div style={{display:"flex",gap:"6px",marginTop:"10px",flexWrap:"wrap",width:"100%",boxSizing:"border-box"}}><input value={gamePieceInput} onChange={(e)=>setGamePieceInput(e.target.value)} placeholder="Type piece 1-4" inputMode="numeric" style={{flex:1,minWidth:0,background:"#222",color:"white",border:"1px solid #444",borderRadius:"8px",padding:"10px"}}/><button onClick={gameHandleMove} disabled={gameTurn!==myHandle||!gameDice} style={{flex:"1 1 30%",minWidth:0,maxWidth:"100%",background:"#D4AF37",color:"black",border:"none",borderRadius:"8px",padding:"10px 6px",fontSize:"clamp(11px,3.5vw,14px)",fontWeight:"900",whiteSpace:"normal",wordBreak:"break-word"}}>MOVE</button></div>
       <div style={{fontSize:"10px",color:"#888",marginTop:"6px"}}>Tap your piece on the board OR type its number and MOVE.</div>
     </div>}
     <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"10px",marginTop:"10px"}}>
       <b style={{color:"#D4AF37",fontSize:"12px"}}>GAME LOG</b>
-      <div style={{maxHeight:"130px",overflowY:"auto",fontSize:"11px",color:"#bbb",marginTop:"6px"}}>{gameLog.slice().reverse().map((entry:string,i:number)=><div key={i} style={{padding:"3px 0",borderBottom:"1px solid #222"}}>{entry}</div>)}</div>
+      <div style={{width:"100%",maxHeight:"90px",overflowY:"auto",overflowX:"hidden",fontSize:"11px",color:"#bbb",marginTop:"6px",boxSizing:"border-box"}}>{gameLog.slice().reverse().map((entry:string,i:number)=><div key={i} style={{padding:"3px 0",borderBottom:"1px solid #222"}}>{entry}</div>)}</div>
     </div>
   </div>) : (<div>
     <div style={{display:"flex",gap:"8px",marginBottom:"12px"}}>
