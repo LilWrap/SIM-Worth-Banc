@@ -4,6 +4,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { isNotificationSoundMuted, setNotificationSoundMuted, shouldPlaySound, playNotificationSound } from "../lib/notification-sound";
 
 const supabase = createClient(
 process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",
@@ -1488,48 +1489,13 @@ const [offersTab, setOffersTab] = useState("received");
     window.open(`https://wa.me/?text=${encodeURIComponent(getInviteText())}`, "_blank");
   };
 const [notifFilter, setNotifFilter] = useState("all");
-// ===== NOTIFICATION TONES =====
-const [notifSoundOn, setNotifSoundOn] = useState(()=> typeof window==="undefined" ? true : localStorage.getItem("sim_notif_sound")!=="off");
-const [notifTone, setNotifTone] = useState(()=> typeof window==="undefined" ? "custom" : localStorage.getItem("sim_notif_tone") || "custom");
-const playTone = async (tone?:string)=>{
-  const t = tone || notifTone;
-  if(!notifSoundOn && !tone) return;
-  if(t==="silent") return;
-  if(t==="vibrate"){
-  try{ await (window as any).Capacitor?.Plugins?.Haptics?.vibrate({ duration:200 }); }catch{}
-  try{ navigator.vibrate?.(200); }catch{}
-  return;
-}
-  if(t==="beep"){
-    try{
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.connect(g); g.connect(ctx.destination);
-      o.frequency.value = 880; g.gain.value = 0.15;
-      o.start(); o.stop(ctx.currentTime + 0.15);
-    }catch{} return;
-  }
-  // custom = your file
-  try{ const a = new Audio("/sounds/notif.mp3"); a.volume = 0.9; a.play().catch(()=>{ /* file missing = silent */ }); }catch{}
+// ===== CENTRAL NOTIFICATION SOUND SETTINGS =====
+const [notifSoundOn, setNotifSoundOn] = useState(()=> typeof window==="undefined" ? true : !isNotificationSoundMuted());
+const toggleNotificationSound = () => {
+  const nextOn = !notifSoundOn;
+  setNotifSoundOn(nextOn);
+  setNotificationSoundMuted(!nextOn);
 };
-  // Real notification: vibrate + buzz + popup, even if you are on another view
-const notifyMe = async (title:string, body:string)=>{
-  try{ await (window as any).Capacitor?.Plugins?.Haptics?.vibrate({ duration:200 }); }catch{}
-  try{ navigator.vibrate?.(200); }catch{}
-  try{
-    const LN = (window as any).Capacitor?.Plugins?.LocalNotifications;
-    if(LN){
-      try{ await LN.requestPermissions(); }catch{}
-      await LN.schedule({ notifications:[{ title, body, id: Date.now()%100000, schedule:{ at: new Date(Date.now()+100) } }] });
-      return;
-    }
-  }catch{}
-  // Web fallback
-  playTone("beep");
-};
-useEffect(()=>{ localStorage.setItem("sim_notif_sound", notifSoundOn ? "on" : "off"); },[notifSoundOn]);
-useEffect(()=>{ localStorage.setItem("sim_notif_tone", notifTone); },[notifTone]);
-
 
 const [nowTick, setNowTick] = useState(Date.now());
 const [adPopupId, setAdPopupId] = useState<string | null>(null);
@@ -1629,13 +1595,129 @@ const toggleClout = async (key:string) => {
     .on("postgres_changes", {event:"*", schema:"public", table:"follows"}, ()=> loadFeed())
     .on("postgres_changes", {event:"*", schema:"public", table:"leader_follows"}, ()=> loadFeed())
     .on("postgres_changes", {event:"*", schema:"public", table:"circle_invites"}, ()=> loadFeed())
-    .on("postgres_changes", {event:"INSERT", schema:"public", table:"sqat_notifications", filter:`member_handle=eq.${myHandle}`}, (p:any)=>{ if(p.new){ setQuadNotifs((prev:any[])=>[p.new, ...prev]); playTone(); } })
+    .on("postgres_changes", {event:"INSERT", schema:"public", table:"sqat_notifications", filter:`member_handle=eq.${myHandle}`}, (p:any)=>{ if(p.new){
+       setQuadNotifs((prev:any[])=>[p.new, ...prev]);
+       const soundEvent={...p.new, source:"supabase-realtime", eventType:"INSERT", table:"sqat_notifications", soundEventId:p.new.id};
+       if(shouldPlaySound(soundEvent)) void playNotificationSound("circle",{id:p.new.id,body:"New activity in your circle"});
+     } })
     .on("postgres_changes", {event:"INSERT", schema:"public", table:"sqat_posts"}, ()=>{ if(openQuad) openQuadGroup(openQuad); loadQuads(); })
       .on("postgres_changes", {event:"INSERT", schema:"public", table:"sim_policy_payments"}, (pl:any)=>{ if(myHandle !== "@drevanwyk1") return; alert("💰 NEW PAYMENT TO APPROVE: " + pl.new.handle + " R" + pl.new.amount); loadAdminPending(); })
 .on("postgres_changes", {event:"INSERT", schema:"public", table:"sim_policy_members"}, (pl:any)=>{ if(myHandle !== "@drevanwyk1") return; alert("📝 NEW SIGNUP TO APPROVE: " + pl.new.handle + " " + pl.new.plan); loadAdminPending(); })
     .subscribe();
     return ()=>{ supabase.removeChannel(ch); };
   },[myHandle]);
+
+  // Keep the latest product cache without reconnecting the Realtime channel on every feed refresh.
+  const notificationProductCache = useRef({feedProducts,products});
+  notificationProductCache.current = {feedProducts,products};
+
+  // All audible notification events are handled here, and only from Realtime INSERT payloads.
+  useEffect(()=>{
+    if(!myHandle) return;
+    const dispatch = (row:any, table:string, type:any, recipient:boolean) => {
+      if(!row || !recipient) return;
+      const event={...row, source:"supabase-realtime", eventType:"INSERT", table, soundEventId:row.id};
+      if(shouldPlaySound(event)) void playNotificationSound(type,{id:row.id,body:row.text || row.title || undefined});
+    };
+    const channel=supabase.channel("notification-sound-events")
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications"},(p:any)=>{
+        const r=p.new||{};
+        const target=r.to_handle||r.recipient_handle||r.user_handle||r.handle||r.member_handle;
+        const rawType=String(r.type||"notification").toLowerCase();
+        const knownTypes=["circle","game_invite","game_turn","game_start","game_win","offer","reaction","follower","comment","message","system","notification"];
+        const soundType=knownTypes.includes(rawType)?rawType:"notification";
+        dispatch(r,"notifications",soundType,target===myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"circle_invites"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"circle_invites","circle",r.to_handle===myHandle && r.from_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"game_invites"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"game_invites","game_invite",r.to_handle===myHandle && r.from_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"game_moves"},(p:any)=>{
+        const r=p.new||{};
+        const won=(r.winner_handle===myHandle || r.winner===myHandle || (String(r.status||"").toLowerCase()==="won" && r.handle!==myHandle));
+        if(won) dispatch(r,"game_moves","game_win",true);
+        else dispatch(r,"game_moves","game_turn",r.turn_handle===myHandle && r.handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"games"},(p:any)=>{
+        const r=p.new||{};
+        const players=Array.isArray(r.players)?r.players:[];
+        const isMyGame=players.includes(myHandle) && r.created_by!==myHandle;
+        const won=String(r.status||"").toLowerCase()==="won" && (r.winner_handle===myHandle || r.winner===myHandle);
+        if(won) dispatch(r,"games","game_win",true);
+        else if(isMyGame && String(r.status||"").toLowerCase()==="playing") dispatch(r,"games","game_start",true);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"offers"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"offers","offer",r.to_handle===myHandle && r.from_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"messages","message",r.to_handle===myHandle && r.from_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"follows"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"follows","follower",r.following_handle===myHandle && r.follower_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"buyer_follows"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"buyer_follows","follower",r.following_handle===myHandle && r.follower_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"leader_follows"},(p:any)=>{
+        const r=p.new||{};
+        dispatch(r,"leader_follows","follower",r.following_handle===myHandle && r.follower_handle!==myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"product_reactions"},async(p:any)=>{
+        const r=p.new||{};
+        if(r.reactor_handle===myHandle) return;
+        let isMine=r.owner_handle===myHandle || r.to_handle===myHandle;
+        if(!isMine && r.product_id){
+          const product=notificationProductCache.current.feedProducts.find((x:any)=>x.id===r.product_id) || notificationProductCache.current.products.find((x:any)=>x.id===r.product_id);
+          const owner=String(product?.owner_email||"").split("@")[0].toLowerCase();
+          isMine=owner.length>0 && "@"+owner===myHandle;
+        }
+        dispatch(r,"product_reactions","reaction",isMine);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"product_comments"},async(p:any)=>{
+        const r=p.new||{};
+        if(r.commenter_handle===myHandle) return;
+        let isMine=r.owner_handle===myHandle || r.to_handle===myHandle;
+        if(!isMine && r.product_id){
+          const product=notificationProductCache.current.feedProducts.find((x:any)=>x.id===r.product_id) || notificationProductCache.current.products.find((x:any)=>x.id===r.product_id);
+          const owner=String(product?.owner_email||"").split("@")[0].toLowerCase();
+          isMine=owner.length>0 && "@"+owner===myHandle;
+        }
+        dispatch(r,"product_comments","comment",isMine);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"sqat_comments"},async(p:any)=>{
+        const r=p.new||{};
+        if(r.author_handle===myHandle) return;
+        let isMine=r.owner_handle===myHandle || r.to_handle===myHandle || r.member_handle===myHandle;
+        if(!isMine && r.sqat_post_id){
+          const {data:post}=await supabase.from("sqat_posts").select("author_handle").eq("id",r.sqat_post_id).maybeSingle();
+          isMine=post?.author_handle===myHandle;
+        }
+        dispatch(r,"sqat_comments","comment",isMine);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"sqat_post_reactions"},async(p:any)=>{
+        const r=p.new||{};
+        if(r.member_handle===myHandle || !r.sqat_post_id) return;
+        const {data:post}=await supabase.from("sqat_posts").select("author_handle").eq("id",r.sqat_post_id).maybeSingle();
+        dispatch(r,"sqat_post_reactions","reaction",post?.author_handle===myHandle);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"sqat_comment_reactions"},async(p:any)=>{
+        const r=p.new||{};
+        if(r.member_handle===myHandle || !r.sqat_comment_id) return;
+        const {data:comment}=await supabase.from("sqat_comments").select("author_handle").eq("id",r.sqat_comment_id).maybeSingle();
+        dispatch(r,"sqat_comment_reactions","reaction",comment?.author_handle===myHandle);
+      })
+      .subscribe();
+    return ()=>{ supabase.removeChannel(channel); };
+  },[myHandle]);
+
     // ===== $QUAT$ NOTIFICATIONS =====
   const [adminPendingMembers, setAdminPendingMembers] = useState<any[]>([]);
 const [adminPendingPayments, setAdminPendingPayments] = useState<any[]>([]);
@@ -1654,15 +1736,7 @@ const allNotifs = [
 ];
 const shownNotifs = [...allNotifs].sort((a:any,b:any)=> new Date(b.time||0).getTime() - new Date(a.time||0).getTime()).filter((n:any)=> notifFilter==="all" || n.type===notifFilter);
 const notifCount = allNotifs.length;
-  // Auto-play when a NEW notif arrives
-const prevNotifCount = useRef(0);
-useEffect(()=>{
-  if(notifCount > prevNotifCount.current && prevNotifCount.current !== 0){
-    playTone();
-  }
-  prevNotifCount.current = notifCount;
-},[notifCount]);
-// ===== No.7 - PRIVATE ASSETS - ONE-WAY FOLLOW RULE =====
+  // ===== No.7 - PRIVATE ASSETS - ONE-WAY FOLLOW RULE =====
 // I follow you = YOUR Private unlocks for ME
 // My Private does NOT unlock for you - you gotta follow me back
 const isPrivateStatus = (s:string) => s==="not_for_sale" || s==="draft";
@@ -4211,20 +4285,11 @@ Number(d?.quota_used_gb || 0); const total = Number(d?.quota_total_gb || 15); co
 <h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🔔 Notification Tones</h2>
 </div>
 
-<div style={{color:"#888", fontSize:"12px", marginBottom:"14px"}}>Plays when you get a new Follow / Offer / Message while the app is open.</div>
+<div style={{color:"#888", fontSize:"12px", marginBottom:"14px"}}>Your uploaded notif.mp3 plays only for new notifications received through Supabase Realtime. It never plays on launch, refresh, navigation or when opening this screen.</div>
 
-{/* MASTER ON/OFF */}
-<button onClick={()=>setNotifSoundOn(!notifSoundOn)} style={{width:"100%", background:notifSoundOn?"#00ff88":"#222", color:notifSoundOn?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"10px"}}>{notifSoundOn ? "🔊 Sound ON — tap to mute" : "🔇 Sound OFF — tap to turn on"}</button>
+<button onClick={toggleNotificationSound} style={{width:"100%", background:notifSoundOn?"#00ff88":"#222", color:notifSoundOn?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"10px"}}>{notifSoundOn ? "🔊 Sound ON — tap to mute" : "🔇 Sound OFF — tap to turn on"}</button>
 
-{/* YOUR TONE */}
-<button onClick={()=>{ setNotifTone("custom"); playTone("custom"); }} style={{width:"100%", background:notifTone==="custom"?"#D4AF37":"#222", color:notifTone==="custom"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"8px"}}>{notifTone==="custom"?"✓ ":""}🎵 My Tone — notif.mp3 {notifTone==="custom"?"• Tap to hear again":""}</button>
-
-{/* FALLBACKS IF FILE MISSING */}
-<button onClick={()=>{ setNotifTone("beep"); playTone("beep"); }} style={{width:"100%", background:notifTone==="beep"?"#D4AF37":"#222", color:notifTone==="beep"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"8px"}}>{notifTone==="beep"?"✓ ":""}🔔 Beep (built-in, always works)</button>
-<button onClick={()=>{ setNotifTone("vibrate"); playTone("vibrate"); }} style={{width:"100%", background:notifTone==="vibrate"?"#D4AF37":"#222", color:notifTone==="vibrate"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left", marginBottom:"8px"}}>{notifTone==="vibrate"?"✓ ":""}📳 Vibrate only</button>
-<button onClick={()=>{ setNotifTone("silent"); }} style={{width:"100%", background:notifTone==="silent"?"#D4AF37":"#222", color:notifTone==="silent"?"black":"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900", textAlign:"left"}}>{notifTone==="silent"?"✓ ":""}🔇 Silent</button>
-
-<div style={{color:"#666", fontSize:"11px", marginTop:"16px", textAlign:"center"}}>If My Tone doesn't play, the file is not in<br/>public/sounds/notif.mp3 — or you forgot npx cap sync android</div>
+<div style={{color:"#666", fontSize:"11px", marginTop:"16px", textAlign:"center"}}>Custom notification sound: /sounds/notif.mp3</div>
 </div>
 )}
 {view==="privacy" && (
