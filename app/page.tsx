@@ -2,7 +2,7 @@
 // SIM WORTH - Proprietary Software.
 // Unauthorized copying, forking, or redistribution is prohibited.
 "use client";
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { isNotificationSoundMuted, setNotificationSoundMuted, shouldPlaySound, playNotificationSound } from "../lib/notification-sound";
 
@@ -3001,9 +3001,9 @@ const ludoMovePiece = async (pieceNo:number)=>{
   const pieces={...gameBoard.pieces}; const list=[...(pieces[color]||[-1,-1,-1,-1])];
   if(pieceNo<1||pieceNo>4) return alert("Type piece 1-4 bro");
   let pos=list[pieceNo-1]; const roll=gameDice;
-  if(pos===-1 && roll!==6){setGameDice(null);addGameLog("Can't move bro — need a 6");setTimeout(()=>{const idx=(activeGame.players.indexOf(myHandle)+1)%activeGame.players.length;setGameTurn(activeGame.players[idx]);},1000);return;}
+  if(pos===-1 && roll!==6){setGameDice(null);addGameLog("Can't move bro — need a 6. Your turn remains active.");return;}
   const target=pos===-1?0:pos+roll;
-  if(target>57){setGameDice(null);addGameLog("Can't move bro — exact number needed");setTimeout(()=>{if(roll!==6){const idx=(activeGame.players.indexOf(myHandle)+1)%activeGame.players.length;setGameTurn(activeGame.players[idx]);}},1000);return;}
+  if(target>57){setGameDice(null);addGameLog("Can't move bro — exact number needed. Your turn remains active.");return;}
   for(let step=pos===-1?0:pos+1;step<=target;step++){
     list[pieceNo-1]=step;pieces[color]=[...list];setGameBoard({...gameBoard,pieces:{...pieces}});
     await new Promise(res=>setTimeout(res,200));
@@ -5013,44 +5013,52 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       {activeGame.game_mode==="offline" && <div style={{fontSize:"11px",color:"#0a84ff",marginTop:"6px"}}>📡 OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
     </div>
     <div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:"8px",boxSizing:"border-box",overflowX:"hidden",background:"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:"1px solid #5b4920",borderRadius:"14px"}}>
-    {activeGame.type==="ludo" ? (<div style={{width:"min(92vw, 400px, calc(100vh - 280px))",height:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"0 auto",aspectRatio:"1 / 1",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",gap:"1px",padding:"3px",boxSizing:"border-box",background:"linear-gradient(135deg,#e8d6a0,#72551d)"}}>
-      {Array.from({length:225},(_,idx)=>{
-        const r=Math.floor(idx/15),c=idx%15,track=GAME_TRACK.findIndex((xy:any)=>xy[0]===r&&xy[1]===c);
-        const tokens:any[]=[]; const lanes:any={red:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],green:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]};
-        const homes:any={red:[[1,1],[1,4],[4,1],[4,4]],green:[[1,10],[1,13],[4,10],[4,13]],yellow:[[10,1],[10,4],[13,1],[13,4]],blue:[[10,10],[10,13],[13,10],[13,13]]};
-        Object.keys(gameBoard?.pieces||{}).forEach((col:string,ci:number)=>{(gameBoard.pieces[col]||[]).forEach((pos:number,n:number)=>{
-          if(pos>=0&&pos<52&&((pos+ci*13)%52)===track)tokens.push({col,n:n+1});
-          if(pos===-1&&homes[col]?.[n]&&homes[col][n][0]===r&&homes[col][n][1]===c)tokens.push({col,n:n+1});
-          if(pos>=52&&pos<=57){const cell=pos===57?[7,7]:lanes[col][pos-52];if(cell&&cell[0]===r&&cell[1]===c)tokens.push({col,n:n+1});}
-        });});
-        const homeColor=(r<6&&c<6)?"red":(r<6&&c>8)?"green":(r>8&&c<6)?"yellow":(r>8&&c>8)?"blue":null;
-        const base=!!homeColor, center=r>=6&&r<=8&&c>=6&&c<=8, safe=[0,8,13,21,26,34,39,47].includes(track);
-        let bg=track>=0?"#f7f1e5":base?GAME_COLORS[homeColor]:center?(r===7&&c===7?"conic-gradient(#ff4444 0 25%,#00cc66 25% 50%,#3399ff 50% 75%,#ffd700 75% 100%)":"#fffdf7"):"#fffdf7";
-        if(!base&&track<0&&!center){const laneColor=Object.keys(lanes).find((col:string)=>lanes[col].some((xy:any)=>xy[0]===r&&xy[1]===c));if(laneColor)bg=GAME_COLORS[laneColor];}
-        const token=tokens[0],myColor=activeGame.player_colors?.[myHandle]||["red","green","yellow","blue"][(activeGame.players||[]).indexOf(myHandle)]||"red";
-        const homeLabel=base&&((r===0&&c===0)||(r===0&&c===14)||(r===14&&c===0)||(r===14&&c===14));
-        return <button key={idx} disabled={gameTurn!==myHandle} onClick={()=>{if(token&&token.col===myColor){setGameSelectedPiece(token.n);setGamePieceInput(String(token.n));if(gameDice)ludoMovePiece(token.n);}}} style={{minWidth:0,minHeight:0,width:"100%",height:"100%",aspectRatio:"1",overflow:"hidden",padding:0,border:"1px solid #bda56b",borderRadius:base?"2px":"1px",background:bg,display:"flex",alignItems:"center",justifyContent:"center",position:"relative",fontSize:"clamp(8px,2vw,12px)",color:"#241b0b",fontWeight:900}}>
-          {token?renderGameCoin("gold","92%",false,false,GAME_COLORS[token.col]):safe?"★":track>=0?String(track+1):homeLabel?<span style={{fontSize:"clamp(5px,1.2vw,8px)",color:"white",textShadow:"0 1px 2px #000"}}>HOME</span>:center?"":base&&((r===2||r===3||r===4)&&(c===2||c===3||c===4))?<span style={{width:"75%",height:"75%",borderRadius:"50%",background:"#fff",border:"2px solid #fff",display:"block"}}/>:""}
-        </button>;
+    {activeGame.type==="ludo" ? (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",height:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:"12px",boxSizing:"border-box",backgroundColor:"#f7f1e5",backgroundImage:"url('/ludo-board.png'),conic-gradient(#ff4444 0 25%,#00cc66 0 50%,#3399ff 0 75%,#ffd700 0),linear-gradient(#ff4444,#ff4444),linear-gradient(#00cc66,#00cc66),linear-gradient(#ffd700,#ffd700),linear-gradient(#3399ff,#3399ff)",backgroundSize:"100% 100%,20% 20%,40% 40%,40% 40%,40% 40%,40% 40%",backgroundPosition:"center,center,top left,top right,bottom left,bottom right",backgroundRepeat:"no-repeat"}}>
+      {Object.entries(gameBoard?.pieces||{}).flatMap(([col,arr]:any)=>{
+        const lanes:any={red:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],green:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]};
+        const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,2],[10,4],[12,2],[12,4]],blue:[[10,10],[10,12],[12,10],[12,12]]};
+        const colors=["red","green","yellow","blue"]; const ci=colors.indexOf(String(col));
+        return (arr as number[]).map((pos:number,n:number)=>{
+          let cell:any=null;
+          if(pos===-1)cell=homes[col]?.[n];
+          else if(pos>=0&&pos<52){const t=GAME_TRACK[(pos+Math.max(0,ci)*13)%52];cell=t;}
+          else if(pos>=52&&pos<=56)cell=lanes[col]?.[pos-52];
+          else if(pos===57)cell=[7,7];
+          if(!cell)return null;
+          const [r,c]=cell;const same=(arr as number[]).slice(0,n).filter((v:number)=>v===pos).length;
+          const offset=same===0?0:(same%2? -1.5:1.5);
+          const palette:any={red:{bg:"radial-gradient(circle at 28% 22%,#FF6B6B,#FF0000 58%,#8B0000)",fg:"#fff",rim:"#fff"},green:{bg:"radial-gradient(circle at 28% 22%,#7CFC00,#00AA00 58%,#006400)",fg:"#fff",rim:"#fff"},yellow:{bg:"radial-gradient(circle at 28% 22%,#FFFF99,#FFD700 58%,#B8860B)",fg:"#111",rim:"#111"},blue:{bg:"radial-gradient(circle at 28% 22%,#87CEEB,#0066FF 58%,#00008B)",fg:"#fff",rim:"#fff"}};
+          const myColor=activeGame.player_colors?.[myHandle]||colors[(activeGame.players||[]).indexOf(myHandle)]||"red";
+          const skin=palette[col]||palette.red,selected=gameSelectedPiece===n+1&&gameTurn===myHandle&&myColor===col;
+          return <button key={`${col}-${n}`} disabled={gameTurn!==myHandle||myColor!==col} onClick={()=>{if(myColor!==col)return;setGameSelectedPiece(n+1);setGamePieceInput(String(n+1));if(gameDice)ludoMovePiece(n+1);}} style={{position:"absolute",left:`${((c+.5)/15)*100+offset}%`,top:`${((r+.5)/15)*100+offset}%`,width:"8.5%",height:"8.5%",transform:"translate(-50%,-50%)",zIndex:10,borderRadius:"50%",border:`2px solid ${skin.rim}`,background:skin.bg,color:skin.fg,boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 3px 6px #0009":"0 3px 6px #0009,inset 0 2px 3px #fff9,inset 0 -3px 4px #0007",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:"pointer",animation:selected?"pulse 1s infinite":"none"}}>
+            <span style={{fontSize:"clamp(9px,2.8vw,15px)",lineHeight:1}}>{n+1}</span><span style={{fontSize:"clamp(6px,1.5vw,9px)",color:col==="yellow"?"#111":"#FFD700",lineHeight:1}}>$</span>
+          </button>;
+        });
       })}
-    </div>) : (<div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
-      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginBottom:"5px",background:"linear-gradient(135deg,#fff,#c0c0c0,#777)",border:"1px solid #888",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#222",fontSize:"10px"}}>SILVER HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"1px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toLowerCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"15px",height:"15px"}}>{renderChessMetalPiece("p")}</span>)}</div></div>}
+    </div>) : (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+      {activeGame.type==="checkers"&&<div style={{textAlign:"center",fontSize:"clamp(9px,2.7vw,12px)",fontWeight:900,marginBottom:"6px",color:"#D4AF37"}}>YOU = 12 GOLD $ CHIPS (bottom) | OPPONENT = 12 SILVER $ CHIPS (top)</div>}
+      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginBottom:"5px",background:"linear-gradient(135deg,#fff8dc,#ffd700,#8b6914)",border:"1px solid #8b6914",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#392600",fontSize:"10px"}}>GOLD HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toUpperCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("P")}</span>)}</div></div>}
+      {activeGame.type==="chess"&&<div style={{display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",color:"#D4AF37",fontWeight:900,fontSize:"10px",textAlign:"center",marginBottom:"2px"}}>{"ABCDEFGH".split("").map(x=><span key={x}>{x}</span>)}</div>}
       <div style={{display:"flex",alignItems:"stretch",gap:"3px"}}>
-        {activeGame.type==="chess"&&<div style={{display:"flex",flexDirection:"column",justifyContent:"space-around",color:"#D4AF37",fontWeight:900,fontSize:"11px",width:"12px",textAlign:"center"}}>{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div>}
-        <div style={{width:"100%",aspectRatio:"1 / 1",display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",gridTemplateRows:"repeat(8,minmax(0,1fr))",gap:0,border:"2px solid #D4AF37",boxShadow:"0 4px 14px #000a",boxSizing:"border-box",background:"#b58863"}}>
+        {activeGame.type==="chess"&&<div style={{display:"flex",flexDirection:"column",justifyContent:"space-around",color:"#D4AF37",fontWeight:900,fontSize:"10px",width:"12px",textAlign:"center"}}>{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div>}
+        <div style={{width:"calc(100% - 15px)",flex:1,minWidth:0,height:"auto",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:"12px",boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
           {Array.from({length:64},(_,idx)=>{
-            const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c),dark=(r+c)%2===1;
-            const checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
-            const last=activeGame.last_move||gameBoard?.last_move;const lastCell=last&&((last.from?.[0]===r&&last.from?.[1]===c)||(last.to?.[0]===r&&last.to?.[1]===c));
-            const isGold=piece&&piece===piece.toUpperCase();
-            return <button key={idx} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{width:"100%",height:"100%",minWidth:0,minHeight:0,aspectRatio:"1",overflow:"hidden",padding:"1px",border:checked?"2px solid #ff3333":selected?"2px solid #FFD700":"1px solid #6c4c30",background:selected?"#d9b44a":lastCell?"#e6c86e":activeGame.type==="chess"?(dark?"#B58863":"#F0D9B5"):(dark?"#252525":"#555555"),boxShadow:checked?"inset 0 0 10px #f00":"none",display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
-              {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):piece?renderGameCoin(isGold?"gold":"silver","94%",piece===piece.toUpperCase()&&piece!=="r"&&piece!=="b",selected):legal?<span style={{width:"28%",height:"28%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",animation:"pulse 1.2s infinite"}}/>:null}
-            </button>;
+            const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c),checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
+            const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===r&&last.from?.[1]===c)||(last.to?.[0]===r&&last.to?.[1]===c));
+            const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
+            const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
+            return <React.Fragment key={idx}>
+              {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
+              {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
+              {piece&&<button disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"11%",height:"11%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
+                {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
+              </button>}
+              {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
+            </React.Fragment>;
           })}
         </div>
       </div>
-      {activeGame.type==="chess"&&<div style={{display:"grid",gridTemplateColumns:"12px repeat(8,minmax(0,1fr))",gap:"3px",marginTop:"3px",color:"#D4AF37",fontWeight:900,fontSize:"11px",textAlign:"center"}}><span/>{"ABCDEFGH".split("").map(x=><span key={x}>{x}</span>)}</div>}
-      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"5px",background:"linear-gradient(135deg,#fff8dc,#ffd700,#8b6914)",border:"1px solid #8b6914",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#392600",fontSize:"10px"}}>GOLD HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"1px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toUpperCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"15px",height:"15px"}}>{renderChessMetalPiece("P")}</span>)}</div></div>}
+      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"5px",background:"linear-gradient(135deg,#fff,#c0c0c0,#777)",border:"1px solid #888",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#222",fontSize:"10px"}}>SILVER HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toLowerCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("p")}</span>)}</div></div>}
     </div>)}
     </div>
     {activeGame.type==="ludo" && <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginTop:"10px"}}>
