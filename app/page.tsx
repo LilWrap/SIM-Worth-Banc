@@ -2780,8 +2780,13 @@ const respondCircleInvite = async (id:any, status:string)=>{ setCircleInvites(pr
 // game_refund_bets, game_forfeit_player, game_sync_offline_event. These must validate auth,
 // turn ownership, balances, winner and all-player offline settlement server-side.
 const GAME_TRACK:any[] = [
-  ...Array.from({length:13},(_,i)=>[0,i+1]), ...Array.from({length:13},(_,i)=>[i+1,14]),
-  ...Array.from({length:13},(_,i)=>[14,13-i]), ...Array.from({length:13},(_,i)=>[13-i,0])
+  [6,1],[6,2],[6,3],[6,4],[6,5],
+  [5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
+  [1,8],[2,8],[3,8],[4,8],[5,8],[6,8],
+  [6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],
+  [8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],
+  [14,7],[14,6],[13,6],[12,6],[11,6],[10,6],[9,6],
+  [8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]
 ];
 const GAME_COLORS:any = {red:"#ff4444",green:"#00cc66",yellow:"#ffd700",blue:"#3399ff"};
 const gameMetal=(kind:string)=>kind==="gold"?"radial-gradient(circle at 30% 24%,#FFF8DC 0%,#FFD700 38%,#D4AF37 72%,#8B6914 100%)":"radial-gradient(circle at 30% 24%,#FFFFFF 0%,#E8E8E8 38%,#C0C0C0 72%,#808080 100%)";
@@ -5013,29 +5018,85 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       {activeGame.game_mode==="offline" && <div style={{fontSize:"11px",color:"#0a84ff",marginTop:"6px"}}>📡 OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
     </div>
     <div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:"8px",boxSizing:"border-box",overflowX:"hidden",background:"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:"1px solid #5b4920",borderRadius:"14px"}}>
-    {activeGame.type==="ludo" ? (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",height:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:"12px",boxSizing:"border-box",backgroundColor:"#f7f1e5",backgroundImage:"url('/ludo-board.png'),conic-gradient(#ff4444 0 25%,#00cc66 0 50%,#3399ff 0 75%,#ffd700 0),linear-gradient(#ff4444,#ff4444),linear-gradient(#00cc66,#00cc66),linear-gradient(#ffd700,#ffd700),linear-gradient(#3399ff,#3399ff)",backgroundSize:"100% 100%,20% 20%,40% 40%,40% 40%,40% 40%,40% 40%",backgroundPosition:"center,center,top left,top right,bottom left,bottom right",backgroundRepeat:"no-repeat"}}>
-      {Object.entries(gameBoard?.pieces||{}).flatMap(([col,arr]:any)=>{
-        const lanes:any={red:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],green:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]]};
-        const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,2],[10,4],[12,2],[12,4]],blue:[[10,10],[10,12],[12,10],[12,12]]};
-        const colors=["red","green","yellow","blue"]; const ci=colors.indexOf(String(col));
-        return (arr as number[]).map((pos:number,n:number)=>{
+    {activeGame.type==="ludo" ? (()=>{
+      const colors=["red","green","yellow","blue"];
+      const lanes:any={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]};
+      const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,2],[10,4],[12,2],[12,4]],blue:[[10,10],[10,12],[12,10],[12,12]]};
+      const palette:any={
+        red:{bg:"radial-gradient(circle at 28% 22%,#FF6B6B 0%,#FF0000 58%,#8B0000 100%)",fg:"#fff",dollar:"#FFD700"},
+        green:{bg:"radial-gradient(circle at 28% 22%,#7CFC00 0%,#00AA00 58%,#006400 100%)",fg:"#fff",dollar:"#FFD700"},
+        yellow:{bg:"radial-gradient(circle at 28% 22%,#FFFF99 0%,#FFD700 58%,#B8860B 100%)",fg:"#111",dollar:"#111"},
+        blue:{bg:"radial-gradient(circle at 28% 22%,#87CEEB 0%,#0066FF 58%,#00008B 100%)",fg:"#fff",dollar:"#FFD700"},
+        gold:{bg:"radial-gradient(circle at 28% 22%,#FFF8DC 0%,#FFD700 58%,#8B6914 100%)",fg:"#111",dollar:"#111"},
+        silver:{bg:"radial-gradient(circle at 28% 22%,#FFFFFF 0%,#C0C0C0 58%,#707070 100%)",fg:"#111",dollar:"#111"}
+      };
+      const piecesByCell:any={};
+      Object.entries(gameBoard?.pieces||{}).forEach(([col,arr]:any)=>{
+        const ci=colors.indexOf(String(col));
+        (arr as number[]).forEach((pos:number,n:number)=>{
           let cell:any=null;
           if(pos===-1)cell=homes[col]?.[n];
-          else if(pos>=0&&pos<52){const t=GAME_TRACK[(pos+Math.max(0,ci)*13)%52];cell=t;}
+          else if(pos>=0&&pos<52)cell=GAME_TRACK[(pos+Math.max(0,ci)*13)%52];
           else if(pos>=52&&pos<=56)cell=lanes[col]?.[pos-52];
           else if(pos===57)cell=[7,7];
-          if(!cell)return null;
-          const [r,c]=cell;const same=(arr as number[]).slice(0,n).filter((v:number)=>v===pos).length;
-          const offset=same===0?0:(same%2? -1.5:1.5);
-          const palette:any={red:{bg:"radial-gradient(circle at 28% 22%,#FF6B6B,#FF0000 58%,#8B0000)",fg:"#fff",rim:"#fff"},green:{bg:"radial-gradient(circle at 28% 22%,#7CFC00,#00AA00 58%,#006400)",fg:"#fff",rim:"#fff"},yellow:{bg:"radial-gradient(circle at 28% 22%,#FFFF99,#FFD700 58%,#B8860B)",fg:"#111",rim:"#111"},blue:{bg:"radial-gradient(circle at 28% 22%,#87CEEB,#0066FF 58%,#00008B)",fg:"#fff",rim:"#fff"}};
-          const myColor=activeGame.player_colors?.[myHandle]||colors[(activeGame.players||[]).indexOf(myHandle)]||"red";
-          const skin=palette[col]||palette.red,selected=gameSelectedPiece===n+1&&gameTurn===myHandle&&myColor===col;
-          return <button key={`${col}-${n}`} disabled={gameTurn!==myHandle||myColor!==col} onClick={()=>{if(myColor!==col)return;setGameSelectedPiece(n+1);setGamePieceInput(String(n+1));if(gameDice)ludoMovePiece(n+1);}} style={{position:"absolute",left:`${((c+.5)/15)*100+offset}%`,top:`${((r+.5)/15)*100+offset}%`,width:"8.5%",height:"8.5%",transform:"translate(-50%,-50%)",zIndex:10,borderRadius:"50%",border:`2px solid ${skin.rim}`,background:skin.bg,color:skin.fg,boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 3px 6px #0009":"0 3px 6px #0009,inset 0 2px 3px #fff9,inset 0 -3px 4px #0007",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:"pointer",animation:selected?"pulse 1s infinite":"none"}}>
-            <span style={{fontSize:"clamp(9px,2.8vw,15px)",lineHeight:1}}>{n+1}</span><span style={{fontSize:"clamp(6px,1.5vw,9px)",color:col==="yellow"?"#111":"#FFD700",lineHeight:1}}>$</span>
-          </button>;
+          if(!cell)return;
+          const key=`${cell[0]}-${cell[1]}`;
+          (piecesByCell[key] ||= []).push({col:String(col),n,pos});
         });
-      })}
-    </div>) : (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+      });
+      const myColor=activeGame.player_colors?.[myHandle]||colors[(activeGame.players||[]).indexOf(myHandle)]||"red";
+      const selectedPos=(gameBoard?.pieces?.[myColor]||[])[(gameSelectedPiece||1)-1];
+      let legalCell:any=null;
+      if(gameTurn===myHandle&&gameDice&&gameSelectedPiece&&selectedPos!==undefined&&selectedPos>=-1){
+        const target=selectedPos===-1?0:selectedPos+gameDice;
+        if(target<=57){if(target<52)legalCell=GAME_TRACK[(target+Math.max(0,colors.indexOf(myColor))*13)%52];else if(target<=56)legalCell=lanes[myColor]?.[target-52];else legalCell=[7,7];}
+      }
+      const starCells=new Set(["2-6","6-1","6-2","8-1","1-8","6-13","13-6","8-13","13-8"]);
+      const socketCells=new Set(["2-2","2-4","4-2","4-4","2-10","2-12","4-10","4-12","10-2","10-4","12-2","12-4","10-10","10-12","12-10","12-12"]);
+      const getLudoCellColor=(r:number,c:number)=>{
+        if(r<=5&&c<=5)return r>=1&&r<=4&&c>=1&&c<=4?"#FFFFFF":"#FF4444";
+        if(r<=5&&c>=9)return r>=1&&r<=4&&c>=10&&c<=13?"#FFFFFF":"#00CC66";
+        if(r>=9&&c<=5)return r>=10&&r<=13&&c>=1&&c<=4?"#FFFFFF":"#FFD700";
+        if(r>=9&&c>=9)return r>=10&&r<=13&&c>=10&&c<=13?"#FFFFFF":"#3399FF";
+        if(r===7&&c>=1&&c<=5)return "#FF4444";
+        if(c===7&&r>=1&&r<=5)return "#00CC66";
+        if(c===7&&r>=9&&r<=13)return "#FFD700";
+        if(r===7&&c>=9&&c<=13)return "#3399FF";
+        if(r===6&&c===1)return "#FF4444";
+        if(r===1&&c===8)return "#00CC66";
+        if(r===8&&c===13)return "#FFD700";
+        if(r===13&&c===6)return "#3399FF";
+        return "#FFFFFF";
+      };
+      const renderToken=(token:any)=>{
+        const skin=palette[token.col]||palette.red;
+        const selected=gameSelectedPiece===token.n+1&&gameTurn===myHandle&&myColor===token.col;
+        return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==myHandle||myColor!==token.col} onClick={()=>{if(myColor!==token.col)return;setGameSelectedPiece(token.n+1);setGamePieceInput(String(token.n+1));if(gameDice)ludoMovePiece(token.n+1);}} style={{width:"85%",height:"85%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:"pointer",transform:selected?"scale(1.2)":"scale(1)",zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"60%",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"25%",lineHeight:1,color:skin.dollar}}>$</span></button>;
+      };
+      return <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
+        {Array.from({length:225},(_,idx)=>{
+          const r=Math.floor(idx/15),c=idx%15,key=`${r}-${c}`;
+          if(r>=6&&r<=8&&c>=6&&c<=8)return null;
+          const tokens=piecesByCell[key]||[];
+          const circle=socketCells.has(key);
+          const star=starCells.has(key);
+          return <div key={key} style={{gridRow:r+1,gridColumn:c+1,position:"relative",display:"flex",alignItems:"center",justifyContent:"center",background:getLudoCellColor(r,c),borderRight:c===14?0:"1px solid #000",borderBottom:r===14?0:"1px solid #000",boxSizing:"border-box",minWidth:0,minHeight:0}}>
+            {circle&&<div style={{width:"70%",height:"70%",borderRadius:"50%",border:"2px solid #000",background:"#fff",boxSizing:"border-box"}}/>}
+            {star&&<span style={{position:"absolute",fontSize:"14px",color:"#888",lineHeight:1,zIndex:1,pointerEvents:"none"}}>★</span>}
+            {legalCell&&legalCell[0]===r&&legalCell[1]===c&&<span style={{position:"absolute",width:"22%",height:"22%",borderRadius:"50%",background:"#FFD700",boxShadow:"0 0 8px #FFD700",animation:"pulse 1s infinite",zIndex:4,pointerEvents:"none"}}/>}
+            {tokens.length===1&&renderToken(tokens[0])}
+            {tokens.length>1&&<div style={{width:"100%",height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:"1%"}}>{tokens.map((token:any)=> <div key={`${token.col}-${token.n}`} style={{width:"48%",height:"58%",display:"flex",alignItems:"center",justifyContent:"center"}}>{renderToken(token)}</div>)}</div>}
+          </div>;
+        })}
+        <div style={{gridColumn:"7 / 10",gridRow:"7 / 10",position:"relative",overflow:"hidden",border:"1px solid #000",background:"#fff",boxSizing:"border-box"}}>
+          <div style={{position:"absolute",inset:0,background:"#00CC66",clipPath:"polygon(0 0,100% 0,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:"#3399FF",clipPath:"polygon(100% 0,100% 100%,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:"#FFD700",clipPath:"polygon(0 100%,100% 100%,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:"#FF4444",clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
+          {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"28%",height:"28%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
+        </div>
+      </div>;
+    })() : (<div style={{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {activeGame.type==="checkers"&&<div style={{textAlign:"center",fontSize:"clamp(9px,2.7vw,12px)",fontWeight:900,marginBottom:"6px",color:"#D4AF37"}}>YOU = 12 GOLD $ CHIPS (bottom) | OPPONENT = 12 SILVER $ CHIPS (top)</div>}
       {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginBottom:"5px",background:"linear-gradient(135deg,#fff8dc,#ffd700,#8b6914)",border:"1px solid #8b6914",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#392600",fontSize:"10px"}}>GOLD HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toUpperCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("P")}</span>)}</div></div>}
       {activeGame.type==="chess"&&<div style={{display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",color:"#D4AF37",fontWeight:900,fontSize:"10px",textAlign:"center",marginBottom:"2px"}}>{"ABCDEFGH".split("").map(x=><span key={x}>{x}</span>)}</div>}
