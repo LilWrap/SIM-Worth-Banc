@@ -3,9 +3,22 @@
   "appName": "SIM Worth",
   "webDir": "out",
   "backgroundColor": "#000000",
-  "server": { "androidScheme": "https", "allowNavigation": ["*"] },
-  "android": { "allowMixedContent": true },
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "*"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true
+  },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 3000, "launchAutoHide": false, "backgroundColor": "#000000", "showSpinner": false }
+    "SplashScreen": {
+      "launchShowDuration": 3000,
+      "launchAutoHide": true,
+      "backgroundColor": "#000000",
+      "showSpinner": false,
+      "androidScaleType": "FIT_CENTER"
+    }
   }
 }
