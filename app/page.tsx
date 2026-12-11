@@ -437,6 +437,60 @@ if (Cap?.isNativePlatform?.() && FS) {
 
 // ===== MXIT 6/7 — uses the already-authenticated $IM Worth identity; no separate MXit credentials =====
 const MXIT_AVATARS = ["🙂","😎","🐸","🐱","🐶","💀","🌸","⚽"];
+const MXIT_BOTS = [
+  {handle:"joe_banker_bot",display_name:"Joe Banker",avatar:"💰",status:"Online - Your money teacher",botType:"joe",bot:true},
+  {handle:"dr_math_bot",display_name:"Dr Math",avatar:"📐",status:"Online - Maths help",botType:"math",bot:true},
+  {handle:"mxit_news_bot",display_name:"MXit News",avatar:"📰",status:"Online - Headlines",botType:"news",bot:true}
+];
+const MXIT_NEWS_HEADLINES = [
+  "📰 MXit News: Bafana Bafana win 2-1 bro!",
+  "📰 MXit News: Petrol price drops R1 bro - fill up bro!",
+  "📰 MXit News: $IM Worth hits 1000 users bro!",
+  "📰 MXit News: Weather Bloem: Sunny 28°C bro",
+  "📰 MXit News: Type NEWS for latest bro"
+];
+// TODO: Connect MXit News to a real news API. These are demo headlines only.
+const MXIT_SKINS = [
+  {id:"classic",name:"Classic Blue",price:0,header:"#003366",background:"#E6E6E6",text:"#111111"},
+  {id:"pink",name:"Pink Girl",price:50,header:"#FF1493",background:"#FFE4E1",text:"#31131f"},
+  {id:"rasta",name:"Green Rasta",price:50,header:"#006400",background:"#E0FFE0",text:"#102610"},
+  {id:"blackGold",name:"Black Gold",price:100,header:"#000000",background:"#1A1A1A",text:"#D4AF37"},
+  {id:"red",name:"Red Hot",price:50,header:"#8B0000",background:"#FFE0E0",text:"#300000"}
+];
+const MXIT_SONGS = ["Amapiano Hit 1","Kwaito Classic","Gospel Joy","Hip Hop Beat","House Groove"];
+
+// Tiny recursive-descent arithmetic parser. It never calls eval() and rejects all non-maths input.
+function mxitSolveMath(raw:string):string|null {
+  const input=String(raw||"").trim().toLowerCase().replace(/,/g,"");
+  if(!input || input.length>100) return null;
+  const percentOf=input.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*of\s*(.+)$/);
+  if(percentOf){
+    const base=mxitSolveMath(percentOf[2]);
+    if(base===null)return null;
+    const value=Number(percentOf[1])/100*Number(base.split("=").pop());
+    return Number.isFinite(value)?String(Number(value.toFixed(8))):null;
+  }
+  let source=input.replace(/×/g,"*").replace(/÷/g,"/").replace(/\b(solve|calculate|what is)\b/g,"").trim();
+  source=source.replace(/sqrt\s+(\d+(?:\.\d+)?)/g,"sqrt($1)").replace(/\bx\b/g,"*");
+  const tokens:string[]=[];
+  const re=/\s*(sqrt|(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/%^])\s*/gy;
+  let pos=0;
+  while(pos<source.length){re.lastIndex=pos;const m=re.exec(source);if(!m)return null;tokens.push(m[1]);pos=re.lastIndex;if(tokens.length>80)return null;}
+  if(!tokens.length)return null;
+  let i=0;
+  const primary=():number=>{
+    const t=tokens[i++];
+    if(t==="sqrt"){const v=unary();if(v<0)throw new Error("sqrt");return Math.sqrt(v);}
+    if(t==="("){const v=expression();if(tokens[i++]!==")")throw new Error("paren");return v;}
+    if(t===undefined || !/^\d+(?:\.\d*)?$|^\.\d+$/.test(t))throw new Error("number");
+    let v=Number(t);if(tokens[i]==="%"){i++;v/=100;}return v;
+  };
+  const unary=():number=>{if(tokens[i]==="+"){i++;return unary();}if(tokens[i]==="-"){i++;return -unary();}return power();};
+  const power=():number=>{let v=primary();if(tokens[i]==="^"){i++;v=Math.pow(v,unary());}return v;};
+  const term=():number=>{let v=unary();while(tokens[i]==="*"||tokens[i]==="/"||tokens[i]==="%"){const op=tokens[i++];const r=unary();if((op==="/"||op==="%")&&r===0)throw new Error("zero");v=op==="*"?v*r:op==="/"?v/r:v%r;}return v;};
+  const expression=():number=>{let v=term();while(tokens[i]==="+"||tokens[i]==="-"){const op=tokens[i++];const r=term();v=op==="+"?v+r:v-r;}return v;};
+  try{const value=expression();if(i!==tokens.length||!Number.isFinite(value))return null;return String(Number(value.toFixed(8)));}catch{return null;}
+}
 type MxitProfile = { handle:string; display_name:string; avatar:string; status:string; phone?:string|null; email?:string|null; last_seen?:string|null };
 type MxitModeProps = { onExit:()=>void; worthHandle:string; worthEmail:string; worthPhone?:string; worthDisplayName?:string; worthAvatar?:string; onWorthProfileUpdate?:(displayName:string,avatar:string)=>Promise<void> };
 function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplayName="", worthAvatar="", onWorthProfileUpdate }: MxitModeProps) {
@@ -479,6 +533,28 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
   const [chatListRef,setChatListRef]=useState<HTMLDivElement|null>(null);
   const typingChannelRef=useRef<any>(null);
   const [selectedContactMenu,setSelectedContactMenu]=useState<string|null>(null);
+  const [moolaBalance,setMoolaBalance]=useState(100);
+  const [showMoolaShop,setShowMoolaShop]=useState(false);
+  const [mxitSkin,setMxitSkin]=useState("classic");
+  const [ownedSkins,setOwnedSkins]=useState<string[]>(["classic"]);
+  const [ownedSongs,setOwnedSongs]=useState<string[]>([]);
+  const [ownedGames,setOwnedGames]=useState<string[]>(["memory"]);
+  const [botChats,setBotChats]=useState<Record<string,any[]>>({});
+  const activeBotHandleRef=useRef<string|null>(null);
+  const [gameName,setGameName]=useState("");
+  const [snakeBody,setSnakeBody]=useState<number[]>([44,43,42]);
+  const [snakeFood,setSnakeFood]=useState(67);
+  const [snakeDirection,setSnakeDirection]=useState("right");
+  const [snakeScore,setSnakeScore]=useState(0);
+  const [snakeOver,setSnakeOver]=useState(false);
+  const [tetrisX,setTetrisX]=useState(3);
+  const [tetrisY,setTetrisY]=useState(0);
+  const [tetrisScore,setTetrisScore]=useState(0);
+  const [memoryFlipped,setMemoryFlipped]=useState<number[]>([]);
+  const [memoryMatched,setMemoryMatched]=useState<number[]>([]);
+  const [memoryCards,setMemoryCards]=useState(["💰","🎵","⚽","🎮","💰","🎵","⚽","🎮"]);
+  const musicAudioRef=useRef<any>(null);
+  const snakeCanvasRef=useRef<HTMLCanvasElement|null>(null);
 
   const rpc = async (name:string,args:any={}) => {
     const {data,error}=await supabase.rpc(name,args);
@@ -512,6 +588,105 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
     const r=await rpc("mxit_room_thread",{p_token:token,p_room_id:roomId});
     setRoomMessages(Array.isArray(r)?r:[]);
   };
+  const walletChange=async(delta:number,item:string,skin?:string)=>{
+    if(!token){
+      const next=moolaBalance+delta;if(next<0)throw new Error("Not enough Moola bro - Buy Moola first");
+      setMoolaBalance(next);localStorage.setItem("mxit_moola",String(next));if(skin){setMxitSkin(skin);localStorage.setItem("mxit_skin",skin);}return next;
+    }
+    const result=await rpc("mxit_wallet_change",{p_token:token,p_delta:delta,p_item:item,p_skin:skin||null});
+    const next=Math.max(0,Number(result?.moola_balance??moolaBalance+delta));
+    setMoolaBalance(next);localStorage.setItem("mxit_moola",String(next));
+    if(skin){setMxitSkin(skin);localStorage.setItem("mxit_skin",skin);}
+    return next;
+  };
+  const spendMoola=async(amount:number,item:string)=>{
+    if(moolaBalance<amount){setNotice("Not enough Moola bro - Buy Moola first");setShowMoolaShop(true);return false;}
+    try{await walletChange(-amount,item);return true;}catch(e:any){setNotice(e?.message||"Moola purchase failed");if(String(e?.message||"").toLowerCase().includes("not enough"))setShowMoolaShop(true);return false;}
+  };
+  const buyDemoMoola=async(amount:number)=>{
+    try{
+      // TODO: Connect to Peach Payments API for real Moola purchase.
+      await walletChange(amount,"Demo Moola +"+amount);
+      setShowMoolaShop(false);setNotice(`Demo: +${amount} Moola added bro - Peach payment coming soon`);
+    }catch(e:any){setNotice(e?.message||"Could not add Moola");}
+  };
+  const appendBotMessages=(handle:string,items:any[])=>{
+    setBotChats(prev=>{
+      const next={...prev,[handle]:[...(prev[handle]||[]),...items]};
+      try{localStorage.setItem("mxit_bot_chats",JSON.stringify(next));}catch{}
+      return next;
+    });
+    if(activeBotHandleRef.current===handle)setMessages(prev=>[...prev,...items]);
+  };
+  const makeBotMessage=(handle:string,text:string)=>({id:`${handle}_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,from_handle:handle,to_handle:me.handle,text,created_at:new Date().toISOString(),is_read:true});
+  const joeReply=(raw:string)=>{
+    const t=raw.toLowerCase();
+    if(t.includes("save")||t.includes("saving"))return "Joe: Save R10 a day bro = R3650 a year bro. Put it in $IM Worth Banc, not under your mattress bro. Want a savings plan? Type PLAN bro.";
+    if(t.includes("plan"))return "Joe: PLAN: 1) Earn, 2) Save 20% first, 3) Spend rest. If you earn R1000, save R200 first bro. Type BUDGET bro for a budget.";
+    if(t.includes("budget"))return "Joe: BUDGET: Rent 30%, Food 30%, Save 20%, Fun 20%. Write it down bro. Type DEBT bro if you owe someone.";
+    if(t.includes("debt")||t.includes("owe"))return "Joe: DEBT: Pay highest interest first bro. Never borrow to pay borrow bro. Type LOAN bro.";
+    if(t.includes("loan"))return "Joe: LOAN: Only borrow if you can pay back in 30 days bro. Check $IM Worth Banc for safe loans, NOT loan sharks bro.";
+    if(t.includes("invest")||t.includes("worth"))return "Joe: WORTH: $IM Worth = your worth grows bro. Buy low, sell high, hold bro. Type MOOLA bro for Moola.";
+    if(t.includes("moola"))return "Joe: MOOLA: Buy Moola with airtime / Peach bro, use it for Skins + Games + Music in MXit bro. Tap Buy Moola + at top bro.";
+    if(/\b(hi|hello|hey)\b/.test(t))return "Joe: Hey bro! I'm Joe Banker, your money teacher bro. Type SAVE, BUDGET, DEBT, LOAN, or MOOLA bro and I'll teach you bro.";
+    return "Joe: Good question bro! Type SAVE / BUDGET / DEBT / LOAN / MOOLA / PLAN bro and I'll help bro.";
+  };
+  const mathReply=(raw:string)=>{
+    const t=raw.trim().toLowerCase();
+    const tableMatch=t.match(/^table\s*(\d{1,2})?$/);
+    if(tableMatch){const n=Math.max(1,Math.min(20,Number(tableMatch[1]||2)));return `Dr Math: ${n}x Table: `+Array.from({length:10},(_,i)=>n*(i+1)).join(",")+" bro. Try another sum bro.";}
+    if(t.includes("help")||t==="hi")return "Dr Math: Hi bro! Send me a sum like 12*5 or 100/4 and I'll solve it bro. Or type TABLE bro for times tables.";
+    const answer=mxitSolveMath(raw);
+    if(answer!==null)return `Dr Math: ${raw.trim()} = ${answer} bro. Easy bro! Try another bro.`;
+    if(/[0-9]/.test(raw)||/[+*/^()%]/.test(raw))return "Dr Math: Hmm bro, I can't solve that one bro, try 12+8 bro";
+    return "Dr Math: Send me a sum bro, e.g. 15+27 bro, I'll solve it bro.";
+  };
+  const sendBotMessage=()=>{
+    if(!chatPeer?.botType||!draft.trim())return;
+    const handle=chatPeer.handle;const text=draft.trim();
+    const mine={id:`me_${Date.now()}`,from_handle:me.handle,to_handle:handle,text,created_at:new Date().toISOString(),is_read:true};
+    appendBotMessages(handle,[mine]);setDraft("");
+    window.setTimeout(()=>{
+      let reply="";
+      if(chatPeer.botType==="joe")reply=joeReply(text);
+      else if(chatPeer.botType==="math")reply=mathReply(text);
+      else if(chatPeer.botType==="news"){
+        if(text.toLowerCase()==="news"){appendBotMessages(handle,MXIT_NEWS_HEADLINES.map(line=>makeBotMessage(handle,line)));return;}
+        reply="📰 MXit News: Type NEWS for the latest demo headlines bro";
+      }
+      appendBotMessages(handle,[makeBotMessage(handle,reply)]);
+    },800);
+  };
+  const openJoe=()=>openChat(MXIT_BOTS[0]);
+  const openBotNews=()=>openChat(MXIT_BOTS[2]);
+  const saveOwned=(key:string,values:string[])=>{try{localStorage.setItem(key,JSON.stringify(values));}catch{}};
+  const activateSkin=async(skin:any)=>{
+    if(!ownedSkins.includes(skin.id)){
+      const ok=await spendMoola(skin.price,`MXit skin: ${skin.name}`);if(!ok)return;
+      const next=[...ownedSkins,skin.id];setOwnedSkins(next);saveOwned("mxit_owned_skins",next);
+    }
+    try{await walletChange(0,"Use skin: "+skin.name,skin.id);}catch(e:any){setNotice(e?.message||"Skin could not be saved to MXit profile");}
+    setMxitSkin(skin.id);localStorage.setItem("mxit_skin",skin.id);setNotice(`${skin.name} skin applied bro`);
+  };
+  const openMiniGame=(name:string)=>{
+    setGameName(name);
+    if(name==="Snake"){setSnakeBody([44,43,42]);setSnakeFood(67);setSnakeDirection("right");setSnakeScore(0);setSnakeOver(false);}
+    if(name==="Tetris"){setTetrisX(3);setTetrisY(0);setTetrisScore(0);}
+    if(name==="Memory Match"){setMemoryCards(["💰","🎵","⚽","🎮","💰","🎵","⚽","🎮"].sort(()=>Math.random()-.5));setMemoryFlipped([]);setMemoryMatched([]);}
+    setPage("game");
+  };
+
+  useEffect(()=>{
+    try {
+      const localBalance=localStorage.getItem("mxit_moola");
+      if(localBalance!==null && Number.isFinite(Number(localBalance)))setMoolaBalance(Math.max(0,Number(localBalance)));
+      const localSkin=localStorage.getItem("mxit_skin");if(localSkin)setMxitSkin(localSkin);
+      const skins=JSON.parse(localStorage.getItem("mxit_owned_skins")||"[\"classic\"]");if(Array.isArray(skins))setOwnedSkins(Array.from(new Set(["classic",...skins])));
+      const songs=JSON.parse(localStorage.getItem("mxit_owned_songs")||"[]");if(Array.isArray(songs))setOwnedSongs(songs);
+      const games=JSON.parse(localStorage.getItem("mxit_owned_games")||"[\"memory\"]");if(Array.isArray(games))setOwnedGames(Array.from(new Set(["memory",...games])));
+      const bots=JSON.parse(localStorage.getItem("mxit_bot_chats")||"{}");if(bots&&typeof bots==="object")setBotChats(bots);
+    } catch {}
+  },[]);
 
   useEffect(()=>{
     let alive=true;
@@ -536,6 +711,11 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
         const user=data?.user as MxitProfile|undefined;
         if(!nextToken||!user?.handle)throw new Error("MXit could not connect to your account");
         localStorage.setItem("sim_mxit_session",nextToken);
+        const serverBalance=Number((user as any).moola_balance);
+        const initialBalance=Number.isFinite(serverBalance)?Math.max(0,serverBalance):Math.max(0,Number(localStorage.getItem("mxit_moola")||100));
+        setMoolaBalance(initialBalance);localStorage.setItem("mxit_moola",String(initialBalance));
+        const serverSkin=String((user as any).mxit_skin||localStorage.getItem("mxit_skin")||"classic");
+        setMxitSkin(serverSkin);localStorage.setItem("mxit_skin",serverSkin);
         setToken(nextToken);setMe(user);setProfileName(user.display_name||defaultProfileName);setProfileAvatar(user.avatar||MXIT_AVATARS[0]);setProfileStatus(user.status||"Online");
       } catch(e:any) {
         console.log("MXit auto-link failed",e);
@@ -573,7 +753,7 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
   },[token,me?.handle,chatPeer?.handle,page,mxitSound,mxitVibrate]);
 
   useEffect(()=>{
-    if(!token || !me || page!=="chat" || !chatPeer?.handle)return;
+    if(!token || !me || page!=="chat" || !chatPeer?.handle || chatPeer.botType)return;
     const channel=supabase.channel("mxit-chat-"+chatPeer.handle,{config:{broadcast:{self:false}}}).subscribe();
     typingChannelRef.current=channel;
     return ()=>{typingChannelRef.current=null;try{supabase.removeChannel(channel);}catch{}};
@@ -589,7 +769,26 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
     return ()=>{try{supabase.removeChannel(channel);}catch{}};
   },[token,activeRoom?.id,page,mxitSound,mxitVibrate]);
 
-  useEffect(()=>{ if(page==="chat" && chatPeer?.handle){ void loadThread(chatPeer.handle).catch(setError); } },[page,chatPeer?.handle,token]);
+  useEffect(()=>{if(page!=="game"||gameName!=="Snake"||snakeOver)return;const timer=window.setInterval(()=>{
+    setSnakeBody(prev=>{
+      const head=prev[0];const delta=snakeDirection==="up"?-10:snakeDirection==="down"?10:snakeDirection==="left"?-1:1;
+      const next=head+delta;
+      if(next<0||next>=100||(snakeDirection==="left"&&head%10===0)||(snakeDirection==="right"&&head%10===9)||prev.includes(next)){setSnakeOver(true);return prev;}
+      const ate=next===snakeFood;const body=[next,...prev.slice(0,ate?prev.length:prev.length-1)];
+      if(ate){setSnakeScore(v=>v+1);setSnakeFood(f=>{let n=Math.floor(Math.random()*100);while(body.includes(n))n=(n+1)%100;return n;});}
+      return body;
+    });
+  },350);return()=>window.clearInterval(timer);},[page,gameName,snakeOver,snakeDirection,snakeFood]);
+  useEffect(()=>{if(page!=="game"||gameName!=="Tetris")return;const timer=window.setInterval(()=>setTetrisY(y=>{if(y>=10){setTetrisScore(s=>s+1);setTetrisX(Math.floor(Math.random()*7));return 0;}return y+1;}),550);return()=>window.clearInterval(timer);},[page,gameName]);
+  useEffect(()=>{
+    if(page!=="game"||gameName!=="Snake"||!snakeCanvasRef.current)return;
+    const canvas=snakeCanvasRef.current;const ctx=canvas.getContext("2d");if(!ctx)return;
+    const cell=canvas.width/10;ctx.fillStyle="#edf5e8";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.strokeStyle="#d4dfd0";ctx.lineWidth=1;for(let i=0;i<=10;i++){ctx.beginPath();ctx.moveTo(i*cell,0);ctx.lineTo(i*cell,canvas.height);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*cell);ctx.lineTo(canvas.width,i*cell);ctx.stroke();}
+    ctx.fillStyle="#d22";ctx.fillRect((snakeFood%10)*cell+2,Math.floor(snakeFood/10)*cell+2,cell-4,cell-4);
+    ctx.fillStyle="#16833a";snakeBody.forEach((v,i)=>ctx.fillRect((v%10)*cell+1,Math.floor(v/10)*cell+1,cell-2,cell-2));
+  },[page,gameName,snakeBody,snakeFood]);
+  useEffect(()=>{ if(page==="chat" && chatPeer?.handle && !chatPeer.botType){ void loadThread(chatPeer.handle).catch(setError); } },[page,chatPeer?.handle,token]);
   useEffect(()=>{ if(page==="room" && activeRoom?.id){ void loadRoomThread(activeRoom.id).catch(setError); } },[page,activeRoom?.id,token]);
   useEffect(()=>{ if(chatListRef) chatListRef.scrollTop=chatListRef.scrollHeight; },[messages,chatListRef]);
 
@@ -605,10 +804,20 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
     return supabase.storage.from("mxit-media").getPublicUrl(path).data.publicUrl;
   };
   const openChat=(user:any,prefill="")=>{
-    setChatPeer(user);setDraft(prefill);setMessages([]);setTyping(false);setPage("chat");
+    setChatPeer(user);setDraft(prefill);setTyping(false);setPage("chat");
+    if(user?.botType){
+      activeBotHandleRef.current=user.handle;
+      let history=botChats[user.handle]||[];
+      if(user.botType==="news"&&history.length===0){
+        history=MXIT_NEWS_HEADLINES.map((line,i)=>({id:`news_${i}`,from_handle:user.handle,to_handle:me.handle,text:line,created_at:new Date(Date.now()+i).toISOString(),is_read:true}));
+        setBotChats(prev=>{const next={...prev,[user.handle]:history};try{localStorage.setItem("mxit_bot_chats",JSON.stringify(next));}catch{}return next;});
+      }
+      setMessages(history);
+    } else {activeBotHandleRef.current=null;setMessages([]);}
   };
   const sendMessage=async()=>{
     if(!chatPeer?.handle)return;
+    if(chatPeer.botType){if(chatPhoto){setNotice("Bots accept text messages only bro");return;}sendBotMessage();return;}
     if(!draft.trim() && !chatPhoto)return;
     setWorking(true);setNotice("");
     try{
@@ -662,67 +871,81 @@ function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplay
   const inputStyle:any={width:"100%",minWidth:0,boxSizing:"border-box",padding:"10px 9px",border:"1px solid #999",background:"#fff",color:"#111",borderRadius:0,fontFamily:"Arial,Verdana,sans-serif",fontSize:"13px",outline:"none"};
   const blueButton:any={background:"#003366",color:"#fff",border:"1px solid #002244",padding:"8px 11px",fontSize:"12px",fontWeight:900,borderRadius:0,cursor:"pointer"};
   const greyButton:any={background:"#ddd",color:"#222",border:"1px solid #aaa",padding:"8px 11px",fontSize:"12px",fontWeight:700,borderRadius:0,cursor:"pointer"};
-  const panel:any={background:"#fff",border:"1px solid #ccc",padding:"10px",color:"#111",fontFamily:"Arial,Verdana,sans-serif",fontSize:"13px"};
-  const onlineCount=contacts.filter(c=>c.status!=="Offline").length;
+  const mxitTheme=MXIT_SKINS.find(x=>x.id===mxitSkin)||MXIT_SKINS[0];
+  const panel:any={background:mxitSkin==="blackGold"?"#111":"#fff",border:"1px solid #ccc",padding:"10px",color:mxitTheme.text,fontFamily:"Arial,Verdana,sans-serif",fontSize:"13px"};
+  const onlineCount=contacts.filter(c=>c.status!=="Offline").length+MXIT_BOTS.length;
   const pageTitle=page==="chat"?(chatPeer?.display_name||chatPeer?.handle||"Chat"):page==="room"?(activeRoom?.name||"Room"):page==="tradepost"?"Tradepost":page==="more"?"More":page==="rooms"?"Chatrooms":page==="chats"?"Chats":"Contacts";
 
-  const listRow=(user:any,showUnread=true)=><div key={user.handle} onContextMenu={e=>{e.preventDefault();setSelectedContactMenu(user.handle);}} style={{height:48,flexShrink:0,display:"flex",alignItems:"center",gap:8,padding:"6px 9px",background:"#fff",borderBottom:"1px solid #ccc",fontFamily:"Arial,Verdana,sans-serif",cursor:"pointer",minWidth:0,position:"relative"}}>
-    <div onClick={()=>openChat(user)} style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}><div style={{width:32,height:32,flexShrink:0,background:"#dce6ef",border:"1px solid #9aa9b8",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,borderRadius:0,overflow:"hidden"}}>{/^https?:\/\//i.test(user.avatar||"")?<img src={user.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:(user.avatar||"🙂")}</div><div style={{minWidth:0,flex:1}}><div style={{fontSize:13,fontWeight:700,color:"#111",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.display_name||user.handle}</div><div style={{fontSize:11,color:user.status==="Online"?"#368444":"#777"}}>{user.status||"Offline"}</div></div></div>
+  const listRow=(user:any,showUnread=true)=><div key={user.handle} onContextMenu={e=>{if(user.bot)return;e.preventDefault();setSelectedContactMenu(user.handle);}} style={{height:48,flexShrink:0,display:"flex",alignItems:"center",gap:8,padding:"6px 9px",background:"#fff",borderBottom:"1px solid #ccc",fontFamily:"Arial,Verdana,sans-serif",cursor:"pointer",minWidth:0,position:"relative"}}>
+    <div onClick={()=>openChat(user)} style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}><div style={{width:32,height:32,flexShrink:0,background:"#dce6ef",border:"1px solid #9aa9b8",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,borderRadius:0,overflow:"hidden"}}>{/^https?:\/\//i.test(user.avatar||"")?<img src={user.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:(user.avatar||"🙂")}</div><div style={{minWidth:0,flex:1}}><div style={{fontSize:13,fontWeight:700,color:"#111",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.display_name||user.handle} {user.bot&&<span style={{fontSize:9,background:"#d8ead7",color:"#17612a",padding:"1px 4px",marginLeft:3,border:"1px solid #8cba91"}}>BOT</span>}</div><div style={{fontSize:11,color:(user.status||"").startsWith("Online")?"#368444":"#777"}}>{user.status||"Offline"}</div></div></div>
     <span style={{fontSize:10,color:"#777",whiteSpace:"nowrap"}}>{user.last_at?new Date(user.last_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}</span>
     {showUnread && Number(user.unread_count)>0 && <span style={{width:18,height:18,background:"#336699",color:"#fff",display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:900}}>{Math.min(9,Number(user.unread_count))}</span>}
-    <button onClick={e=>{e.stopPropagation();setSelectedContactMenu(selectedContactMenu===user.handle?null:user.handle);}} style={{border:0,background:"transparent",color:"#444",fontSize:17,padding:"0 3px"}}>⋮</button>
+    {!user.bot&&<button onClick={e=>{e.stopPropagation();setSelectedContactMenu(selectedContactMenu===user.handle?null:user.handle);}} style={{border:0,background:"transparent",color:"#444",fontSize:17,padding:"0 3px"}}>⋮</button>}
     {selectedContactMenu===user.handle && <div style={{position:"absolute",right:8,top:42,zIndex:20,background:"#fff",border:"1px solid #777",boxShadow:"0 2px 5px #aaa",padding:5}}><button onClick={e=>{e.stopPropagation();void blockUser(user.handle);}} style={{...greyButton,color:"#900",padding:"5px 8px"}}>Block @{user.handle}</button></div>}
   </div>;
 
-  return <div style={{position:"fixed",inset:0,zIndex:999999,background:"#E6E6E6",display:"flex",justifyContent:"center",overflow:"hidden",fontFamily:"Arial,Verdana,sans-serif",color:"#111"}}>
-    <style>{`html,body{margin:0!important;padding:0!important;background:#E6E6E6!important;overflow:hidden!important;font-family:Arial,Verdana,sans-serif!important}*{box-sizing:border-box}input,button,textarea,select{font-family:Arial,Verdana,sans-serif!important}button{letter-spacing:0!important;box-shadow:none!important;transition:none!important}button:disabled{opacity:.55}`}</style>
-    <div style={{width:"100%",maxWidth:430,height:"100dvh",display:"flex",flexDirection:"column",background:"#E6E6E6",overflow:"hidden",minWidth:0}}>
+  return <div style={{position:"fixed",inset:0,zIndex:999999,background:mxitTheme.background,display:"flex",justifyContent:"center",overflow:"hidden",fontFamily:"Arial,Verdana,sans-serif",color:mxitTheme.text}}>
+    <style>{`html,body{margin:0!important;padding:0!important;background:${mxitTheme.background}!important;overflow:hidden!important;font-family:Arial,Verdana,sans-serif!important}*{box-sizing:border-box}input,button,textarea,select{font-family:Arial,Verdana,sans-serif!important}button{letter-spacing:0!important;box-shadow:none!important;transition:none!important}button:disabled{opacity:.55}`}</style>
+    <div style={{width:"100%",maxWidth:430,height:"100dvh",display:"flex",flexDirection:"column",background:mxitTheme.background,overflow:"hidden",minWidth:0}}>
       <div style={{height:28,flexShrink:0,background:"#d8d8d8",borderBottom:"1px solid #bbb",padding:"3px 7px",display:"flex",alignItems:"center"}}><button onClick={onExit} style={{...greyButton,padding:"3px 7px",fontSize:11}}>← Back to $IM Worth</button></div>
-      <div style={{height:48,flexShrink:0,background:"#003366",color:"#fff",display:"flex",alignItems:"center",padding:"0 6px",gap:4,minWidth:0}}>
-        <div style={{fontSize:20,fontWeight:900,letterSpacing:"-1px",padding:"0 5px",flexShrink:0}}>{page==="chat"?"MXit":pageTitle}</div>
-        <div style={{display:"flex",marginLeft:"auto",gap:2,minWidth:0,justifyContent:"flex-end"}}>
-          {[{l:"Contacts",s:"C",p:"contacts"},{l:"Chat",s:"Chat",p:"chats"},{l:"Rooms",s:"Rooms",p:"rooms"},{l:"Tradepost",s:"Trade",p:"tradepost"},{l:"Menu",s:"Menu",p:"more"}].map(x=><button key={x.p} title={x.l} onClick={()=>setPage(x.p)} style={{background:page===x.p?"#336699":"transparent",color:"#fff",border:0,padding:"6px 4px",fontSize:9,fontWeight:700,whiteSpace:"nowrap",minWidth:0}}>{x.s}</button>)}
-        </div>
+      <div style={{height:48,flexShrink:0,background:mxitTheme.header,color:mxitSkin==="blackGold"?"#D4AF37":"#fff",display:"flex",alignItems:"center",padding:"0 7px",gap:6,minWidth:0}}>
+        <div style={{fontSize:19,fontWeight:900,letterSpacing:"-1px",whiteSpace:"nowrap",flexShrink:0}}>MXit</div>
+        <div style={{fontSize:11,fontWeight:800,whiteSpace:"nowrap",marginLeft:"auto"}}>Moola: {moolaBalance}</div>
+        <button onClick={()=>setShowMoolaShop(true)} style={{background:mxitSkin==="blackGold"?"#D4AF37":"#fff",color:mxitSkin==="blackGold"?"#000":"#003366",border:"1px solid #222",padding:"5px 7px",fontSize:10,fontWeight:900,whiteSpace:"nowrap",flexShrink:0}}>Buy Moola +</button>
       </div>
-      <div style={{height:24,flexShrink:0,background:"#336699",color:"white",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 9px",fontSize:11}}><span>Online: {onlineCount} contacts</span><span>Credits: R0.00</span></div>
+      <div style={{height:24,flexShrink:0,background:mxitTheme.header==="#003366"?"#336699":mxitTheme.header,color:"white",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 9px",fontSize:11}}><span>Online: {onlineCount} contacts</span><span>Credits: R0.00</span></div>
       {notice && <div style={{background:"#fff6d6",borderBottom:"1px solid #d4c27c",padding:"5px 8px",fontSize:11,color:"#333",flexShrink:0,overflowWrap:"anywhere"}}>{notice}<span onClick={()=>setNotice("")} style={{float:"right",fontWeight:900,cursor:"pointer",paddingLeft:8}}>×</span></div>}
 
-      <div style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",background:"#E6E6E6"}}>
+      <div style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",background:mxitTheme.background,color:mxitTheme.text}}>
         {(page==="contacts" || page==="chats") && <>
           <div style={{padding:"7px 8px",display:"flex",gap:6,background:"#efefef",borderBottom:"1px solid #ccc"}}><button onClick={()=>{setPage("addContact");setSearchValue("");setSearchResults([]);}} style={blueButton}>+ Add Contact</button><button onClick={()=>void run(async()=>{await refreshContacts();})} style={greyButton}>Refresh</button><span style={{fontSize:11,color:"#666",alignSelf:"center",marginLeft:"auto"}}>{contacts.length} contacts</span></div>
           {page==="contacts" && invites.length>0 && <div style={{background:"#fff",borderBottom:"1px solid #bbb",padding:8}}><div style={{fontWeight:900,color:"#003366",fontSize:12,marginBottom:6}}>New MXit invites</div>{invites.map(inv=><div key={inv.id} style={{padding:"6px 0",borderTop:"1px solid #eee",fontSize:12}}><b>@{inv.from_handle}</b> wants to add you<div style={{display:"flex",gap:6,marginTop:5}}><button onClick={()=>void respondInvite(inv.id,"accepted")} style={blueButton}>Accept</button><button onClick={()=>void respondInvite(inv.id,"declined")} style={greyButton}>Decline</button></div></div>)}</div>}
-          {page==="contacts" && contacts.length===0?<div style={{...panel,margin:10,textAlign:"center",color:"#666"}}>No contacts yet. Tap Add Contact to find people by MXit handle, cellphone or email.</div>:page==="chats" && recentChats.length===0?<div style={{...panel,margin:10,textAlign:"center",color:"#666"}}>No chats yet. Open a contact or Chat Seller from Tradepost to start a conversation.</div>:<div>{(page==="chats"?recentChats:contacts.slice().sort((a,b)=>(a.status==="Offline")-(b.status==="Offline"))).map(c=>listRow(c,true))}</div>}
+          {page==="contacts" && contacts.length===0?<div>{MXIT_BOTS.map(bot=>listRow(bot,false))}<div style={{...panel,margin:10,textAlign:"center",color:"#666"}}>No other contacts yet. Tap Add Contact to find people by MXit handle, cellphone or email.</div></div>:page==="chats" && recentChats.length===0 && !(Object.values(botChats) as any[][]).some((v:any[])=>v.length>0)?<div style={{...panel,margin:10,textAlign:"center",color:"#666"}}>No chats yet. Open a contact or Chat Seller from Tradepost to start a conversation.</div>:<div>{page==="chats"?[...MXIT_BOTS.filter(b=>(botChats[b.handle]||[]).length>0),...recentChats].map(c=>listRow(c,true)):[...MXIT_BOTS,...contacts.slice().sort((a,b)=>(a.status==="Offline")-(b.status==="Offline"))].map(c=>listRow(c,true))}</div>}
         </>}
 
         {page==="addContact" && <div style={{padding:10}}><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><button onClick={()=>setPage("contacts")} style={greyButton}>← Back</button><b style={{color:"#003366"}}>Add MXit Contact</b></div><div style={panel}><div style={{fontSize:12,marginBottom:6}}>MXit Handle OR Cellphone OR Email</div><input style={inputStyle} value={searchValue} onChange={e=>setSearchValue(e.target.value)} placeholder="e.g. drevanwyk1 / 082... / email" onKeyDown={e=>e.key==="Enter"&&void run(doSearchContact)}/><button onClick={()=>void run(doSearchContact)} style={{...blueButton,width:"100%",marginTop:8}}>SEARCH MXIT</button></div>{searchResults.map(u=><div key={u.handle} style={{...panel,marginTop:8,display:"flex",alignItems:"center",gap:8}}><div style={{width:36,height:36,display:"flex",alignItems:"center",justifyContent:"center",background:"#dce6ef",border:"1px solid #9aa9b8",fontSize:22}}>{u.avatar||"🙂"}</div><div style={{flex:1,minWidth:0}}><b>{u.display_name}</b><div style={{fontSize:11,color:"#666"}}>@{u.handle} • {u.status}</div></div><button onClick={()=>void sendInvite(u.handle)} style={blueButton}>Add</button></div>)}</div>}
 
         {page==="chat" && chatPeer && <div style={{display:"flex",flexDirection:"column",height:"100%",minHeight:0}}>
-          <div style={{background:"#003366",color:"white",height:34,flexShrink:0,display:"flex",alignItems:"center",padding:"0 8px",gap:8}}><button onClick={()=>setPage("chats")} style={{...greyButton,padding:"3px 7px",fontSize:11}}>←</button><b style={{fontSize:13,flex:1,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{chatPeer.display_name||chatPeer.handle}</b><span style={{fontSize:10,color:"#72ef78"}}>● {typing?"typing...":chatPeer.status||"Online"}</span></div>
+          <div style={{background:mxitTheme.header,color:mxitSkin==="blackGold"?"#D4AF37":"white",height:34,flexShrink:0,display:"flex",alignItems:"center",padding:"0 8px",gap:8}}><button onClick={()=>setPage("chats")} style={{...greyButton,padding:"3px 7px",fontSize:11}}>←</button><div style={{width:25,height:25,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",background:"#dce6ef",border:"1px solid #9aa9b8",fontSize:17}}>{/^https?:\/\//i.test(chatPeer.avatar||"")?<img src={chatPeer.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:(chatPeer.avatar||"🙂")}</div><b style={{fontSize:13,flex:1,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{chatPeer.display_name||chatPeer.handle}</b><span style={{fontSize:10,color:"#72ef78"}}>● {typing?"typing...":chatPeer.status||"Online"}</span></div>
           <div ref={setChatListRef} style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",background:"#f5f5f5"}}>
             {messages.length===0 && <div style={{padding:18,textAlign:"center",fontSize:12,color:"#888"}}>No messages yet. Say hello bro.</div>}
-            {messages.map(m=>{const mine=m.from_handle===me.handle;return <div key={m.id} style={{padding:"6px 8px",background:mine?"#D6EAF8":"#fff",borderBottom:"1px solid #ddd",fontSize:13,overflowWrap:"anywhere"}}><div style={{display:"flex",justifyContent:"space-between",gap:6,fontSize:11,color:mine?"#003366":"#222",fontWeight:700}}><span>{mine?"You":chatPeer.display_name||chatPeer.handle}</span><span style={{fontWeight:400,color:"#777",whiteSpace:"nowrap"}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div>{m.text&&<div style={{color:"#111",whiteSpace:"pre-wrap",marginTop:3,lineHeight:1.3}}>{m.text}</div>}{m.photo_url&&<img src={m.photo_url} alt="MXit MMS" style={{display:"block",width:100,height:100,objectFit:"cover",marginTop:5,border:"1px solid #aaa"}}/>}{mine&&<div style={{fontSize:9,color:"#336699",textAlign:"right",marginTop:2}}>{m.is_read?"Read ✓✓":"Delivered ✓"}</div>}</div>;})}
+            {messages.map(m=>{const mine=m.from_handle===me.handle;const botReply=!!chatPeer.botType&&!mine;const rowBg=chatPeer.botType==="joe"&&botReply?"#DDF2D8":mine?"#D6EAF8":"#fff";return <div key={m.id} style={{padding:"6px 8px",background:rowBg,borderBottom:"1px solid #ddd",fontSize:13,overflowWrap:"anywhere"}}><div style={{display:"flex",justifyContent:"space-between",gap:6,fontSize:11,color:mine?"#003366":chatPeer.botType==="joe"?"#23652c":"#222",fontWeight:700}}><span>{mine?"You":chatPeer.display_name||chatPeer.handle}</span><span style={{fontWeight:400,color:"#777",whiteSpace:"nowrap"}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div>{m.text&&<div style={{color:"#111",whiteSpace:"pre-wrap",marginTop:3,lineHeight:1.3}}>{m.text}</div>}{m.photo_url&&<img src={m.photo_url} alt="MXit MMS" style={{display:"block",width:100,height:100,objectFit:"cover",marginTop:5,border:"1px solid #aaa"}}/>}{mine&&!chatPeer.botType&&<div style={{fontSize:9,color:"#336699",textAlign:"right",marginTop:2}}>{m.is_read?"Read ✓✓":"Delivered ✓"}</div>}</div>;})}
           </div>
           {smileOpen && <div style={{background:"#fff",borderTop:"1px solid #aaa",padding:6,display:"flex",gap:6,flexWrap:"wrap"}}>{[":-)",":-D",":-(",";-) ",":-P",":'(","<3"].map(s=><button key={s} onClick={()=>{setDraft(v=>v+s);setSmileOpen(false);}} style={{...greyButton,padding:"5px 8px"}}>{s}</button>)}</div>}
-          <div style={{display:"flex",gap:4,alignItems:"center",padding:6,background:"#ddd",borderTop:"1px solid #aaa",flexShrink:0}}><button onClick={()=>setSmileOpen(v=>!v)} style={{...greyButton,padding:"8px 7px"}}>:-)</button><input style={{...inputStyle,flex:1}} value={draft} onChange={e=>{setDraft(e.target.value);try{typingChannelRef.current?.send({type:"broadcast",event:"typing",payload:{from_handle:me.handle}});}catch{}}} placeholder="Type message..." onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void sendMessage();}}}/><label style={{...greyButton,padding:"8px 7px",cursor:"pointer"}}>Photo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setChatPhoto(e.target.files?.[0]||null)} style={{display:"none"}}/></label><button disabled={working} onClick={()=>void sendMessage()} style={{...blueButton,padding:"8px 10px"}}>Send</button></div>
+          <div style={{display:"flex",gap:4,alignItems:"center",padding:6,background:"#ddd",borderTop:"1px solid #aaa",flexShrink:0}}><button onClick={()=>setSmileOpen(v=>!v)} style={{...greyButton,padding:"8px 7px"}}>:-)</button><input style={{...inputStyle,flex:1}} value={draft} onChange={e=>{setDraft(e.target.value);try{typingChannelRef.current?.send({type:"broadcast",event:"typing",payload:{from_handle:me.handle}});}catch{}}} placeholder="Type message..." onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void sendMessage();}}}/>{!chatPeer.botType&&<label style={{...greyButton,padding:"8px 7px",cursor:"pointer"}}>Photo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setChatPhoto(e.target.files?.[0]||null)} style={{display:"none"}}/></label>}<button disabled={working} onClick={()=>void sendMessage()} style={{...blueButton,padding:"8px 10px"}}>Send</button></div>
           {chatPhoto&&<div style={{background:"#fff",padding:"4px 8px",fontSize:11,color:"#333"}}>Photo attached: {chatPhoto.name} <span onClick={()=>setChatPhoto(null)} style={{color:"#900",cursor:"pointer"}}>Remove</span></div>}
         </div>}
 
-        {page==="rooms" && <div><div style={{padding:8,display:"flex",justifyContent:"space-between",alignItems:"center",background:"#eee",borderBottom:"1px solid #ccc"}}><b style={{color:"#003366",fontSize:13}}>MXit Chatrooms</b><button onClick={()=>setPage("createRoom")} style={blueButton}>Create Room</button></div>{rooms.length===0?<div style={{padding:14,color:"#777",fontSize:12}}>No chatrooms found. Run the MXit SQL seed statements in Supabase.</div>:rooms.map(r=><div key={r.id} style={{...panel,display:"flex",alignItems:"center",gap:8,borderTop:0,padding:"9px"}}><div style={{flex:1,minWidth:0}}><b>{r.name}</b><div style={{fontSize:11,color:"#666",marginTop:2}}>{r.topic}</div><div style={{fontSize:10,color:"#336699",marginTop:2}}>{r.online_count||0} online</div></div><button onClick={()=>void joinRoom(r)} style={blueButton}>Join</button></div>)}</div>}
+        {page==="rooms" && <div><div style={{padding:8,display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,background:"#eee",borderBottom:"1px solid #ccc",flexWrap:"wrap"}}><b style={{color:"#003366",fontSize:13}}>MXit Chat Zones</b><div style={{display:"flex",gap:5}}><button onClick={openBotNews} style={blueButton}>MXit News</button><button onClick={()=>setPage("createRoom")} style={blueButton}>Create Room</button></div></div>{rooms.length===0?<div style={{padding:14,color:"#777",fontSize:12}}>No chatrooms found. Run the MXit SQL seed statements in Supabase.</div>:rooms.map(r=><div key={r.id} style={{...panel,display:"flex",alignItems:"center",gap:8,borderTop:0,padding:"9px"}}><div style={{flex:1,minWidth:0}}><b>{r.name}</b><div style={{fontSize:11,color:"#666",marginTop:2}}>{r.topic}</div><div style={{fontSize:10,color:"#336699",marginTop:2}}>{r.online_count||0} online</div></div><button onClick={()=>void joinRoom(r)} style={blueButton}>Join</button></div>)}</div>}
         {page==="createRoom" && <div style={{padding:10}}><button onClick={()=>setPage("rooms")} style={greyButton}>← Rooms</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>Create Chatroom</b><input style={{...inputStyle,marginTop:9}} value={newRoomName} onChange={e=>setNewRoomName(e.target.value)} placeholder="Room name"/><input style={{...inputStyle,marginTop:8}} value={newRoomTopic} onChange={e=>setNewRoomTopic(e.target.value)} placeholder="Room topic"/><button onClick={()=>void createRoom()} style={{...blueButton,width:"100%",marginTop:8}}>CREATE ROOM</button></div></div>}
-        {page==="room" && activeRoom && <div style={{display:"flex",flexDirection:"column",height:"100%",minHeight:0}}><div style={{background:"#003366",color:"white",padding:"7px 9px",display:"flex",alignItems:"center",gap:8}}><button onClick={()=>setPage("rooms")} style={{...greyButton,padding:"3px 6px"}}>←</button><div style={{flex:1}}><b style={{fontSize:13}}>{activeRoom.name}</b><div style={{fontSize:10,color:"#ddd"}}>{activeRoom.topic}</div></div><button onClick={()=>void leaveRoom()} style={{...greyButton,padding:"4px 7px",fontSize:10}}>Leave Room</button></div><div style={{flex:1,minHeight:0,overflowY:"auto",background:"#f5f5f5"}}>{roomMessages.length===0&&<div style={{padding:18,textAlign:"center",fontSize:12,color:"#888"}}>Welcome to {activeRoom.name}. Say hello!</div>}{roomMessages.map(m=><div key={m.id} style={{background:m.from_handle===me.handle?"#D6EAF8":"#fff",padding:"7px 8px",borderBottom:"1px solid #ddd",fontSize:13}}><div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:m.from_handle===me.handle?"#003366":"#222",fontWeight:700}}><span>{m.from_handle===me.handle?"You":"@"+m.from_handle}</span><span style={{color:"#777",fontWeight:400}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div style={{marginTop:3,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.text}</div></div>)}</div><div style={{display:"flex",gap:5,padding:6,background:"#ddd",borderTop:"1px solid #aaa"}}><input style={{...inputStyle,flex:1}} value={roomDraft} onChange={e=>setRoomDraft(e.target.value)} placeholder="Type room message..." onKeyDown={e=>e.key==="Enter"&&void sendRoomMessage()}/><button onClick={()=>void sendRoomMessage()} style={blueButton}>Send</button></div></div>}
+        {page==="room" && activeRoom && <div style={{display:"flex",flexDirection:"column",height:"100%",minHeight:0}}><div style={{background:mxitTheme.header,color:mxitSkin==="blackGold"?"#D4AF37":"white",padding:"7px 9px",display:"flex",alignItems:"center",gap:8}}><button onClick={()=>setPage("rooms")} style={{...greyButton,padding:"3px 6px"}}>←</button><div style={{flex:1}}><b style={{fontSize:13}}>{activeRoom.name}</b><div style={{fontSize:10,color:"#ddd"}}>{activeRoom.topic}</div></div><button onClick={()=>void leaveRoom()} style={{...greyButton,padding:"4px 7px",fontSize:10}}>Leave Room</button></div><div style={{flex:1,minHeight:0,overflowY:"auto",background:"#f5f5f5"}}>{roomMessages.length===0&&<div style={{padding:18,textAlign:"center",fontSize:12,color:"#888"}}>Welcome to {activeRoom.name}. Say hello!</div>}{roomMessages.map(m=><div key={m.id} style={{background:m.from_handle===me.handle?"#D6EAF8":"#fff",padding:"7px 8px",borderBottom:"1px solid #ddd",fontSize:13}}><div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:m.from_handle===me.handle?"#003366":"#222",fontWeight:700}}><span>{m.from_handle===me.handle?"You":"@"+m.from_handle}</span><span style={{color:"#777",fontWeight:400}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div style={{marginTop:3,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.text}</div></div>)}</div><div style={{display:"flex",gap:5,padding:6,background:"#ddd",borderTop:"1px solid #aaa"}}><input style={{...inputStyle,flex:1}} value={roomDraft} onChange={e=>setRoomDraft(e.target.value)} placeholder="Type room message..." onKeyDown={e=>e.key==="Enter"&&void sendRoomMessage()}/><button onClick={()=>void sendRoomMessage()} style={blueButton}>Send</button></div></div>}
 
         {page==="tradepost" && <div><div style={{padding:8,display:"flex",justifyContent:"space-between",alignItems:"center",background:"#eee",borderBottom:"1px solid #ccc"}}><b style={{color:"#003366",fontSize:13}}>MXit Tradepost</b><button onClick={()=>setPage("sell")} style={blueButton}>Sell Something</button></div>{tradeItems.length===0?<div style={{padding:16,textAlign:"center",color:"#777",fontSize:12}}>No Tradepost items yet. Be the first to sell something.</div>:tradeItems.map(item=><div key={item.id} onClick={()=>{setSelectedTrade(item);setPage("tradeDetail");}} style={{height:65,display:"flex",alignItems:"center",gap:8,background:"#fff",borderBottom:"1px solid #ccc",padding:"6px 8px",cursor:"pointer"}}><div style={{width:50,height:50,flexShrink:0,border:"1px solid #aaa",background:"#e8e8e8",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{item.photo_url?<img src={item.photo_url} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:<span style={{fontSize:22}}>▧</span>}</div><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:13,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{item.title}</div><div style={{fontWeight:900,fontSize:12,color:"#336699"}}>R{Number(item.price||0).toFixed(2)}</div><div style={{fontSize:10,color:"#777"}}>by @{item.seller_handle}</div></div><span style={{color:"#336699",fontSize:19}}>›</span></div>)}</div>}
         {page==="tradeDetail" && selectedTrade && <div style={{padding:10}}><button onClick={()=>setPage("tradepost")} style={greyButton}>← Tradepost</button><div style={{...panel,marginTop:8}}>{selectedTrade.photo_url&&<img src={selectedTrade.photo_url} alt={selectedTrade.title} style={{width:"100%",maxHeight:220,objectFit:"contain",background:"#eee",marginBottom:8}}/>}<b style={{fontSize:16}}>{selectedTrade.title}</b><div style={{fontSize:18,fontWeight:900,color:"#336699",marginTop:6}}>R{Number(selectedTrade.price||0).toFixed(2)}</div><div style={{fontSize:11,color:"#777",marginTop:4}}>Seller: @{selectedTrade.seller_handle} {selectedTrade.city?"• "+selectedTrade.city:""}</div><p style={{fontSize:13,whiteSpace:"pre-wrap",lineHeight:1.4}}>{selectedTrade.description}</p><button onClick={()=>void chatSeller(selectedTrade)} style={{...blueButton,width:"100%",padding:11}}>Chat Seller</button></div></div>}
         {page==="sell" && <div style={{padding:10}}><button onClick={()=>setPage("tradepost")} style={greyButton}>← Tradepost</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>Sell Something</b><input style={{...inputStyle,marginTop:8}} value={tradeTitle} onChange={e=>setTradeTitle(e.target.value)} placeholder="Item title"/><input style={{...inputStyle,marginTop:8}} type="number" min="0" value={tradePrice} onChange={e=>setTradePrice(e.target.value)} placeholder="Price R"/><textarea style={{...inputStyle,marginTop:8,minHeight:90,resize:"vertical"}} value={tradeDescription} onChange={e=>setTradeDescription(e.target.value)} placeholder="Description"/><input style={{...inputStyle,marginTop:8}} value={tradeCity} onChange={e=>setTradeCity(e.target.value)} placeholder="City (optional)"/><label style={{display:"block",fontSize:12,marginTop:9}}>Photo (optional) <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTradePhoto(e.target.files?.[0]||null)} style={{display:"block",marginTop:5,maxWidth:"100%"}}/></label>{tradePhoto&&<div style={{fontSize:11,color:"#555",marginTop:5}}>{tradePhoto.name}</div>}<button onClick={()=>void createTradepost()} style={{...blueButton,width:"100%",marginTop:12}}>POST ITEM</button></div></div>}
 
-        {page==="more" && <div>{[{title:"My Profile",sub:"Display name, avatar and status",dest:"profile"},{title:"Settings",sub:"MXit beep and vibration",dest:"settings"}].map(x=><div key={x.dest} onClick={()=>setPage(x.dest)} style={{...panel,borderTop:0,display:"flex",alignItems:"center",padding:12,cursor:"pointer"}}><div style={{flex:1}}><b>{x.title}</b><div style={{fontSize:11,color:"#777",marginTop:3}}>{x.sub}</div></div><span style={{fontSize:20,color:"#336699"}}>›</span></div>)}<div onClick={onExit} style={{...panel,borderTop:0,padding:12,cursor:"pointer",color:"#003366",fontWeight:700}}>← Back to $IM Worth</div></div>}
+        {page==="more" && <div>
+          <div style={{...panel,borderTop:0,padding:12,display:"flex",justifyContent:"space-between",alignItems:"center"}}><b>My Moola</b><strong style={{color:"#336699",fontSize:16}}>{moolaBalance} Moola</strong></div>
+          {[{title:"Ask Joe",sub:"Chat with Joe Banker, your money teacher",dest:"joe"},{title:"Skins",sub:"Change your classic MXit look",dest:"skins"},{title:"Music",sub:"Song previews and Moola tracks",dest:"music"},{title:"Games",sub:"Snake, Tetris and Memory Match",dest:"games"},{title:"Competitions",sub:"Enter demo Moola and airtime contests",dest:"competitions"},{title:"Tradepost",sub:"Buy and sell with MXit members",dest:"tradepost"},{title:"My Profile",sub:"Display name, avatar and status",dest:"profile"},{title:"Settings",sub:"MXit beep and vibration",dest:"settings"}].map(x=><div key={x.dest} onClick={()=>{if(x.dest==="joe")openJoe();else setPage(x.dest);}} style={{...panel,borderTop:0,display:"flex",alignItems:"center",padding:12,cursor:"pointer"}}><div style={{flex:1,minWidth:0}}><b>{x.title}</b><div style={{fontSize:11,color:"#777",marginTop:3}}>{x.sub}</div></div><span style={{fontSize:20,color:"#336699"}}>›</span></div>)}
+          <div onClick={onExit} style={{...panel,borderTop:0,padding:12,cursor:"pointer",color:"#003366",fontWeight:700}}>← Back to $IM Worth</div>
+        </div>}
+        {page==="skins" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>MXit Skins Shop</div>{MXIT_SKINS.map(skin=><div key={skin.id} style={{...panel,marginBottom:7,display:"flex",alignItems:"center",gap:8}}><div style={{width:42,height:42,background:skin.background,border:"2px solid "+skin.header,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:skin.text,fontWeight:900}}>M</div><div style={{flex:1,minWidth:0}}><b>{skin.name}</b><div style={{fontSize:11,color:"#777"}}>{skin.price===0?"FREE":""+skin.price+" Moola"}</div></div><button onClick={()=>void activateSkin(skin)} style={blueButton}>{ownedSkins.includes(skin.id)?(mxitSkin===skin.id?"IN USE":"USE"):("BUY "+skin.price+" Moola")}</button></div>)}</div>}
+        {page==="music" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>MXit Music</div>{MXIT_SONGS.map(song=><div key={song} style={{...panel,marginBottom:7,display:"flex",alignItems:"center",gap:6}}><div style={{fontSize:22}}>♫</div><div style={{flex:1,minWidth:0}}><b>{song}</b><div style={{fontSize:10,color:"#777"}}>30-second demo preview</div></div><div style={{display:"flex",flexDirection:"column",gap:4}}><button onClick={()=>{try{musicAudioRef.current?.pause();const a=new Audio("/sounds/notif.mp3");musicAudioRef.current=a;a.volume=.4;void a.play().catch(()=>{});window.setTimeout(()=>{try{a.pause();a.currentTime=0;}catch{}},30000);setNotice("Demo preview playing for up to 30 seconds bro");}catch{setNotice("Demo sound is unavailable on this device");}}} style={{...greyButton,padding:"5px 7px"}}>Play 30s</button><button disabled={ownedSongs.includes(song)} onClick={async()=>{const ok=await spendMoola(20,"Music: "+song);if(ok){const next=[...ownedSongs,song];setOwnedSongs(next);saveOwned("mxit_owned_songs",next);setNotice(song+" added to your music bro");}}} style={{...blueButton,padding:"5px 7px"}}>{ownedSongs.includes(song)?"Owned ✓":"Buy 20 Moola"}</button></div></div>)}</div>}
+        {page==="games" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>MXit Games</div>{[{id:"Snake",price:10,sub:"Classic Snake mini-game"},{id:"Tetris",price:10,sub:"Falling blocks mini-game"},{id:"Memory Match",price:0,sub:"Flip cards and find all 4 pairs"}].map(g=><div key={g.id} style={{...panel,marginBottom:7,display:"flex",alignItems:"center",gap:8}}><div style={{fontSize:24}}>{g.id==="Snake"?"🐍":g.id==="Tetris"?"🧱":"🃏"}</div><div style={{flex:1,minWidth:0}}><b>{g.id}</b><div style={{fontSize:10,color:"#777"}}>{g.sub}</div><div style={{fontSize:10,color:"#336699"}}>{g.price===0?"FREE":""+g.price+" Moola"}</div></div><button onClick={async()=>{if(!ownedGames.includes(g.id.toLowerCase().replace(/ /g,""))&&g.price>0){if(!window.confirm(`Buy ${g.id} for ${g.price} Moola?`))return;const ok=await spendMoola(g.price,"Game unlock: "+g.id);if(!ok)return;const next=[...ownedGames,g.id.toLowerCase().replace(/ /g,"")];setOwnedGames(next);saveOwned("mxit_owned_games",next);}openMiniGame(g.id);}} style={blueButton}>{ownedGames.includes(g.id.toLowerCase().replace(/ /g,""))||g.price===0?"PLAY":("UNLOCK "+g.price)}</button></div>)}</div>}
+        {page==="game" && <div style={{padding:10}}><button onClick={()=>{setPage("games");setGameName("");}} style={greyButton}>← Games</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>{gameName}</div>
+          {gameName==="Snake" && <div style={{...panel,textAlign:"center"}}><div style={{fontWeight:800,marginBottom:5}}>Score: {snakeScore} {snakeOver?"• Game Over":""}</div><canvas ref={snakeCanvasRef} width={300} height={300} style={{display:"block",width:"min(100%,280px)",height:"auto",aspectRatio:"1 / 1",margin:"0 auto",border:"2px solid #555",background:"#edf5e8"}}/><div style={{display:"grid",gridTemplateColumns:"repeat(3,52px)",justifyContent:"center",gap:5,marginTop:10}}><span/><button onClick={()=>setSnakeDirection("up")} style={blueButton}>↑</button><span/><button onClick={()=>setSnakeDirection("left")} style={blueButton}>←</button><button onClick={()=>setSnakeDirection("down")} style={blueButton}>↓</button><button onClick={()=>setSnakeDirection("right")} style={blueButton}>→</button></div><button onClick={()=>openMiniGame("Snake")} style={{...greyButton,marginTop:9}}>Restart</button></div>}
+          {gameName==="Tetris" && <div style={{...panel,textAlign:"center"}}><div style={{fontWeight:800,marginBottom:5}}>Lines: {tetrisScore}</div><div style={{width:"min(100%,240px)",height:300,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(8,1fr)",gridTemplateRows:"repeat(12,1fr)",border:"2px solid #555",background:"#e8edf5"}}>{Array.from({length:96},(_,i)=>{const x=i%8,y=Math.floor(i/8);const on=(y===tetrisY||y===tetrisY+1)&&(x===tetrisX||x===tetrisX+1);return <div key={i} style={{background:on?"#336699":"transparent",border:"1px solid rgba(0,0,0,.08)"}}/>;})}</div><div style={{display:"flex",justifyContent:"center",gap:7,marginTop:10}}><button onClick={()=>setTetrisX(v=>Math.max(0,v-1))} style={blueButton}>←</button><button onClick={()=>setTetrisY(v=>Math.min(10,v+1))} style={blueButton}>↓</button><button onClick={()=>setTetrisX(v=>Math.min(6,v+1))} style={blueButton}>→</button></div><div style={{fontSize:10,color:"#777",marginTop:6}}>Mini falling-block demo</div></div>}
+          {gameName==="Memory Match" && <div style={{...panel,textAlign:"center"}}><div style={{fontWeight:800,marginBottom:8}}>Matched: {memoryMatched.length/2} / 4</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:7,maxWidth:300,margin:"0 auto"}}>{memoryCards.map((card,i)=><button key={i} onClick={()=>{if(memoryFlipped.includes(i)||memoryMatched.includes(i)||memoryFlipped.length>=2)return;const next=[...memoryFlipped,i];setMemoryFlipped(next);if(next.length===2){if(memoryCards[next[0]]===memoryCards[next[1]]){setMemoryMatched(prev=>[...prev,...next]);window.setTimeout(()=>setMemoryFlipped([]),450);}else window.setTimeout(()=>setMemoryFlipped([]),700);}}} style={{height:62,fontSize:23,background:memoryMatched.includes(i)?"#d9f0d9":memoryFlipped.includes(i)?"#d6eaf8":"#336699",color:memoryFlipped.includes(i)||memoryMatched.includes(i)?"#111":"#fff",border:"1px solid #244b72"}}>{memoryFlipped.includes(i)||memoryMatched.includes(i)?card:"?"}</button>)}</div><button onClick={()=>openMiniGame("Memory Match")} style={{...greyButton,marginTop:10}}>Restart</button></div>}
+        </div>}
+        {page==="competitions" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>MXit Competitions</div><div style={{...panel,marginBottom:8}}><b>Win 500 Moola</b><div style={{fontSize:12,margin:"5px 0"}}>Who can save most this week?</div><button onClick={async()=>{const ok=await spendMoola(10,"Competition entry: save most this week");if(ok)setNotice("Entered bro! Winner announced Friday in MXit News bro");}} style={blueButton}>Enter 10 Moola</button></div><div style={panel}><b>Win Airtime R20</b><div style={{fontSize:12,margin:"5px 0"}}>Best Joe Banker tip</div><button onClick={()=>setNotice("Entered bro! Winner announced Friday in MXit News bro")} style={blueButton}>Enter FREE</button></div><div style={{fontSize:10,color:"#777",marginTop:8}}>Demo competitions only. TODO: connect real contest entry, validation and winner selection backend.</div></div>}
         {page==="profile" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>My MXit Profile</b><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:10}}>MXit Handle</label><div style={{padding:"9px 0",fontSize:13,color:"#555"}}>@{me.handle}</div><label style={{display:"block",fontSize:12,fontWeight:700}}>Display Name</label><input style={{...inputStyle,marginTop:5}} value={profileName} onChange={e=>setProfileName(e.target.value)}/><div style={{fontSize:12,fontWeight:700,marginTop:12}}>Avatar</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginTop:6}}>{MXIT_AVATARS.map(a=><button key={a} onClick={()=>setProfileAvatar(a)} style={{height:45,fontSize:23,background:profileAvatar===a?"#d6e7f5":"#f3f3f3",border:profileAvatar===a?"2px solid #003366":"1px solid #bbb"}}>{a}</button>)}</div><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:12}}>Status</label><select value={profileStatus} onChange={e=>setProfileStatus(e.target.value)} style={{...inputStyle,marginTop:5}}><option>Online</option><option>Busy</option><option>Away</option><option>Offline</option></select><button onClick={()=>void saveProfile()} style={{...blueButton,width:"100%",marginTop:12}}>SAVE PROFILE</button></div></div>}
         {page==="settings" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>MXit Settings</b><label style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"13px 0",borderBottom:"1px solid #ddd",fontSize:13}}>Sound / MXit beep <input type="checkbox" checked={mxitSound} onChange={e=>{setMxitSound(e.target.checked);localStorage.setItem("mxit_sound",e.target.checked?"1":"0");}}/></label><label style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"13px 0",fontSize:13}}>Vibrate on new message <input type="checkbox" checked={mxitVibrate} onChange={e=>{setMxitVibrate(e.target.checked);localStorage.setItem("mxit_vibrate",e.target.checked?"1":"0");}}/></label><div style={{fontSize:10,color:"#777",marginTop:8}}>The beep plays only for new Realtime messages, not when loading old chat history.</div></div></div>}
       </div>
 
-      <div style={{height:46,flexShrink:0,background:"#003366",display:"flex",borderTop:"1px solid #001a33"}}>
-        {[{p:"contacts",t:"Contacts"},{p:"chats",t:"Chats"},{p:"rooms",t:"Rooms"},{p:"more",t:"More"}].map(x=><button key={x.p} onClick={()=>setPage(x.p)} style={{flex:1,minWidth:0,border:0,borderRight:"1px solid #254c73",background:page===x.p||((x.p==="contacts"&&page==="addContact")||(x.p==="rooms"&&(page==="room"||page==="createRoom"))||(x.p==="more"&&(page==="profile"||page==="settings")))?"#336699":"#003366",color:"#fff",fontSize:12,fontWeight:page===x.p?900:600,padding:"0 2px"}}>{x.t}</button>)}
+      <div style={{height:46,flexShrink:0,background:mxitTheme.header,display:"flex",borderTop:"1px solid #001a33"}}>
+        {[{p:"contacts",t:"Contacts"},{p:"chats",t:"Chats"},{p:"rooms",t:"Rooms"},{p:"more",t:"More"}].map(x=><button key={x.p} onClick={()=>setPage(x.p)} style={{flex:1,minWidth:0,border:0,borderRight:"1px solid #254c73",background:page===x.p||((x.p==="contacts"&&page==="addContact")||(x.p==="rooms"&&(page==="room"||page==="createRoom"))||(x.p==="more"&&["profile","settings","skins","music","games","game","competitions"].includes(page)))?"#336699":"transparent",color:mxitSkin==="blackGold"?"#D4AF37":"#fff",fontSize:12,fontWeight:page===x.p?900:600,padding:"0 2px"}}>{x.t}</button>)}
       </div>
+      {showMoolaShop&&<div style={{position:"absolute",inset:0,zIndex:100,background:"rgba(0,0,0,.62)",display:"flex",alignItems:"center",justifyContent:"center",padding:14}}><div style={{width:"100%",maxWidth:340,background:"#fff",border:"2px solid #003366",padding:13,color:"#111",boxShadow:"0 5px 24px rgba(0,0,0,.35)"}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:7}}><b style={{fontSize:16,color:"#003366"}}>Moola Shop</b><button onClick={()=>setShowMoolaShop(false)} style={greyButton}>✕</button></div><div style={{fontSize:12,color:"#555",marginBottom:9}}>Your balance: <b>{moolaBalance} Moola</b> • Demo top-ups</div>{[{rand:"R5",moola:50},{rand:"R10",moola:100},{rand:"R20",moola:250,bonus:true},{rand:"R50",moola:700,bonus:true}].map(o=><div key={o.rand} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:7,padding:"8px 0",borderTop:"1px solid #ddd"}}><div><b>{o.rand}</b><div style={{fontSize:11,color:"#666"}}>{o.moola} Moola {o.bonus?"• Bonus":""}</div></div><button onClick={()=>void buyDemoMoola(o.moola)} style={blueButton}>Buy {o.rand}</button></div>)}<div style={{fontSize:10,color:"#777",marginTop:8}}>Demo only. Peach payment coming soon.</div></div></div>}
     </div>
   </div>;
 }
