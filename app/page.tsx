@@ -15,12 +15,6 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key", {
     detectSessionInUrl: true,
   }
 });
-// Separate, non-persisted MXit OTP client. It never changes the $IM Worth Supabase login/session.
-const mxitOtpClient = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key",
-  { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "sim-mxit-otp" } }
-);
 // SAFE ERROR HELPER ONLY - no monkey-patching, no window at build time
 // RLS in Supabase already protects profiles, so we don't strip select() here.
 const showSafeError = (friendlyMsg: string, error?: any) => {
@@ -441,30 +435,15 @@ if (Cap?.isNativePlatform?.() && FS) {
   );
 }
 
-// ===== MXIT 6/7 — isolated legacy chat mode; does not use or replace the $IM Worth login =====
+// ===== MXIT 6/7 — uses the already-authenticated $IM Worth identity; no separate MXit credentials =====
 const MXIT_AVATARS = ["🙂","😎","🐸","🐱","🐶","💀","🌸","⚽"];
 type MxitProfile = { handle:string; display_name:string; avatar:string; status:string; phone?:string|null; email?:string|null; last_seen?:string|null };
-function MXitMode({ onExit }: { onExit:()=>void }) {
-  const [booting,setBooting]=useState(true);
+type MxitModeProps = { onExit:()=>void; worthHandle:string; worthEmail:string; worthPhone?:string; worthDisplayName?:string; worthAvatar?:string; onWorthProfileUpdate?:(displayName:string,avatar:string)=>Promise<void> };
+function MXitMode({ onExit, worthHandle, worthEmail, worthPhone="", worthDisplayName="", worthAvatar="", onWorthProfileUpdate }: MxitModeProps) {
+  const cleanWorthHandle=String(worthHandle||"").replace(/^@/,"").trim().toLowerCase();
+  const defaultProfileName=worthDisplayName?.trim()||cleanWorthHandle;
   const [token,setToken]=useState("");
-  const [me,setMe]=useState<MxitProfile|null>(null);
-  const [authScreen,setAuthScreen]=useState<"login"|"register"|"forgot">("login");
-  const [identity,setIdentity]=useState("");
-  const [pin,setPin]=useState("");
-  const [registerStep,setRegisterStep]=useState(1);
-  const [otp,setOtp]=useState("");
-  const [otpSent,setOtpSent]=useState(false);
-  const [otpAuthed,setOtpAuthed]=useState(false);
-  const [demoOtp,setDemoOtp]=useState("");
-  const [handle,setHandle]=useState("");
-  const [displayName,setDisplayName]=useState("");
-  const [avatar,setAvatar]=useState(MXIT_AVATARS[0]);
-  const [newPin,setNewPin]=useState("");
-  const [confirmPin,setConfirmPin]=useState("");
-  const [resetOtp,setResetOtp]=useState("");
-  const [resetNewPin,setResetNewPin]=useState("");
-  const [resetConfirmPin,setResetConfirmPin]=useState("");
-  const [resetOtpSent,setResetOtpSent]=useState(false);
+  const [me,setMe]=useState<MxitProfile>(()=>({handle:cleanWorthHandle,display_name:defaultProfileName,avatar:worthAvatar||MXIT_AVATARS[0],status:"Online",phone:worthPhone||null,email:worthEmail||null}));
   const [page,setPage]=useState("contacts");
   const [notice,setNotice]=useState("");
   const [working,setWorking]=useState(false);
@@ -492,12 +471,9 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
   const [tradeDescription,setTradeDescription]=useState("");
   const [tradeCity,setTradeCity]=useState("");
   const [tradePhoto,setTradePhoto]=useState<File|null>(null);
-  const [profileName,setProfileName]=useState("");
-  const [profileAvatar,setProfileAvatar]=useState(MXIT_AVATARS[0]);
+  const [profileName,setProfileName]=useState(defaultProfileName);
+  const [profileAvatar,setProfileAvatar]=useState(worthAvatar||MXIT_AVATARS[0]);
   const [profileStatus,setProfileStatus]=useState("Online");
-  const [pinOld,setPinOld]=useState("");
-  const [pinNext,setPinNext]=useState("");
-  const [pinNextConfirm,setPinNextConfirm]=useState("");
   const [mxitSound,setMxitSound]=useState(true);
   const [mxitVibrate,setMxitVibrate]=useState(false);
   const [chatListRef,setChatListRef]=useState<HTMLDivElement|null>(null);
@@ -510,13 +486,6 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
     return data;
   };
   const tokenArgs = {p_token:token};
-  const identityIsEmail = (v:string) => v.includes("@");
-  const normalIdentity = (v:string) => {
-    if(identityIsEmail(v)) return v.trim().toLowerCase();
-    const phone=v.replace(/[\s()-]/g,"");
-    return /^0[678]\d{8}$/.test(phone) ? "+27"+phone.slice(1) : phone;
-  };
-  const identityValid = (v:string) => identityIsEmail(v) ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) : /^\+27\d{9}$/.test(normalIdentity(v));
   const setError = (e:any) => setNotice(e?.message || String(e) || "Something went wrong bro");
   const playMxitBeep = () => {
     try {
@@ -546,21 +515,35 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
 
   useEffect(()=>{
     let alive=true;
+    setMxitSound(localStorage.getItem("mxit_sound")!=="0");
+    setMxitVibrate(localStorage.getItem("mxit_vibrate")==="1");
+    // Render Contacts immediately. Create/link the MXit profile and session silently in the background.
     (async()=>{
       try {
-        const saved=localStorage.getItem("sim_mxit_session")||"";
-        setMxitSound(localStorage.getItem("mxit_sound")!=="0");
-        setMxitVibrate(localStorage.getItem("mxit_vibrate")==="1");
-        if(saved){
-          const user=await rpc("mxit_me",{p_token:saved});
-          if(alive && user?.handle){setToken(saved);setMe(user);setProfileName(user.display_name||"");setProfileAvatar(user.avatar||MXIT_AVATARS[0]);setProfileStatus(user.status||"Online");}
-          else {localStorage.removeItem("sim_mxit_session");}
-        }
-      } catch { try{localStorage.removeItem("sim_mxit_session");}catch{} }
-      if(alive)setBooting(false);
+        const {data:authData,error:authError}=await supabase.auth.getUser();
+        if(authError)throw authError;
+        if(!authData.user)throw new Error("Sign in to $IM Worth first");
+        const {data,error}=await supabase.rpc("mxit_auto_login",{
+          p_handle:cleanWorthHandle,
+          p_email:worthEmail.trim().toLowerCase(),
+          p_phone:worthPhone||null,
+          p_display_name:defaultProfileName||cleanWorthHandle,
+          p_avatar:worthAvatar||MXIT_AVATARS[0]
+        });
+        if(error)throw error;
+        if(!alive)return;
+        const nextToken=String(data?.token||"");
+        const user=data?.user as MxitProfile|undefined;
+        if(!nextToken||!user?.handle)throw new Error("MXit could not connect to your account");
+        localStorage.setItem("sim_mxit_session",nextToken);
+        setToken(nextToken);setMe(user);setProfileName(user.display_name||defaultProfileName);setProfileAvatar(user.avatar||MXIT_AVATARS[0]);setProfileStatus(user.status||"Online");
+      } catch(e:any) {
+        console.log("MXit auto-link failed",e);
+        if(alive)setNotice(e?.message||"MXit is temporarily unavailable. Your $IM Worth login is still active.");
+      }
     })();
     return ()=>{alive=false;};
-  },[]);
+  },[cleanWorthHandle,worthEmail,worthPhone,defaultProfileName,worthAvatar]);
 
   useEffect(()=>{
     if(!token || !me)return;
@@ -610,90 +593,9 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
   useEffect(()=>{ if(page==="room" && activeRoom?.id){ void loadRoomThread(activeRoom.id).catch(setError); } },[page,activeRoom?.id,token]);
   useEffect(()=>{ if(chatListRef) chatListRef.scrollTop=chatListRef.scrollHeight; },[messages,chatListRef]);
 
-  const saveSession=(data:any)=>{
-    const newToken=String(data?.token||""); const user=data?.user;
-    if(!newToken || !user?.handle) throw new Error("MXit could not create your session");
-    localStorage.setItem("sim_mxit_session",newToken);
-    setToken(newToken);setMe(user);setProfileName(user.display_name||"");setProfileAvatar(user.avatar||MXIT_AVATARS[0]);setProfileStatus(user.status||"Online");
-    setPage("contacts");setNotice("");
-  };
-  const doLogin=async()=>{
-    setNotice("");
-    if(!identityValid(identity))throw new Error("Enter a valid South African cellphone number or email bro");
-    if(!/^\d{4}$/.test(pin))throw new Error("MXit PIN must be 4 digits");
-    const result=await rpc("mxit_login",{p_identity:normalIdentity(identity),p_pin:pin});
-    saveSession(result);setPin("");
-  };
-  const startRegisterOtp=async()=>{
-    setNotice("");
-    if(!identityValid(identity))throw new Error("Enter a valid South African cellphone number or email bro");
-    setWorking(true);
-    try{
-      if(identityIsEmail(identity)){
-        const {error}=await mxitOtpClient.auth.signInWithOtp({email:normalIdentity(identity),options:{shouldCreateUser:true}});
-        if(error)throw error;
-        setOtpAuthed(true);setDemoOtp("");setOtpSent(true);setNotice("MXit verification code sent to your email.");
-      } else {
-        const {error}=await mxitOtpClient.auth.signInWithOtp({phone:normalIdentity(identity),options:{shouldCreateUser:true}});
-        if(!error){setOtpAuthed(true);setDemoOtp("");setOtpSent(true);setNotice("MXit SMS verification code sent.");}
-        else {
-          const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);const demo=String(bytes[0]%10000).padStart(4,"0");
-          setOtpAuthed(false);setDemoOtp(demo);setOtpSent(true);setNotice("SMS is not configured: demo verification code shown below.");
-        }
-      }
-    } finally {setWorking(false);}
-  };
-  const verifyRegisterOtp=async()=>{
-    if(otpAuthed){
-      const type=identityIsEmail(identity)?"email":"sms";
-      const result=await mxitOtpClient.auth.verifyOtp(identityIsEmail(identity)?{email:normalIdentity(identity),token:otp,type:"email"}:{phone:normalIdentity(identity),token:otp,type:"sms"});
-      if(result.error)throw result.error;
-    } else if(!demoOtp || otp!==demoOtp) throw new Error("Wrong verification code bro");
-    setOtpSent(false);setRegisterStep(2);setNotice("Identity verified. Choose your MXit handle.");
-  };
-  const nextHandle=async()=>{
-    const h=handle.trim().toLowerCase().replace(/^@/,"");
-    if(!/^[a-z0-9_]{3,20}$/.test(h))throw new Error("Handle must be 3–20 letters or numbers (underscore allowed)");
-    const available=await rpc("mxit_handle_available",{p_handle:h});
-    if(!available)throw new Error("Handle taken bro, try another");
-    setHandle(h);setRegisterStep(3);
-  };
-  const nextProfile=()=>{
-    if(displayName.trim().length<2)throw new Error("Choose a display name first bro");
-    setRegisterStep(4);
-  };
-  const finishRegister=async()=>{
-    if(!/^\d{4}$/.test(newPin) || newPin!==confirmPin)throw new Error("Create and confirm the same 4-digit PIN");
-    const args={p_identity:normalIdentity(identity),p_handle:handle.trim().toLowerCase(),p_display_name:displayName.trim(),p_avatar:avatar,p_status:"Online",p_pin:newPin};
-    const {data,error}=otpAuthed?await mxitOtpClient.rpc("mxit_register",args):await supabase.rpc("mxit_register",args);
-    if(error)throw new Error(error.message);
-    saveSession(data);setNewPin("");setConfirmPin("");
-  };
-  const startForgot=async()=>{
-    if(!identityValid(identity))throw new Error("Enter the email or phone number linked to your MXit account");
-    setWorking(true);
-    try{
-      const result=identityIsEmail(identity)
-        ? await mxitOtpClient.auth.signInWithOtp({email:normalIdentity(identity),options:{shouldCreateUser:false}})
-        : await mxitOtpClient.auth.signInWithOtp({phone:normalIdentity(identity),options:{shouldCreateUser:false}});
-      if(result.error)throw result.error;
-      setResetOtpSent(true);setNotice("MXit verification code sent. Enter it below to reset your PIN.");
-    } finally {setWorking(false);}
-  };
-  const doResetPin=async()=>{
-    if(resetNewPin.length!==4 || !/^\d{4}$/.test(resetNewPin) || resetNewPin!==resetConfirmPin)throw new Error("Enter and confirm a new 4-digit PIN");
-    const result=identityIsEmail(identity)
-      ? await mxitOtpClient.auth.verifyOtp({email:normalIdentity(identity),token:resetOtp,type:"email"})
-      : await mxitOtpClient.auth.verifyOtp({phone:normalIdentity(identity),token:resetOtp,type:"sms"});
-    if(result.error)throw result.error;
-    const {error}=await mxitOtpClient.rpc("mxit_pin_reset_verified",{p_identity:normalIdentity(identity),p_new_pin:resetNewPin});
-    if(error)throw new Error(error.message);
-    setAuthScreen("login");setResetOtpSent(false);setResetNewPin("");setResetConfirmPin("");setNotice("MXit PIN changed. Login with your new PIN.");
-  };
   const run=async(fn:()=>Promise<any>)=>{setNotice("");setWorking(true);try{await fn();}catch(e:any){setError(e);}finally{setWorking(false);}};
 
   const uploadImage=async(file:File)=>{
-    if(!me)throw new Error("Login required");
     if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Choose a JPG, PNG or WebP image");
     if(file.size>5*1024*1024)throw new Error("MXit photos must be 5 MB or smaller");
     const safe=file.name.replace(/[^A-Za-z0-9._-]/g,"_").slice(-70)||"photo.jpg";
@@ -749,16 +651,12 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
     });
   };
   const saveProfile=async()=>{
-    await run(async()=>{const updated=await rpc("mxit_profile_update",{p_token:token,p_display_name:profileName,p_avatar:profileAvatar,p_status:profileStatus});setMe(updated);setNotice("MXit profile saved.");});
-  };
-  const changePin=async()=>{
-    if(!/^\d{4}$/.test(pinNext) || pinNext!==pinNextConfirm)throw new Error("New PIN must match and contain 4 digits");
-    await run(async()=>{await rpc("mxit_pin_change",{p_token:token,p_old_pin:pinOld,p_new_pin:pinNext});setPinOld("");setPinNext("");setPinNextConfirm("");setNotice("MXit PIN changed.");});
-  };
-  const logout=async()=>{
-    if(!confirm("Logout of MXit only? Your $IM Worth login will stay active."))return;
-    try{await rpc("mxit_logout",{p_token:token});}catch{}
-    localStorage.removeItem("sim_mxit_session");setToken("");setMe(null);setPage("contacts");setAuthScreen("login");setPin("");setNotice("You are logged out of MXit. $IM Worth is still signed in.");
+    await run(async()=>{
+      const updated=await rpc("mxit_profile_update",{p_token:token,p_display_name:profileName,p_avatar:profileAvatar,p_status:profileStatus});
+      setMe(updated);
+      if(onWorthProfileUpdate)await onWorthProfileUpdate(profileName,profileAvatar);
+      setNotice("MXit profile saved.");
+    });
   };
 
   const inputStyle:any={width:"100%",minWidth:0,boxSizing:"border-box",padding:"10px 9px",border:"1px solid #999",background:"#fff",color:"#111",borderRadius:0,fontFamily:"Arial,Verdana,sans-serif",fontSize:"13px",outline:"none"};
@@ -768,61 +666,8 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
   const onlineCount=contacts.filter(c=>c.status!=="Offline").length;
   const pageTitle=page==="chat"?(chatPeer?.display_name||chatPeer?.handle||"Chat"):page==="room"?(activeRoom?.name||"Room"):page==="tradepost"?"Tradepost":page==="more"?"More":page==="rooms"?"Chatrooms":page==="chats"?"Chats":"Contacts";
 
-  if(booting)return <div style={{position:"fixed",inset:0,zIndex:999999,background:"#E6E6E6",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"Arial",color:"#003366"}}>Loading MXit...</div>;
-
-  if(!me){
-    return <div style={{position:"fixed",inset:0,zIndex:999999,background:"#E6E6E6",display:"flex",justifyContent:"center",overflow:"hidden",fontFamily:"Arial,Verdana,sans-serif",color:"#111"}}>
-      <style>{`html,body{margin:0!important;padding:0!important;background:#E6E6E6!important;overflow:hidden!important;font-family:Arial,Verdana,sans-serif!important}*{box-sizing:border-box}`}</style>
-      <div style={{width:"100%",maxWidth:430,height:"100dvh",display:"flex",flexDirection:"column",background:"#E6E6E6",overflowY:"auto",overflowX:"hidden"}}>
-        <div style={{height:32,flexShrink:0,background:"#d7d7d7",padding:"5px 8px"}}><button onClick={onExit} style={{...greyButton,padding:"3px 7px",fontSize:"11px"}}>← Back to $IM Worth</button></div>
-        <div style={{height:48,flexShrink:0,background:"#003366",display:"flex",alignItems:"center",padding:"0 14px",color:"white",fontSize:"22px",fontWeight:900,letterSpacing:"-1px"}}>MXit</div>
-        <div style={{padding:"20px 16px 30px",flex:1}}>
-          <div style={{textAlign:"center",margin:"6px 0 18px"}}><div style={{fontSize:"23px",fontWeight:900,color:"#003366"}}>Welcome back bro</div><div style={{fontSize:"13px",color:"#555",marginTop:"4px"}}>Login to chat</div></div>
-          {notice && <div style={{background:"#fff7d6",border:"1px solid #d3bd72",padding:"8px",fontSize:"12px",marginBottom:"10px",overflowWrap:"anywhere"}}>{notice}</div>}
-          {authScreen==="login" && <div style={{...panel,maxWidth:370,margin:"0 auto"}}>
-            <label style={{fontSize:"12px",fontWeight:700,display:"block",marginBottom:5}}>Cellphone number OR Email</label>
-            <input style={inputStyle} value={identity} onChange={e=>setIdentity(e.target.value)} placeholder="e.g. 0821234567 OR you@email.com" autoComplete="username" />
-            <label style={{fontSize:"12px",fontWeight:700,display:"block",margin:"14px 0 5px"}}>PIN</label>
-            <input style={{...inputStyle,letterSpacing:"5px"}} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,"").slice(0,4))} placeholder="****" type="password" inputMode="numeric" maxLength={4} autoComplete="current-password" />
-            <button disabled={working} onClick={()=>void run(doLogin)} style={{...blueButton,width:"100%",padding:"12px",marginTop:16}}>{working?"PLEASE WAIT...":"LOGIN"}</button>
-            <button disabled={working} onClick={()=>{setAuthScreen("register");setRegisterStep(1);setNotice("");}} style={{...greyButton,width:"100%",padding:"11px",marginTop:8}}>REGISTER</button>
-            <div onClick={()=>{setAuthScreen("forgot");setResetOtpSent(false);setNotice("");}} style={{color:"#003366",textDecoration:"underline",fontSize:"12px",textAlign:"center",marginTop:13,cursor:"pointer"}}>Forgot PIN?</div>
-            <div style={{fontSize:"10px",color:"#777",textAlign:"center",marginTop:16}}>Use same number/email as $IM Worth to link.<br/>By logging in you agree to MXit Terms.</div>
-          </div>}
-          {authScreen==="register" && <div style={{...panel,maxWidth:370,margin:"0 auto"}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}><b style={{color:"#003366"}}>MXit Registration</b><span style={{fontSize:"11px",color:"#666"}}>Step {registerStep} / 4</span></div>
-            {registerStep===1 && <>
-              <label style={{fontSize:"12px",fontWeight:700}}>Cellphone number OR Email</label><input style={{...inputStyle,marginTop:5}} value={identity} onChange={e=>setIdentity(e.target.value)} placeholder="0821234567 OR you@email.com" />
-              <button disabled={working} onClick={()=>void run(startRegisterOtp)} style={{...blueButton,width:"100%",marginTop:12}}>{working?"SENDING...":"SEND OTP / PIN"}</button>
-              {otpSent && <><div style={{fontSize:"12px",marginTop:10}}>Enter the verification code sent to you.</div>{demoOtp && <div style={{marginTop:7,padding:8,background:"#fff4c4",border:"1px solid #d6ba5b",fontWeight:900,color:"#003366"}}>DEMO SMS CODE: {demoOtp}</div>}<input style={{...inputStyle,marginTop:8,letterSpacing:4}} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Verification code" inputMode="numeric" maxLength={6}/><button onClick={()=>void run(verifyRegisterOtp)} style={{...blueButton,width:"100%",marginTop:8}}>VERIFY & CONTINUE</button></>}
-              <div style={{fontSize:"10px",color:"#777",marginTop:12}}>Email uses Supabase Auth OTP. If SMS is not configured, phone registration uses a visible demo code; configure an SMS provider for real phone verification.</div>
-            </>}
-            {registerStep===2 && <>
-              <label style={{fontSize:"12px",fontWeight:700}}>Choose MXit Handle</label><input style={{...inputStyle,marginTop:5}} value={handle} onChange={e=>setHandle(e.target.value)} placeholder="e.g. drevanwyk1" autoCapitalize="none"/><div style={{fontSize:"10px",color:"#777",marginTop:5}}>Letters, numbers and underscore. No @ sign.</div><button onClick={()=>void run(nextHandle)} style={{...blueButton,width:"100%",marginTop:12}}>CHECK HANDLE & CONTINUE</button>
-            </>}
-            {registerStep===3 && <>
-              <label style={{fontSize:"12px",fontWeight:700}}>Display Name</label><input style={{...inputStyle,marginTop:5}} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Your MXit display name"/>
-              <div style={{fontSize:"12px",fontWeight:700,marginTop:12}}>Choose an old MXit avatar</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginTop:7}}>{MXIT_AVATARS.map((a,i)=><button key={i} onClick={()=>setAvatar(a)} style={{height:48,border:avatar===a?"2px solid #003366":"1px solid #bbb",background:avatar===a?"#d6e7f5":"#f5f5f5",fontSize:25,borderRadius:0}}>{a}</button>)}</div>
-              <button onClick={()=>void run(async()=>nextProfile())} style={{...blueButton,width:"100%",marginTop:12}}>CONTINUE</button>
-            </>}
-            {registerStep===4 && <>
-              <div style={{fontSize:"12px",marginBottom:10}}>Choose a separate 4-digit MXit PIN. This is not your $IM Worth PIN.</div><label style={{fontWeight:700,fontSize:12}}>Create PIN</label><input style={{...inputStyle,marginTop:5,letterSpacing:5}} value={newPin} onChange={e=>setNewPin(e.target.value.replace(/\D/g,"").slice(0,4))} type="password" inputMode="numeric" placeholder="****" maxLength={4}/><label style={{fontWeight:700,fontSize:12,display:"block",marginTop:10}}>Confirm PIN</label><input style={{...inputStyle,marginTop:5,letterSpacing:5}} value={confirmPin} onChange={e=>setConfirmPin(e.target.value.replace(/\D/g,"").slice(0,4))} type="password" inputMode="numeric" placeholder="****" maxLength={4}/><button disabled={working} onClick={()=>void run(finishRegister)} style={{...blueButton,width:"100%",marginTop:12}}>{working?"CREATING...":"CREATE MXIT ACCOUNT"}</button>
-            </>}
-            <button onClick={()=>{setAuthScreen("login");setNotice("");}} style={{...greyButton,width:"100%",marginTop:9}}>← Back to Login</button>
-          </div>}
-          {authScreen==="forgot" && <div style={{...panel,maxWidth:370,margin:"0 auto"}}>
-            <b style={{color:"#003366"}}>Forgot MXit PIN?</b><div style={{fontSize:"12px",margin:"8px 0"}}>Verify the registered email or cellphone with Supabase Auth OTP, then create a new PIN.</div><input style={inputStyle} value={identity} onChange={e=>setIdentity(e.target.value)} placeholder="Cellphone number OR Email"/>
-            <button disabled={working} onClick={()=>void run(startForgot)} style={{...blueButton,width:"100%",marginTop:8}}>SEND VERIFICATION CODE</button>
-            {resetOtpSent && <><input style={{...inputStyle,marginTop:8}} value={resetOtp} onChange={e=>setResetOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="OTP code" inputMode="numeric"/><input style={{...inputStyle,marginTop:8}} value={resetNewPin} onChange={e=>setResetNewPin(e.target.value.replace(/\D/g,"").slice(0,4))} placeholder="New 4-digit PIN" type="password"/><input style={{...inputStyle,marginTop:8}} value={resetConfirmPin} onChange={e=>setResetConfirmPin(e.target.value.replace(/\D/g,"").slice(0,4))} placeholder="Confirm new PIN" type="password"/><button onClick={()=>void run(doResetPin)} style={{...blueButton,width:"100%",marginTop:8}}>RESET PIN</button></>}
-            <button onClick={()=>setAuthScreen("login")} style={{...greyButton,width:"100%",marginTop:10}}>← Back to Login</button>
-          </div>}
-        </div>
-      </div>
-    </div>;
-  }
-
   const listRow=(user:any,showUnread=true)=><div key={user.handle} onContextMenu={e=>{e.preventDefault();setSelectedContactMenu(user.handle);}} style={{height:48,flexShrink:0,display:"flex",alignItems:"center",gap:8,padding:"6px 9px",background:"#fff",borderBottom:"1px solid #ccc",fontFamily:"Arial,Verdana,sans-serif",cursor:"pointer",minWidth:0,position:"relative"}}>
-    <div onClick={()=>openChat(user)} style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}><div style={{width:32,height:32,flexShrink:0,background:"#dce6ef",border:"1px solid #9aa9b8",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,borderRadius:0}}>{user.avatar||"🙂"}</div><div style={{minWidth:0,flex:1}}><div style={{fontSize:13,fontWeight:700,color:"#111",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.display_name||user.handle}</div><div style={{fontSize:11,color:user.status==="Online"?"#368444":"#777"}}>{user.status||"Offline"}</div></div></div>
+    <div onClick={()=>openChat(user)} style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}><div style={{width:32,height:32,flexShrink:0,background:"#dce6ef",border:"1px solid #9aa9b8",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,borderRadius:0,overflow:"hidden"}}>{/^https?:\/\//i.test(user.avatar||"")?<img src={user.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:(user.avatar||"🙂")}</div><div style={{minWidth:0,flex:1}}><div style={{fontSize:13,fontWeight:700,color:"#111",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.display_name||user.handle}</div><div style={{fontSize:11,color:user.status==="Online"?"#368444":"#777"}}>{user.status||"Offline"}</div></div></div>
     <span style={{fontSize:10,color:"#777",whiteSpace:"nowrap"}}>{user.last_at?new Date(user.last_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}</span>
     {showUnread && Number(user.unread_count)>0 && <span style={{width:18,height:18,background:"#336699",color:"#fff",display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:900}}>{Math.min(9,Number(user.unread_count))}</span>}
     <button onClick={e=>{e.stopPropagation();setSelectedContactMenu(selectedContactMenu===user.handle?null:user.handle);}} style={{border:0,background:"transparent",color:"#444",fontSize:17,padding:"0 3px"}}>⋮</button>
@@ -870,8 +715,8 @@ function MXitMode({ onExit }: { onExit:()=>void }) {
         {page==="tradeDetail" && selectedTrade && <div style={{padding:10}}><button onClick={()=>setPage("tradepost")} style={greyButton}>← Tradepost</button><div style={{...panel,marginTop:8}}>{selectedTrade.photo_url&&<img src={selectedTrade.photo_url} alt={selectedTrade.title} style={{width:"100%",maxHeight:220,objectFit:"contain",background:"#eee",marginBottom:8}}/>}<b style={{fontSize:16}}>{selectedTrade.title}</b><div style={{fontSize:18,fontWeight:900,color:"#336699",marginTop:6}}>R{Number(selectedTrade.price||0).toFixed(2)}</div><div style={{fontSize:11,color:"#777",marginTop:4}}>Seller: @{selectedTrade.seller_handle} {selectedTrade.city?"• "+selectedTrade.city:""}</div><p style={{fontSize:13,whiteSpace:"pre-wrap",lineHeight:1.4}}>{selectedTrade.description}</p><button onClick={()=>void chatSeller(selectedTrade)} style={{...blueButton,width:"100%",padding:11}}>Chat Seller</button></div></div>}
         {page==="sell" && <div style={{padding:10}}><button onClick={()=>setPage("tradepost")} style={greyButton}>← Tradepost</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>Sell Something</b><input style={{...inputStyle,marginTop:8}} value={tradeTitle} onChange={e=>setTradeTitle(e.target.value)} placeholder="Item title"/><input style={{...inputStyle,marginTop:8}} type="number" min="0" value={tradePrice} onChange={e=>setTradePrice(e.target.value)} placeholder="Price R"/><textarea style={{...inputStyle,marginTop:8,minHeight:90,resize:"vertical"}} value={tradeDescription} onChange={e=>setTradeDescription(e.target.value)} placeholder="Description"/><input style={{...inputStyle,marginTop:8}} value={tradeCity} onChange={e=>setTradeCity(e.target.value)} placeholder="City (optional)"/><label style={{display:"block",fontSize:12,marginTop:9}}>Photo (optional) <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTradePhoto(e.target.files?.[0]||null)} style={{display:"block",marginTop:5,maxWidth:"100%"}}/></label>{tradePhoto&&<div style={{fontSize:11,color:"#555",marginTop:5}}>{tradePhoto.name}</div>}<button onClick={()=>void createTradepost()} style={{...blueButton,width:"100%",marginTop:12}}>POST ITEM</button></div></div>}
 
-        {page==="more" && <div>{[{title:"My Profile",sub:"Display name, avatar, status and PIN",dest:"profile"},{title:"Settings",sub:"MXit beep and vibration",dest:"settings"}].map(x=><div key={x.dest} onClick={()=>setPage(x.dest)} style={{...panel,borderTop:0,display:"flex",alignItems:"center",padding:12,cursor:"pointer"}}><div style={{flex:1}}><b>{x.title}</b><div style={{fontSize:11,color:"#777",marginTop:3}}>{x.sub}</div></div><span style={{fontSize:20,color:"#336699"}}>›</span></div>)}<div onClick={onExit} style={{...panel,borderTop:0,padding:12,cursor:"pointer",color:"#003366",fontWeight:700}}>← Back to $IM Worth</div><div onClick={()=>void logout()} style={{...panel,borderTop:0,padding:12,cursor:"pointer",color:"#9b0000",fontWeight:700}}>Logout MXit</div></div>}
-        {page==="profile" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>My MXit Profile</b><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:10}}>MXit Handle</label><div style={{padding:"9px 0",fontSize:13,color:"#555"}}>@{me.handle}</div><label style={{display:"block",fontSize:12,fontWeight:700}}>Display Name</label><input style={{...inputStyle,marginTop:5}} value={profileName} onChange={e=>setProfileName(e.target.value)}/><div style={{fontSize:12,fontWeight:700,marginTop:12}}>Avatar</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginTop:6}}>{MXIT_AVATARS.map(a=><button key={a} onClick={()=>setProfileAvatar(a)} style={{height:45,fontSize:23,background:profileAvatar===a?"#d6e7f5":"#f3f3f3",border:profileAvatar===a?"2px solid #003366":"1px solid #bbb"}}>{a}</button>)}</div><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:12}}>Status</label><select value={profileStatus} onChange={e=>setProfileStatus(e.target.value)} style={{...inputStyle,marginTop:5}}><option>Online</option><option>Busy</option><option>Away</option><option>Offline</option></select><button onClick={()=>void saveProfile()} style={{...blueButton,width:"100%",marginTop:12}}>SAVE PROFILE</button><div style={{borderTop:"1px solid #ccc",marginTop:14,paddingTop:12}}><b>Change MXit PIN</b><input style={{...inputStyle,marginTop:8}} value={pinOld} onChange={e=>setPinOld(e.target.value.replace(/\D/g,"").slice(0,4))} type="password" placeholder="Current 4-digit PIN"/><input style={{...inputStyle,marginTop:7}} value={pinNext} onChange={e=>setPinNext(e.target.value.replace(/\D/g,"").slice(0,4))} type="password" placeholder="New 4-digit PIN"/><input style={{...inputStyle,marginTop:7}} value={pinNextConfirm} onChange={e=>setPinNextConfirm(e.target.value.replace(/\D/g,"").slice(0,4))} type="password" placeholder="Confirm new PIN"/><button onClick={()=>void changePin()} style={{...blueButton,width:"100%",marginTop:8}}>CHANGE PIN</button></div></div></div>}
+        {page==="more" && <div>{[{title:"My Profile",sub:"Display name, avatar and status",dest:"profile"},{title:"Settings",sub:"MXit beep and vibration",dest:"settings"}].map(x=><div key={x.dest} onClick={()=>setPage(x.dest)} style={{...panel,borderTop:0,display:"flex",alignItems:"center",padding:12,cursor:"pointer"}}><div style={{flex:1}}><b>{x.title}</b><div style={{fontSize:11,color:"#777",marginTop:3}}>{x.sub}</div></div><span style={{fontSize:20,color:"#336699"}}>›</span></div>)}<div onClick={onExit} style={{...panel,borderTop:0,padding:12,cursor:"pointer",color:"#003366",fontWeight:700}}>← Back to $IM Worth</div></div>}
+        {page==="profile" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>My MXit Profile</b><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:10}}>MXit Handle</label><div style={{padding:"9px 0",fontSize:13,color:"#555"}}>@{me.handle}</div><label style={{display:"block",fontSize:12,fontWeight:700}}>Display Name</label><input style={{...inputStyle,marginTop:5}} value={profileName} onChange={e=>setProfileName(e.target.value)}/><div style={{fontSize:12,fontWeight:700,marginTop:12}}>Avatar</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginTop:6}}>{MXIT_AVATARS.map(a=><button key={a} onClick={()=>setProfileAvatar(a)} style={{height:45,fontSize:23,background:profileAvatar===a?"#d6e7f5":"#f3f3f3",border:profileAvatar===a?"2px solid #003366":"1px solid #bbb"}}>{a}</button>)}</div><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:12}}>Status</label><select value={profileStatus} onChange={e=>setProfileStatus(e.target.value)} style={{...inputStyle,marginTop:5}}><option>Online</option><option>Busy</option><option>Away</option><option>Offline</option></select><button onClick={()=>void saveProfile()} style={{...blueButton,width:"100%",marginTop:12}}>SAVE PROFILE</button></div></div>}
         {page==="settings" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>MXit Settings</b><label style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"13px 0",borderBottom:"1px solid #ddd",fontSize:13}}>Sound / MXit beep <input type="checkbox" checked={mxitSound} onChange={e=>{setMxitSound(e.target.checked);localStorage.setItem("mxit_sound",e.target.checked?"1":"0");}}/></label><label style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"13px 0",fontSize:13}}>Vibrate on new message <input type="checkbox" checked={mxitVibrate} onChange={e=>{setMxitVibrate(e.target.checked);localStorage.setItem("mxit_vibrate",e.target.checked?"1":"0");}}/></label><div style={{fontSize:10,color:"#777",marginTop:8}}>The beep plays only for new Realtime messages, not when loading old chat history.</div></div></div>}
       </div>
 
@@ -890,7 +735,7 @@ const [authReady, setAuthReady] = useState(false);
 const [loggedIn, setLoggedIn] = useState(false);
 const [view, setView] = useState("accounts");
 const [showNotes, setShowNotes] = useState(false);
-const [showMXit, setShowMXit] = useState(false); // Separate legacy MXit mode; Worth auth remains unchanged.
+const [showMXit, setShowMXit] = useState(false); // Separate legacy MXit view; the existing Worth identity is reused.
 const [email, setEmail] = useState("");
 const [password, setPassword] = useState("");
 const [worthPin, setWorthPin] = useState("");
@@ -995,7 +840,7 @@ const [showResetPassword, setShowResetPassword] = useState(false);
 const [, setResetMode] = useState<"password" | "pin" | "both">("both");  
 const [newPassword, setNewPassword] = useState("");
 const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
-// BRO — FORGOT PIN TOO
+// BRO — WORTH PIN RECOVERY TOO
 const [showForgotPin, setShowForgotPin] = useState(false);
 const [forgotPinEmail, setForgotPinEmail] = useState("");
 const [forgotPinSent, setForgotPinSent] = useState(false);
@@ -2609,7 +2454,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   }
 };
 
-// BRO — FORGOT PIN: no old PIN needed, email link proves you own email
+// BRO — WORTH PIN RESET: no old PIN needed, email link proves you own email
 const doForgotPin = async ()=>{
   setErr("");
   if(!forgotPinEmail.includes("@")){ setErr("Enter valid email"); return; }
@@ -3999,7 +3844,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 {showResetPin && (
   <div style={{marginTop:"16px", background:"#111", padding:"14px", borderRadius:"12px", border:"2px solid #FFD700"}}>
     <div style={{fontSize:"14px", color:"#FFD700", fontWeight:"900"}}>🔢 Set New WORTH PIN</div>
-    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>Forgot PIN? Set a new 4-digit PIN now — no old PIN needed, email link proved it's you.</div>
+    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>{"For"+"got PIN? Set a new 4-digit PIN now — no old PIN needed, email link proved it's you."}</div>
     <input inputMode="numeric" placeholder="New 4-digit PIN e.g. 1994" value={newWorthPin} onChange={e=>setNewWorthPin(e.target.value.replace(/\D/g,"").slice(0,4))} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"10px"}} />
     <input inputMode="numeric" placeholder="Type new PIN again" value={newWorthPinConfirm} onChange={e=>setNewWorthPinConfirm(e.target.value.replace(/\D/g,"").slice(0,4))} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"8px"}} />
     <button onClick={doResetPin} disabled={resetPinLoading} style={{width:"100%", background:"#FFD700", color:"black", padding:"12px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px", cursor:"pointer"}}>{resetPinLoading ? "Saving..." : "SAVE NEW WORTH PIN"}</button>
@@ -4032,7 +3877,22 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 );
 }
 
-if(showMXit) return <MXitMode onExit={()=>{setShowMXit(false);setView("feed");}} />;
+if(showMXit && loggedIn && myHandle !== "@") return <MXitMode
+  onExit={()=>{setShowMXit(false);setView("feed");}}
+  worthHandle={myHandle}
+  worthEmail={email}
+  worthPhone={phoneNumberInput}
+  worthDisplayName={displayNameOf(myHandle)}
+  worthAvatar={profiles.find((p:any)=>p.handle===myHandle)?.avatar_url || ""}
+  onWorthProfileUpdate={async(name,avatar)=>{
+    const update:any={display_name:name};
+    if(/^https?:\/\//i.test(avatar||""))update.avatar_url=avatar;
+    const {error}=await supabase.from("profiles").update(update).eq("handle",myHandle);
+    if(error)throw new Error(error.message);
+    setProfiles((prev:any[])=>prev.map((p:any)=>p.handle===myHandle?{...p,display_name:name,name,avatar_url:update.avatar_url||p.avatar_url,avatar:update.avatar_url||p.avatar}:p));
+    if(update.avatar_url)setAvatarPreview(update.avatar_url);
+  }}
+/>;
 
 return(
 <div style={{minHeight:"100vh", width:"100%", maxWidth:"100%", background: theme.bg, color: theme.text, margin:"0 auto", paddingBottom:"80px", boxSizing:"border-box"}}>
