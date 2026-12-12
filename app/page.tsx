@@ -1638,9 +1638,10 @@ const toggleClout = async (key:string) => {
       })
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"game_moves"},(p:any)=>{
         const r=p.new||{};
-        const won=(r.winner_handle===myHandle || r.winner===myHandle || (String(r.status||"").toLowerCase()==="won" && r.handle!==myHandle));
-        if(won) dispatch(r,"game_moves","game_win",true);
-        else dispatch(r,"game_moves","game_turn",r.turn_handle===myHandle && r.handle!==myHandle);
+        const moveActor=r.actor||r.handle||"";
+        const won=(r.winner_handle===myHandle || r.winner===myHandle || (String(r.status||"").toLowerCase()==="won" && moveActor!==myHandle));
+        if(won) dispatch({...r,actor:moveActor,handle:moveActor},"game_moves","game_win",true);
+        else dispatch({...r,actor:moveActor,handle:moveActor},"game_moves","game_turn",r.turn_handle===myHandle && moveActor!==myHandle);
       })
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"games"},(p:any)=>{
         const r=p.new||{};
@@ -2787,6 +2788,12 @@ const respondCircleInvite = async (id:any, status:string)=>{ setCircleInvites(pr
 // game_create_and_lock_bets, game_roll_dice, game_apply_move, game_settle_pot,
 // game_refund_bets, game_forfeit_player, game_sync_offline_event. These must validate auth,
 // turn ownership, balances, winner and all-player offline settlement server-side.
+const gameDbErrorText=(label:string,error:any)=>{
+  const code=error?.code ? ` (code: ${error.code})` : "";
+  const message=error?.message || String(error||"Unknown Supabase error");
+  if(error?.code==="42P01") return `${label}: ${message}${code}. The referenced table does not exist.`;
+  return `${label}: ${message}${code}`;
+};
 const GAME_TRACK:any[] = [
   [6,1],[6,2],[6,3],[6,4],[6,5],
   [5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
@@ -2933,7 +2940,10 @@ useEffect(()=>{ if(myHandle) loadGameInvites(); },[myHandle]);
 const pollIncomingGame = async ()=>{
   if(!myHandle || activeGame?.status==="playing" || gameMode!=="online")return;
   const {data,error}=await supabase.from("games").select("*").contains("players",[myHandle]).eq("status","playing").order("created_at",{ascending:false}).limit(1).maybeSingle();
-  if(!error&&data&&data.id!==activeGame?.id){setPendingLobbyGame(data);}
+  if(!error&&data&&data.id!==activeGame?.id){
+    const normalized={...data,type:data.type||data.game_type,game_type:data.game_type||data.type};
+    setPendingLobbyGame(normalized);
+  }
 };
 useEffect(()=>{
   if(!myHandle)return;
@@ -2949,8 +2959,9 @@ const sendGameInvite = async (raw:string)=>{
   const row:any={id:"gi_"+Date.now()+"_"+clean,game_type:gameTab,game_mode:gameMode,from_handle:myHandle,to_handle:clean,bet:Number(gameBet)||0,status:"pending",created_at:new Date().toISOString()};
   if(gameMode==="online"){
     const {data,error}=await supabase.from("game_invites").insert({game_type:row.game_type,game_mode:row.game_mode,from_handle:row.from_handle,to_handle:row.to_handle,bet:row.bet,status:"pending"}).select().single();
-    if(!error && data) row.id=data.id;
-    else return alert("Online invite needs the game_invites table. Create the Supabase game schema first.");
+    if(error) return alert(gameDbErrorText("Online invite failed",error));
+    if(data) row.id=data.id;
+    else return alert("Online invite failed: Supabase returned no invite row (no error code).");
   }else{
     const local=JSON.parse(localStorage.getItem("game_invites_offline")||"[]"); local.push(row); localStorage.setItem("game_invites_offline",JSON.stringify(local));
     const NC=getNearby();const peer=nearbyUsers.find((u:any)=>u.handle===clean&&u.paired&&u.deviceId&&!String(u.deviceId).startsWith("manual-"));
@@ -2990,7 +3001,8 @@ const startGame = async ()=>{
   if(gameMode==="online"){
     // Atomic server function must validate balances, lock every stake, and create game.
     const {data,error}=await supabase.rpc("game_create_and_lock_bets",{p_game_id:id,p_game_type:gameTab,p_players:players,p_bet:bet,p_game_mode:"online",p_initial_board:game.board_state});
-    if(error || !data) return alert("ONLINE START BLOCKED: install the secure game_create_and_lock_bets Supabase RPC first. No balance was changed.");
+    if(error) return alert(gameDbErrorText("START GAME failed",error));
+    if(!data) return alert("START GAME failed: game_create_and_lock_bets returned no game row (no error code). No balance was changed.");
     game={...game,...(Array.isArray(data)?data[0]:data),id};
     const serverBoardCheck=validateCardGameBoard(game.type,game.board_state,game.players||players);if(!serverBoardCheck.ok){console.error("Server returned invalid initial card game board",serverBoardCheck.message);return alert(serverBoardCheck.message+" Game start blocked.");}
   }else{
@@ -3254,13 +3266,13 @@ const quitGame = async (gameOverride:any=null)=>{
       });
       if(error){
         const message=error.message||String(error);
-        console.log(error.message);
-        alert("Quit failed: "+error.message+" - Tap OK to Force Quit locally");
+        console.error("[GAME QUIT RPC]",{message,code:error.code,error});
+        alert(gameDbErrorText("QUIT failed",error)+" - Tap OK to Force Quit locally");
       }
     }catch(e:any){
       const message=e?.message||String(e);
-      console.log("forfeit failed, force local quit",e);
-      alert("Quit failed: "+message+" - Tap OK to Force Quit locally");
+      console.error("[GAME QUIT RPC EXCEPTION]",{message,code:e?.code,error:e});
+      alert("QUIT failed: "+message+(e?.code?` (code: ${e.code})`:"")+" - Tap OK to Force Quit locally");
     }
   }
   const quitPacket={type:"GAME_QUIT",gameId:gameToQuit.id,handle:myHandle,players,others,winner:others.length===1?others[0]:null,loser:myHandle,gameType:gameToQuit.type||gameToQuit.game_type};
