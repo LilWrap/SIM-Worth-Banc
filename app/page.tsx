@@ -5423,17 +5423,27 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
        <div style={{width:"100%",display:"flex",alignItems:"stretch",justifyContent:"center",gap:0}}>
          <div style={{width:"100%",maxWidth:"100%",flex:"1 1 100%",minWidth:0,height:"auto",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:10,boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
            {Array.from({length:64},(_,idx)=>{
-             const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c),checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
-             const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===r&&last.from?.[1]===c)||(last.to?.[0]===r&&last.to?.[1]===c));
+             // The board state always remains in canonical coordinates. Only this
+             // player's view is rotated, and taps are mapped back before game logic.
+             const r=Math.floor(idx/8),c=idx%8;
+             const isFlipped=activeGame?.players?.[1]===myHandle;
+             const displayR=isFlipped?7-r:r,displayC=isFlipped?7-c:c;
+             const piece=gameBoard?.squares?.[displayR]?.[displayC]||"";
+             const selected=gameBoard?.selected?.[0]===displayR&&gameBoard?.selected?.[1]===displayC;
+             const legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===displayR&&m[1]===displayC);
+             const checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
+             const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===displayR&&last.from?.[1]===displayC)||(last.to?.[0]===displayR&&last.to?.[1]===displayC));
+             const realR=isFlipped?7-r:r,realC=isFlipped?7-c:c;
              const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
              const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
+             const handleSquareTap=()=>activeGame.type==="chess"?chessTapSquare(realR,realC):checkersTapSquare(realR,realC);
              return <React.Fragment key={idx}>
                {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
                {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
-               {piece&&<button disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
+               {piece&&<button disabled={gameTurn!==myHandle} onClick={handleSquareTap} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
                  {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
                </button>}
-               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
+               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} disabled={gameTurn!==myHandle} onClick={handleSquareTap} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
              </React.Fragment>;
            })}
          </div>
