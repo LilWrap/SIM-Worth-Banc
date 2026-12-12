@@ -2617,7 +2617,7 @@ const myBuyerFollowProfiles = profiles.filter((p:any)=> myBuyerFollowHandles.inc
 const [circleTab, setCircleTab] = useState<"hub"|"games"|"leaders"|"leading"|"friends"|"family"|"myquads"|"joinedquads"|"supporters"|"page"|"quads">("hub");
   // ===== GAME$ — local state only; online money operations use trusted Supabase RPCs =====
   const [gameMode, setGameMode] = useState<"online"|"offline">("online");
-  const [gameTab, setGameTab] = useState<"ludo"|"chess"|"checkers"|"poker"|"dominoes">("ludo");
+  const [gameTab, setGameTab] = useState<"ludo"|"chess"|"checkers"|"poker"|"dominoes"|"morris">("ludo");
   const [showGameLobby, setShowGameLobby] = useState(true);
   const [gameInvites, setGameInvites] = useState<any[]>([]);
   const [activeGame, setActiveGame] = useState<any>(null);
@@ -2823,12 +2823,13 @@ const gameBalance = Number((profiles.find((p:any)=>p.handle===myHandle)?.net_wor
 const gameMaxPlayers = ["ludo","poker","dominoes"].includes(gameTab) ? 4 : 2;
 const gameInvitesAccepted = gameInvites.filter((x:any)=>x.status==="accepted" && x.from_handle===myHandle).map((x:any)=>x.to_handle);
 const gameInvitesPending = gameInvites.filter((x:any)=>x.from_handle===myHandle && x.status==="pending");
-const gameName = ({ludo:"LUDO",chess:"CHESS",checkers:"CHECKERS",poker:"5-CARD POKER",dominoes:"DOMINOES"} as any)[gameTab] || "GAME";
+const gameName = ({ludo:"LUDO",chess:"CHESS",checkers:"CHECKERS",poker:"5-CARD POKER",dominoes:"DOMINOES",morris:"3 MEN\u2019S MORRIS"} as any)[gameTab] || "GAME";
 const makeGameBoard = (type:string)=> {
   if(type==="ludo") return {pieces:{red:[-1,-1,-1,-1],green:[-1,-1,-1,-1],yellow:[-1,-1,-1,-1],blue:[-1,-1,-1,-1]}, turnIndex:0, colors:["red","green","yellow","blue"], winner:null};
   if(type==="chess") return {squares:[["r","n","b","q","k","b","n","r"],Array(8).fill("p"),...Array.from({length:4},()=>Array(8).fill("")),Array(8).fill("P"),["R","N","B","Q","K","B","N","R"]],turn:"w",castling:{K:true,Q:true,k:true,q:true},enPassant:null,winner:null,selected:null,legal:[]};
   if(type==="poker") return {kind:"poker",phase:"bet1",deck:[],discards:[],hands:{},folded:[],currentBet:0,contrib:{},acted:[],drawn:[],status:{},winner:null,results:[]};
   if(type==="dominoes") return {kind:"dominoes",hands:{},boneyard:[],chain:[],leftEnd:null,rightEnd:null,passes:0,starter:null,firstMove:true,lastMove:"",status:{},winner:null};
+  if(type==="morris") return {kind:"morris",squares:Array(9).fill(null),phase:"place",placed:{p1:0,p2:0},selected:null,markerPos:3,roundNumber:1,roundWinner:null,roundStarter:null,winner:null};
   return {squares:Array.from({length:8},(_,r)=>Array.from({length:8},(_,c)=>r<3 && (r+c)%2===1 ? "b" : r>4 && (r+c)%2===1 ? "r" : "")),turn:"r",selected:null,legal:[],winner:null};
 };
 // Cryptographically secure Fisher-Yates. No Math.random fallback and no predictable seed.
@@ -2946,7 +2947,7 @@ const sendGameInvite = async (raw:string)=>{
   if(!raw.trim() || clean===myHandle) return;
   if(gamePlayers.includes(clean) || gameInvites.some((x:any)=>x.from_handle===myHandle && x.to_handle===clean && x.status!=="declined")) return alert("Already invited bro");
   const activeOutgoingCount=gameInvites.filter((x:any)=>x.from_handle===myHandle&&x.status!=="declined").length;
-  if(gamePlayers.length + activeOutgoingCount >= gameMaxPlayers) return alert(["ludo","poker","dominoes"].includes(gameTab) ? `${gameTab} max 4 bro` : gameTab==="chess" ? "Chess max 2 bro" : "Checkers max 2 bro");
+  if(gamePlayers.length + activeOutgoingCount >= gameMaxPlayers) return alert(["ludo","poker","dominoes"].includes(gameTab) ? `${gameTab} max 4 bro` : gameTab==="chess" ? "Chess max 2 bro" : gameTab==="morris" ? "Morris max 2 bro" : "Checkers max 2 bro");
   const row:any={id:"gi_"+Date.now()+"_"+clean,game_type:gameTab,game_mode:gameMode,from_handle:myHandle,to_handle:clean,bet:Number(gameBet)||0,status:"pending",created_at:new Date().toISOString()};
   if(gameMode==="online"){
     const {data,error}=await supabase.from("game_invites").insert({game_type:row.game_type,game_mode:row.game_mode,from_handle:row.from_handle,to_handle:row.to_handle,bet:row.bet,status:"pending"}).select().single();
@@ -2979,13 +2980,13 @@ const startGame = async ()=>{
   if(!Number.isFinite(bet)||bet<0) return alert("Enter a valid bet bro");
   const players=[myHandle,...gameInvitesAccepted].slice(0,gameMaxPlayers);
   if(players.length<2) return alert("Invite at least one player bro");
-  if(players.length>gameMaxPlayers) return alert(["ludo","poker","dominoes"].includes(gameTab)?`${gameTab} max 4 bro`:gameTab==="chess"?"Chess max 2 bro":"Checkers max 2 bro");
+  if(players.length>gameMaxPlayers) return alert(["ludo","poker","dominoes"].includes(gameTab)?`${gameTab} max 4 bro`:gameTab==="chess"?"Chess max 2 bro":gameTab==="morris"?"Morris max 2 bro":"Checkers max 2 bro");
   if(bet>gameBalance) return alert("Bet is higher than your $IM Worth balance bro");
   if(gameInvites.some((x:any)=>x.from_handle===myHandle && x.status==="pending")) return alert("Wait for every invited player to Accept or Decline bro");
   const id="game_"+Date.now()+"_"+myHandle.replace(/[^a-z0-9]/gi,"");
   const pot=bet*players.length;
   let initialBoard:any;
-  try{initialBoard=gameTab==="poker"?makePokerDeal(players):gameTab==="dominoes"?makeDominoDeal(players):makeGameBoard(gameTab);}catch(e:any){console.error("Secure game deal failed",e);return alert(e?.message||"Secure shuffle unavailable bro — game deal blocked.");}
+  try{initialBoard=gameTab==="poker"?makePokerDeal(players):gameTab==="dominoes"?makeDominoDeal(players):makeGameBoard(gameTab);if(gameTab==="morris")initialBoard.roundStarter=players[0];}catch(e:any){console.error("Secure game deal failed",e);return alert(e?.message||"Secure shuffle unavailable bro — game deal blocked.");}
   const initialCheck=validateCardGameBoard(gameTab,initialBoard,players);if(!initialCheck.ok){console.error(initialCheck.message);return alert(initialCheck.message);}
   let game:any={id,type:gameTab,game_mode:gameMode,players,player_colors:Object.fromEntries(players.map((h:string,i:number)=>[h,["red","green","yellow","blue"][i]])),bets:players.map((handle:string)=>({handle,amount:bet,locked:gameMode==="offline"})),pot,turn_handle:gameTab==="dominoes"?initialBoard.starter:players[0],board_state:initialBoard,status:"playing",host_handle:myHandle,winner_handle:null,created_at:new Date().toISOString()};
   if(gameMode==="online"){
@@ -3146,7 +3147,7 @@ const dominoPass=async()=>{
   setDominoSelected(null);const next=pokerNext(activeGame.players,myHandle,activeGame.players);
   await publishGameState({board_state:b,turn_handle:next,last_move:{action:"domino-pass"}},b.lastMove);
 };
-const finishGame = async (winner:string,reason:string)=>{
+const finishGame = async (winner:string,reason:string,boardOverride?:any)=>{
   if(!activeGame || activeGame.status!=="playing") return;
   const pot=Number(activeGame.pot||gamePot||0);
   if(gameMode==="online" && pot>0){
@@ -3159,9 +3160,88 @@ const finishGame = async (winner:string,reason:string)=>{
     const NC=getNearby();const packet=JSON.stringify({type:"GAME_SETTLEMENT_PENDING",gameId:activeGame.id,winner,pot,players:activeGame.players,reason});
     for(const player of (activeGame.players||[]).filter((h:string)=>h!==myHandle)){const peer=nearbyUsers.find((u:any)=>u.handle===player&&u.paired&&u.deviceId&&!String(u.deviceId).startsWith("manual-"));if(NC&&peer?.deviceId){try{await NC.send({endpointId:peer.deviceId,text:packet});}catch{}}}
   }
-  const ended={...activeGame,status:"finished",winner_handle:winner,finish_reason:reason};
+  const ended={...activeGame,...(boardOverride?{board_state:boardOverride}:{}),status:"finished",winner_handle:winner,finish_reason:reason};
   setActiveGame(ended); addGameLog(`🏆 ${winner} WINS $${pot.toFixed(2)} • ${gameMode==="online"?"Paid to $IM Worth ✓":"📡 IOU — pending confirmation"}`);
   if(gameMode==="online") try{await gameChannel?.send({type:"broadcast",event:"game_state",payload:{game:ended}});}catch{}
+};
+// ===== THREE MEN'S MORRIS — three pieces per player, line-only sliding =====
+const MORRIS_LINES:number[][]=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const MORRIS_LINKS:number[][]=[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[3,6],[1,4],[4,7],[2,5],[5,8],[0,4],[4,8],[2,4],[4,6]];
+const morrisRoundWinner=(squares:any[],players:string[])=>players.find((h:string)=>MORRIS_LINES.some(line=>line.every((i:number)=>squares[i]===h)))||null;
+const morrisBoardIntegrity=(board:any,players:string[])=>{
+  if(!board||!Array.isArray(board.squares)||board.squares.length!==9||!board.placed||!players||players.length!==2)return {ok:false,message:"Morris board state is incomplete."};
+  const counts=players.map((h:string)=>board.squares.filter((x:any)=>x===h).length);
+  const placed=[Number(board.placed.p1),Number(board.placed.p2)];
+  if(counts.some((n:number)=>n>3)||placed.some((n:number)=>!Number.isInteger(n)||n<0||n>3)||counts.some((n:number,i:number)=>n!==placed[i]))return {ok:false,message:"Morris integrity failed: each player must have exactly three pieces including pieces still to place."};
+  if(!["place","slide","finished"].includes(board.phase)||!Number.isInteger(Number(board.markerPos))||Number(board.markerPos)<1||Number(board.markerPos)>5)return {ok:false,message:"Morris board phase or tug marker is invalid."};
+  if(board.phase==="slide"&&(placed[0]!==3||placed[1]!==3))return {ok:false,message:"Morris cannot slide until both players have placed three pieces."};
+  if(board.squares.some((x:any)=>x!==null&&x!==undefined&&!players.includes(x)))return {ok:false,message:"Morris board contains an unknown piece."};
+  return {ok:true,message:""};
+};
+const morrisConnected=(a:number,b:number)=>MORRIS_LINKS.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a));
+const morrisAwardRound=async(winner:string,wonBoard:any)=>{
+  if(!activeGame||activeGame.type!=="morris"||activeGame.status!=="playing")return;
+  const players=activeGame.players||[],p0=players[0],p1=players[1];
+  if(!p0||!p1)return;
+  const marker=Math.max(1,Math.min(5,Number(wonBoard.markerPos??3)+(winner===p0?-1:1)));
+  const finalWinner=marker===1?p0:marker===5?p1:null;
+  if(finalWinner){
+    const finalBoard={...wonBoard,markerPos:marker,roundWinner:winner,selected:null,phase:"finished",winner:finalWinner};
+    const ok=await publishGameState({board_state:finalBoard,turn_handle:gameTurn,last_move:{action:"morris-final-round",roundWinner:winner,markerPos:marker}},`${winner} won round ${wonBoard.roundNumber||1} — $ reached circle ${marker}`);
+    if(ok)await finishGame(finalWinner,"morris-tug-war",finalBoard);
+    return;
+  }
+  const previousStarter=wonBoard.roundStarter||p0;
+  const nextStarter=previousStarter===p0?p1:p0;
+  const nextBoard={
+    ...wonBoard,kind:"morris",squares:Array(9).fill(null),phase:"place",
+    placed:{p1:0,p2:0},selected:null,markerPos:marker,
+    roundNumber:Number(wonBoard.roundNumber||1)+1,roundWinner:null,
+    roundStarter:nextStarter,winner:null
+  };
+  await publishGameState({board_state:nextBoard,turn_handle:nextStarter,last_move:{action:"morris-round-won",roundWinner:winner,markerPos:marker,roundStarter:nextStarter}},`${winner} won round ${wonBoard.roundNumber||1} — dollar marker moves to ${marker}; round ${nextBoard.roundNumber} starts`);
+};
+const morrisTapPoint=async(index:number)=>{
+  if(!activeGame||activeGame.type!=="morris"||activeGame.status!=="playing"||gameTurn!==myHandle)return;
+  if(!Number.isInteger(index)||index<0||index>8)return;
+  const players=activeGame.players||[];
+  if(players.length!==2||!players.includes(myHandle))return;
+  const integrity=morrisBoardIntegrity(gameBoard,players);if(!integrity.ok){console.error("[MORRIS MOVE BLOCKED]",integrity.message);return;}
+  const b=JSON.parse(JSON.stringify(gameBoard||{}));
+  if(!Array.isArray(b.squares)||b.squares.length!==9)return;
+  const ownKey=players[0]===myHandle?"p1":"p2";
+  if(b.phase==="place"){
+    if(b.squares[index]!==null&&b.squares[index]!==undefined)return;
+    if(Number(b.placed?.[ownKey]||0)>=3)return;
+    b.squares[index]=myHandle;
+    b.placed={...(b.placed||{}),[ownKey]:Number(b.placed?.[ownKey]||0)+1};
+    b.selected=null;
+    const afterPlace=morrisBoardIntegrity(b,players);if(!afterPlace.ok){console.error("[MORRIS MOVE BLOCKED]",afterPlace.message);return;}
+    const winner=morrisRoundWinner(b.squares,players);
+    if(winner){await morrisAwardRound(winner,b);return;}
+    if(Number(b.placed?.p1||0)>=3&&Number(b.placed?.p2||0)>=3)b.phase="slide";
+  }else if(b.phase==="slide"){
+    const selected=Number.isInteger(b.selected)?Number(b.selected):null;
+    if(selected===null){
+      if(b.squares[index]!==myHandle)return;
+      b.selected=index;
+      setGameBoard(b);
+      setActiveGame((prev:any)=>prev?{...prev,board_state:b}:prev);
+      return;
+    }
+    if(b.squares[index]===myHandle){
+      b.selected=index;setGameBoard(b);setActiveGame((prev:any)=>prev?{...prev,board_state:b}:prev);return;
+    }
+    if(b.squares[index]!==null&&b.squares[index]!==undefined)return;
+    if(!morrisConnected(selected,index))return alert("Move along a line bro");
+    if(b.squares[selected]!==myHandle)return;
+    b.squares[selected]=null;b.squares[index]=myHandle;b.selected=null;
+    const afterSlide=morrisBoardIntegrity(b,players);if(!afterSlide.ok){console.error("[MORRIS MOVE BLOCKED]",afterSlide.message);return;}
+    const winner=morrisRoundWinner(b.squares,players);
+    if(winner){await morrisAwardRound(winner,b);return;}
+  }else return;
+  const next=pokerNext(players,myHandle,players);
+  await publishGameState({board_state:b,turn_handle:next,last_move:{action:b.phase==="place"?"morris-place":"morris-slide",point:index,squares:b.squares,phase:b.phase}},`${myHandle} ${b.phase==="place"?"placed":"moved"} a Morris piece`);
 };
 const quitGame = async ()=>{
   if(!activeGame || !confirm("Quit = Lose + lose your bet bro?")) return;
@@ -5245,9 +5325,9 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     <div style={{fontWeight:"900",fontSize:"21px",color:"#D4AF37"}}>🎲 GAME$</div>
     {activeGame?.status==="playing" && <span style={{marginLeft:"auto",fontSize:"10px",color:"#00ff88",fontWeight:"900"}}>LIVE</span>}
   </div>
-  {activeGame?.status==="playing" ? (<div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:["poker","dominoes","checkers"].includes(activeGame.type)?0:"8px",boxSizing:"border-box",overflowX:"hidden",...(activeGame.type==="checkers"?{minHeight:0}: {})}}>
-    {activeGame.type==="checkers" ? (
-      <div style={{width:"100%",height:34,display:"flex",alignItems:"center",gap:5,padding:"3px 5px",marginBottom:5,boxSizing:"border-box",background:"#111",border:"1px solid #D4AF37",borderRadius:7,overflow:"hidden"}}>
+  {activeGame?.status==="playing" ? (<div style={{width:"100%",maxWidth:"430px",height:["poker","dominoes"].includes(activeGame.type)?"auto":"calc(100dvh - 155px)",minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column"}}>
+    {!["poker","dominoes"].includes(activeGame.type) && (
+      <div style={{width:"100%",height:34,flex:"0 0 34px",display:"flex",alignItems:"center",gap:5,padding:"3px 5px",marginBottom:3,boxSizing:"border-box",background:"#111",border:"1px solid #D4AF37",borderRadius:7,overflow:"hidden"}}>
         <div style={{display:"flex",alignItems:"center",gap:5,flex:"1 1 0",minWidth:0,overflow:"hidden"}}>
           <b style={{flex:"0 0 auto",fontSize:9,whiteSpace:"nowrap",color:"#D4AF37",background:"#241d08",border:"1px solid #8a7024",borderRadius:5,padding:"4px 6px"}}>POT ${Number(activeGame.pot||gamePot).toFixed(2)}</b>
           <span title={`Turn: ${gameTurn||"—"}`} style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,fontWeight:900,color:gameTurn===myHandle?"#00ff88":"#bbb"}}>
@@ -5260,19 +5340,9 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         </span>
         <button onClick={quitGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:6,padding:"4px 7px",fontWeight:900,fontSize:10,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
-    ) : !["poker","dominoes"].includes(activeGame.type) ? (
-      <div style={{background:"#111",border:"1px solid #D4AF37",borderRadius:"12px",padding:"12px",marginBottom:"12px",width:"100%",boxSizing:"border-box"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",width:"100%",boxSizing:"border-box"}}>
-          <b style={{color:"#D4AF37"}}>🎲 {String(activeGame.type||gameTab).toUpperCase()} • Pot ${Number(activeGame.pot||gamePot).toFixed(2)}</b>
-          <span style={{fontSize:"10px",fontWeight:"900",color:activeGame.game_mode==="online"?"#00ff88":"#0a84ff"}}>{activeGame.game_mode==="online"?"🌐 ONLINE":"📡 OFFLINE"}</span>
-          <button onClick={quitGame} style={{background:"#441111",color:"white",border:"1px solid #ff4444",borderRadius:"8px",padding:"7px 10px",fontWeight:"900"}}>Quit ✕</button>
-        </div>
-        <div style={{fontSize:"12px",color:"#aaa",marginTop:"8px"}}>Turn: <b style={{color:"#fff"}}>{gameTurn||"—"}</b> • {gameTurn===myHandle?"Your turn bro ✓":"Waiting bro..."}</div>
-        {activeGame.game_mode==="offline" && <div style={{fontSize:"11px",color:"#0a84ff",marginTop:"6px"}}>📡 OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
-      </div>
-    ) : null}
+    )}
     <style>{`@keyframes ludoDiceRoll{from{transform:translate(-50%,-50%) rotate(-12deg) scale(.9)}to{transform:translate(-50%,-50%) rotate(12deg) scale(1.08)}} @keyframes ludoLegalPulse{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}} @keyframes ludoChipBounce{0%,100%{transform:scale(1.15) translateY(0)}50%{transform:scale(1.15) translateY(-5px)}}`}</style>
-    <div style={{width:"100%",maxWidth:"430px",margin:"0 auto",padding:["poker","dominoes","checkers"].includes(activeGame.type)?0:"8px",boxSizing:"border-box",overflowX:"hidden",background:["poker","dominoes","checkers"].includes(activeGame.type)?"transparent":"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:["poker","dominoes","checkers"].includes(activeGame.type)?"0":"1px solid #5b4920",borderRadius:["poker","dominoes","checkers"].includes(activeGame.type)?"0":"14px"}}>
+    <div style={{width:"100%",maxWidth:"430px",flex:1,minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:["poker","dominoes","checkers","chess","morris","ludo"].includes(activeGame.type)?"transparent":"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:0,borderRadius:0}}>
     {activeGame.type==="ludo" ? (()=>{
       const colors=["red","green","yellow","blue"];
       const lanes:any={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]};
@@ -5327,7 +5397,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         const selected=gameSelectedPiece===token.n+1&&gameTurn===myHandle&&myColor===token.col;
         return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==myHandle||myColor!==token.col} onClick={()=>onLudoChipTap(token.col,token.n)} style={{width:"92%",height:"92%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:gameTurn===myHandle&&myColor===token.col?"pointer":"default",transform:selected?"scale(1.15)":"scale(1)",animation:selected?"ludoChipBounce .45s ease-in-out infinite":undefined,zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"clamp(10px,3.1vw,18px)",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"clamp(7px,1.8vw,11px)",lineHeight:1,color:skin.dollar}}>$</span></button>;
       };
-      return <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
+      return <div style={{width:"min(96vw,430px,calc(100dvh - 210px))",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
         {Array.from({length:225},(_,idx)=>{
           const r=Math.floor(idx/15),c=idx%15,key=`${r}-${c}`;
           if(r>=6&&r<=8&&c>=6&&c<=8)return null;
@@ -5349,42 +5419,91 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         </div>
         {diceAnim!=="idle"&&(diceFace!==null||gameBoard?.lastRoll)&&<div aria-label={`Board dice showing ${diceFace??gameBoard?.lastRoll??""}`} style={{position:"absolute",left:diceAnim==="docked"?undefined:"50%",top:diceAnim==="docked"?undefined:"50%",right:diceAnim==="docked"?6:undefined,bottom:diceAnim==="docked"?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",zIndex:30,width:diceAnim==="docked"?32:64,height:diceAnim==="docked"?32:64,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?20:36,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{ludoDiceGlyph(diceFace??gameBoard?.lastRoll)}<span style={{position:"absolute",right:1,bottom:1,minWidth:16,height:16,padding:"0 2px",boxSizing:"border-box",borderRadius:"50%",border:"1px solid #000",background:"#D4AF37",color:"#000",fontSize:10,fontWeight:900,lineHeight:"14px",textAlign:"center"}}>{diceFace??gameBoard?.lastRoll}</span>{diceAnim==="showing"&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {diceFace}</span>}</div>}
       </div>;
-    })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={activeGame.type==="checkers"?{width:"min(98vw, 430px, calc(100dvh - 170px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:0}:{width:"min(92vw, 400px, calc(100vh - 280px), 100%)",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box"}}>
-      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginBottom:"5px",background:"linear-gradient(135deg,#fff8dc,#ffd700,#8b6914)",border:"1px solid #8b6914",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#392600",fontSize:"10px"}}>GOLD HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toUpperCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("P")}</span>)}</div></div>}
-      {activeGame.type==="chess"&&<div style={{display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",color:"#D4AF37",fontWeight:900,fontSize:"10px",textAlign:"center",marginBottom:"2px"}}>{"ABCDEFGH".split("").map(x=><span key={x}>{x}</span>)}</div>}
-      <div style={activeGame.type==="checkers"?{width:"100%",display:"flex",alignItems:"stretch",justifyContent:"center",gap:0}:{display:"flex",alignItems:"stretch",gap:"3px"}}>
-        {activeGame.type==="chess"&&<div style={{display:"flex",flexDirection:"column",justifyContent:"space-around",color:"#D4AF37",fontWeight:900,fontSize:"10px",width:"12px",textAlign:"center",flex:"0 0 12px"}}>{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div>}
-        <div style={{width:activeGame.type==="checkers"?"100%":"calc(100% - 15px)",maxWidth:"100%",flex:activeGame.type==="checkers"?"1 1 100%":1,minWidth:0,height:"auto",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:"12px",boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
-          {Array.from({length:64},(_,idx)=>{
-            const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c),checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
-            const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===r&&last.from?.[1]===c)||(last.to?.[0]===r&&last.to?.[1]===c));
-            const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
-            const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
-            return <React.Fragment key={idx}>
-              {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
-              {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
-              {piece&&<button disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"11%",height:"11%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
-                {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
-              </button>}
-              {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
-            </React.Fragment>;
-          })}
-        </div>
-      </div>
-      {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"5px",background:"linear-gradient(135deg,#fff,#c0c0c0,#777)",border:"1px solid #888",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#222",fontSize:"10px"}}>SILVER HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toLowerCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("p")}</span>)}</div></div>}
-    </div>) : null}
+    })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(98vw,430px,calc(100dvh - 210px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",minHeight:0,flex:"0 0 auto"}}>
+       <div style={{width:"100%",display:"flex",alignItems:"stretch",justifyContent:"center",gap:0}}>
+         <div style={{width:"100%",maxWidth:"100%",flex:"1 1 100%",minWidth:0,height:"auto",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:10,boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
+           {Array.from({length:64},(_,idx)=>{
+             const r=Math.floor(idx/8),c=idx%8,piece=gameBoard?.squares?.[r]?.[c]||"",selected=gameBoard?.selected?.[0]===r&&gameBoard?.selected?.[1]===c,legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===r&&m[1]===c),checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
+             const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===r&&last.from?.[1]===c)||(last.to?.[0]===r&&last.to?.[1]===c));
+             const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
+             const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
+             return <React.Fragment key={idx}>
+               {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
+               {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
+               {piece&&<button disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
+                 {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
+               </button>}
+               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} disabled={gameTurn!==myHandle} onClick={()=>activeGame.type==="chess"?chessTapSquare(r,c):checkersTapSquare(r,c)} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
+             </React.Fragment>;
+           })}
+         </div>
+       </div>
+     </div>) : activeGame.type==="morris" ? (()=> {
+       const players=activeGame.players||[];
+       const p0=players[0]||myHandle,p1=players[1]||"Opponent";
+       const opponentHandle=myHandle===p0?p1:p0;
+       const myProfile=profiles.find((p:any)=>p.handle===myHandle);
+       const opponentProfile=profiles.find((p:any)=>p.handle===opponentHandle);
+       const myAvatar=myProfile?.avatar_url||myProfile?.avatar||avatarPreview||"https://i.pravatar.cc/100?img=12";
+       const opponentAvatar=opponentProfile?.avatar_url||opponentProfile?.avatar||"https://i.pravatar.cc/100?img=13";
+       const markerPos=Number(gameBoard?.markerPos??3);
+       const visualMarkerPos=myHandle===p0?markerPos:6-markerPos;
+       const points=[{x:12,y:12},{x:50,y:12},{x:88,y:12},{x:12,y:50},{x:50,y:50},{x:88,y:50},{x:12,y:88},{x:50,y:88},{x:88,y:88}];
+       const edges=[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[3,6],[1,4],[4,7],[2,5],[5,8],[0,4],[4,8],[2,4],[4,6]];
+       const selected=Number.isInteger(gameBoard?.selected)?Number(gameBoard.selected):-1;
+       const round=Number(gameBoard?.roundNumber||1);
+       const endpoint=visualMarkerPos===1||visualMarkerPos===5;
+       return <div style={{width:"100%",flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"space-evenly",gap:3,overflow:"hidden",padding:"0 3px",boxSizing:"border-box"}}>
+         <style>{`@keyframes morrisCoinShine{0%{transform:translateX(-160%) rotate(20deg);opacity:0}35%{opacity:.95}100%{transform:translateX(160%) rotate(20deg);opacity:0}} @keyframes morrisFinalGlow{0%,100%{filter:drop-shadow(0 0 7px #FFD700);transform:scale(1)}50%{filter:drop-shadow(0 0 18px #FFF176) drop-shadow(0 0 11px #FFD700);transform:scale(1.13)}}`}</style>
+         {/* Five-circle tug track. Marker state is shared host-relative; the track is oriented to the local player. */}
+         <div style={{width:"100%",height:78,position:"relative",flex:"0 0 78px",boxSizing:"border-box",padding:"0 2px"}}>
+           <div style={{position:"absolute",left:"6%",right:"6%",top:23,height:5,borderRadius:9,background:"linear-gradient(90deg,#8B6914,#FFD700,#8B6914)",boxShadow:"0 1px 4px #000"}}/>
+           <div style={{position:"absolute",inset:"0 0 auto",display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+             {[0,1,2,3,4].map((n)=>{
+               const endpointCircle=n===0||n===4;
+               const image=n===0?myAvatar:n===4?opponentAvatar:"";
+               const handle=n===0?myHandle:n===4?opponentHandle:"";
+               return <div key={n} style={{width:"12%",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",gap:4,position:"relative"}}>
+                 <div style={{width:44,height:44,borderRadius:"50%",boxSizing:"border-box",border:"3px solid #D4AF37",background:endpointCircle?"#17251a":"radial-gradient(circle at 30% 25%,#555,#111)",display:"grid",placeItems:"center",overflow:"hidden",boxShadow:"0 2px 5px #000b"}}>
+                   {endpointCircle?<img src={image} alt={handle} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:<span style={{width:20,height:20,borderRadius:"50%",border:"2px solid #aaa",opacity:.55}}/>}
+                 </div>
+                 {endpointCircle&&<span style={{fontSize:8,fontWeight:900,color:"#fff",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{handle}</span>}
+               </div>;
+             })}
+           </div>
+           <div style={{position:"absolute",top:-2,left:`${6+(visualMarkerPos-1)*22}%`,width:56,height:56,marginLeft:-28,borderRadius:"50%",zIndex:6,transition:"left .5s cubic-bezier(.22,.8,.25,1)",background:"radial-gradient(circle at 28% 20%,#FFFDE7 0%,#FFD700 34%,#D4AF37 68%,#8B6914 100%)",border:"2px solid #FFF1A8",boxShadow:"0 2px 7px #000c,inset 0 2px 5px #fff",display:"grid",placeItems:"center"}}>
+             <span style={{fontSize:39,lineHeight:1,fontWeight:1000,color:"#FFD700",WebkitTextStroke:"1px #251700",background:"linear-gradient(180deg,#FFF176 0%,#FFD700 42%,#D4AF37 78%,#FFF176 100%)",backgroundClip:"text",WebkitBackgroundClip:"text",textShadow:"1px 2px 1px #111,0 0 7px #fff9",position:"relative",animation:endpoint?"morrisFinalGlow .65s ease-in-out infinite":"none"}}>$</span>
+             <span style={{position:"absolute",top:7,left:10,width:20,height:8,borderRadius:"50%",background:"#fff",filter:"blur(3px)",opacity:.9}}/>
+             <span style={{position:"absolute",inset:0,borderRadius:"50%",overflow:"hidden",pointerEvents:"none"}}><i key={markerPos} style={{display:"block",width:"35%",height:"150%",background:"linear-gradient(90deg,transparent,#fff9,transparent)",transform:"rotate(20deg)",animation:"morrisCoinShine 1.1s ease-out"}}/></span>
+           </div>
+         </div>
+         {/* Morris board fills the remaining screen space. */}
+         <div style={{width:"min(96vw,430px,calc(100dvh - 255px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"0 0 auto",position:"relative",border:"7px solid #6a3c18",borderRadius:8,boxSizing:"border-box",background:"linear-gradient(145deg,#245d36,#103c25 58%,#0b2b1c)",boxShadow:"inset 0 0 0 2px #d6ae57,0 5px 13px #000b"}}>
+           <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}>
+             {edges.map(([a,b],i)=><line key={i} x1={points[a].x} y1={points[a].y} x2={points[b].x} y2={points[b].y} stroke="#D4AF37" strokeWidth="2.2" strokeLinecap="round"/>)}
+           </svg>
+           {points.map((pt,i)=>{
+             const owner=gameBoard?.squares?.[i]||null;
+             const own=owner===myHandle;
+             const selectedHere=selected===i;
+             const enabled=gameTurn===myHandle&&activeGame.status==="playing";
+             return <button key={i} aria-label={`Morris point ${i+1}${owner?` occupied by ${owner}`:" empty"}`} disabled={!enabled} onClick={()=>morrisTapPoint(i)} style={{position:"absolute",left:`${pt.x}%`,top:`${pt.y}%`,width:"15%",height:"15%",transform:"translate(-50%,-50%)",border:0,padding:0,background:"transparent",display:"grid",placeItems:"center",zIndex:3,cursor:enabled?"pointer":"default"}}>
+               {owner?<div style={{width:"78%",height:"78%",borderRadius:"50%",background:own?"radial-gradient(circle at 28% 22%,#FFF8DC,#FFD700 42%,#8B6914 100%)":"radial-gradient(circle at 28% 22%,#fff,#c0c0c0 48%,#606060)",border:`3px solid ${selectedHere?"#FFF176":own?"#8B6914":"#444"}`,boxShadow:selectedHere?"0 0 0 4px #FFD700,0 0 15px #FFD700":"0 3px 5px #000b,inset 0 2px 4px #fff9",display:"grid",placeItems:"center",color:own?"#3b2900":"#222",fontSize:"clamp(16px,5vw,30px)",fontWeight:1000,textShadow:"0 1px 1px #fff8"}}>{own?"₿":"$"}</div>:<span style={{width:"27%",height:"27%",borderRadius:"50%",background:"#d6b45b",boxShadow:"0 0 0 2px #35230c,0 1px 3px #000"}}/>}
+             </button>;
+           })}
+         </div>
+         <div style={{fontSize:10,lineHeight:1.1,color:"#fff2c2",fontWeight:900,textAlign:"center",flex:"0 0 auto"}}>Round {round} - Win 2 in a row to take it all</div>
+       </div>;
+     })() : null}
     </div>
     {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
       <style>{`@keyframes pokerFromDeck{from{transform:translateY(-32px) scale(.72);opacity:.25}to{transform:translateY(0) scale(1);opacity:1}} @keyframes dominoFromYard{from{transform:translateY(-30px) scale(.75);opacity:.2}to{transform:translateY(0) scale(1);opacity:1}}`}</style>
-      {/* Poker header: one pot display and the existing quit action. */}
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,flex:"0 0 auto"}}>
-        <div style={{display:"flex",alignItems:"baseline",gap:6,background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"4px 9px",minWidth:92}}><span style={{fontSize:9,color:"#c5e7ca",fontWeight:900}}>POT</span><b style={{fontSize:16,color:"#fff"}}>${Number(activeGame.pot||gamePot).toFixed(2)}</b></div>
-        <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 10px",borderRadius:7,fontWeight:900,fontSize:12,whiteSpace:"nowrap"}}>Quit ✕</button>
-      </div>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,flex:"0 0 auto",fontSize:10,lineHeight:1.2,color:"#fff",minWidth:0}}>
-        <b style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</b>
-        <span style={{whiteSpace:"nowrap"}}>Phase: {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"—"}</span>
-        <span style={{background:activeGame.game_mode==="offline"?"#333":"#165b2a",padding:"2px 5px",borderRadius:4,fontWeight:900,whiteSpace:"nowrap"}}>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
+      {/* Single Poker status row: pot, turn/phase, connection and Quit. */}
+      <div style={{display:"flex",alignItems:"center",gap:5,flex:"0 0 auto",minWidth:0}}>
+        <div style={{display:"flex",alignItems:"baseline",gap:5,background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"4px 7px",flex:"0 0 auto"}}><span style={{fontSize:9,color:"#c5e7ca",fontWeight:900}}>POT</span><b style={{fontSize:14,color:"#fff"}}>${Number(activeGame.pot||gamePot).toFixed(2)}</b></div>
+        <span style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,lineHeight:1.2,fontWeight:900,color:gameTurn===myHandle?"#b7ffbd":"#fff"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""} • {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"—"}</span>
+        <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:7,fontWeight:900,whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12}}>●</span>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
+        <button onClick={quitGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 8px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
       {/* Compact player strip: all players are always visible. */}
       <div style={{display:"grid",gridTemplateColumns:(activeGame.players||[]).length===4?"repeat(2,minmax(0,1fr))":`repeat(${Math.max(2,(activeGame.players||[]).length)},minmax(0,1fr))`,gap:4,flex:"0 0 auto",minWidth:0}}>
@@ -5436,12 +5555,13 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       for(let i=0;i<tiles.length;i+=7)chainColumns.push(tiles.slice(i,i+7));
       const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"8px 2px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;
       return <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
-        {/* One compact status line only. */}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:5,flex:"0 0 auto",minWidth:0}}>
-          <b style={{fontSize:10,whiteSpace:"nowrap",background:"#145323",border:"1px solid #71ae79",borderRadius:5,padding:"5px 7px"}}>POT ${Number(activeGame.pot||gamePot).toFixed(2)}</b>
-          <span style={{fontSize:10,fontWeight:900,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",textAlign:"center",flex:1}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</span>
-          <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 9px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
-        </div>
+        {/* One compact POT / Turn / status / Quit line. */}
+        <div style={{display:"flex",alignItems:"center",gap:5,flex:"0 0 auto",minWidth:0}}>
+           <b style={{fontSize:10,whiteSpace:"nowrap",background:"#145323",border:"1px solid #71ae79",borderRadius:5,padding:"5px 7px"}}>POT ${Number(activeGame.pot||gamePot).toFixed(2)}</b>
+           <span style={{fontSize:9,fontWeight:900,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",textAlign:"center",flex:1}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</span>
+           <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:7,fontWeight:900,whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12}}>●</span>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
+           <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 9px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
+         </div>
         {/* The only large green play area. The chain snakes down the columns. */}
         <div style={{flex:"1 1 auto",minHeight:0,position:"relative",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflowY:"auto",overflowX:"hidden"}}>
           <div style={{minHeight:"100%",width:"100%",boxSizing:"border-box",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"19px 7px 58px"}}>
@@ -5482,13 +5602,9 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         </div>
       </div>;
     })()}
-    {activeGame.type==="ludo" && <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"10px auto 0",boxSizing:"border-box"}}>
+    {activeGame.type==="ludo" && <div style={{width:"min(96vw,430px,calc(100dvh - 210px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",flex:"0 0 auto"}}>
       <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} aria-label="Roll dice" style={{width:64,height:64,flex:"0 0 64px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===myHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,fontWeight:900,cursor:gameTurn===myHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===myHandle&&gameDice===null?1:.65,animation:gameTurn===myHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}>{gameDiceRolling?"🎲":ludoDiceGlyph(gameDice??gameBoard?.lastRoll??diceFace)}</button></div>
       <div style={{fontSize:10,color:"#999",textAlign:"center",marginTop:5,whiteSpace:"nowrap"}}>Tap dice → Tap your chip → Tap again to MOVE</div>
-    </div>}
-    {!["poker","dominoes","checkers"].includes(activeGame.type) && <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"10px",marginTop:"10px"}}>
-      <b style={{color:"#D4AF37",fontSize:"12px"}}>GAME LOG</b>
-      <div style={{width:"100%",maxHeight:"90px",overflowY:"auto",overflowX:"hidden",fontSize:"11px",color:"#bbb",marginTop:"6px",boxSizing:"border-box"}}>{gameLog.slice().reverse().map((entry:string,i:number)=><div key={i} style={{padding:"3px 0",borderBottom:"1px solid #222"}}>{entry}</div>)}</div>
     </div>}
   </div>) : (<div>
     <div style={{display:"flex",gap:"8px",marginBottom:"12px"}}>
@@ -5496,8 +5612,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <button onClick={()=>{if(activeGame?.status==="playing")return alert("Can't switch mode mid-game bro — finish or quit game first");setGameMode("offline");if(!isBluetoothEnabled)handleBluetoothToggle();}} style={{flex:1,background:gameMode==="offline"?"#0a84ff":"#222",color:"white",padding:"12px",borderRadius:"12px",border:"1px solid #0a84ff",fontWeight:"900"}}>📡 OFFLINE — BT / WiFi<div style={{fontSize:"10px",fontWeight:"700"}}>Nearby • No data • Settles when online</div></button>
     </div>
     <div style={{fontSize:"11px",color:gameMode==="online"?"#00ff88":"#0a84ff",fontWeight:"900",marginBottom:"12px"}}>{gameMode==="online"?"🌐 ONLINE: Bets lock + winner paid through secure Supabase RPC ✓":"📡 OFFLINE: Bets are IOU — locked locally, settle when ALL players back online ✓"}</div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(92px,1fr))",gap:"8px",marginBottom:"12px"}}>
-      {([{id:"ludo",label:"🎲 LUDO",sub:"Up to 4 players"},{id:"chess",label:"♟️ CHESS",sub:"2 players"},{id:"checkers",label:"🔴 CHECKERS",sub:"2 players"},{id:"poker",label:"♠️ POKER",sub:"Up to 4 players"},{id:"dominoes",label:"🁢 DOMINOES",sub:"Up to 4 players"}] as any[]).map((g:any)=><button key={g.id} onClick={()=>setGameTab(g.id)} style={{background:gameTab===g.id?"#332900":"#111",color:"white",border:gameTab===g.id?"2px solid #D4AF37":"1px solid #333",borderRadius:"12px",padding:"12px 5px",fontWeight:"900",fontSize:"12px"}}>{g.label}<div style={{fontSize:"9px",color:"#aaa",marginTop:"4px"}}>{g.sub}</div></button>)}
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gridTemplateRows:"repeat(3,minmax(70px,auto))",gap:"10px",width:"100%",marginBottom:"12px"}}>
+      {([{id:"ludo",label:"🎲 LUDO",sub:"Up to 4 players"},{id:"chess",label:"♟️ CHESS",sub:"2 players"},{id:"checkers",label:"🔴 CHECKERS",sub:"2 players"},{id:"poker",label:"♠️ POKER",sub:"Up to 4 players"},{id:"dominoes",label:"🁢 DOMINOES",sub:"Up to 4 players"},{id:"morris",label:"🟡 MORRIS",sub:"2 players"}] as any[]).map((g:any)=><button key={g.id} onClick={()=>setGameTab(g.id)} style={{minHeight:70,background:gameTab===g.id?"#332900":"#111",color:"white",border:gameTab===g.id?"2px solid #D4AF37":"1px solid #333",borderRadius:"12px",padding:"10px 6px",fontWeight:"900",fontSize:"12px"}}>{g.label}<div style={{fontSize:"9px",color:"#aaa",marginTop:"4px"}}>{g.sub}</div></button>)}
     </div>
     <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginBottom:"12px"}}>
       <div style={{fontWeight:"900",color:"#D4AF37",marginBottom:"8px"}}>CREATE GAME GROUP • {gameName}</div>
