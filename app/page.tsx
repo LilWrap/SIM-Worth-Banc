@@ -1,510 +1,3 @@
-/*
-MXIT SETUP — RUN THIS WHOLE BLOCK ONCE IN SUPABASE SQL EDITOR.
-This creates only mxit_* objects (plus the separate mxit-media Storage bucket); it does not alter any existing $IM Worth table. MXit engine is embedded in the $IM page. Login and Add Contact use email/@handle only; mxit_users.phone is kept nullable for backward compatibility and is never queried or required.
-MXit data operations use SECURITY DEFINER RPCs with an unguessable expiring session token created only for the currently authenticated $IM Worth Supabase user. There is no separate MXit credential screen or PIN. pin_hash is nullable and unused; the existing $IM Worth login supplies the identity. Direct access to private MXit tables is denied by RLS.
-
-create extension if not exists pgcrypto;
-
-create table if not exists public.mxit_users (
-  id uuid primary key default gen_random_uuid(),
-  phone text, -- retained for backwards compatibility; nullable and unused; email-only identity
-  email text,
-  handle text not null unique,
-  display_name text not null,
-  avatar text,
-  pin_hash text,
-  status text not null default 'Online' check (status in ('Online','Busy','Away','Offline')),
-  last_seen timestamptz not null default now(),
-  created_at timestamptz not null default now(),
-  auth_user_id uuid
-);
-create unique index if not exists mxit_users_email_lower_uq on public.mxit_users (lower(email)) where email is not null;
-comment on column public.mxit_users.phone is 'Retained for backwards compatibility; nullable and unused. $IM identity is email-only.';
--- phone column is intentionally unused; no phone uniqueness or lookup is required.
-alter table public.mxit_users add column if not exists auth_user_id uuid;
-create unique index if not exists mxit_users_auth_uid_uq on public.mxit_users (auth_user_id) where auth_user_id is not null;
--- Existing installations: allow auto-created MXit profiles without a separate MXit PIN.
-alter table public.mxit_users alter column pin_hash drop not null;
--- Old MXit currency and skin state. First-time profiles receive 100 free Moola.
-alter table public.mxit_users
-  add column if not exists moola_balance integer default 100,
-  add column if not exists mxit_skin text default 'classic';
-update public.mxit_users set moola_balance=100 where moola_balance is null;
-update public.mxit_users set mxit_skin='classic' where mxit_skin is null or mxit_skin='';
-alter table public.mxit_users alter column moola_balance set default 100;
-alter table public.mxit_users alter column mxit_skin set default 'classic';
-
-create table if not exists public.mxit_moola_purchases (
-  id uuid primary key default gen_random_uuid(),
-  handle text not null references public.mxit_users(handle) on delete cascade,
-  item text not null,
-  price integer not null default 0,
-  created_at timestamptz not null default now()
-);
-alter table public.mxit_moola_purchases enable row level security;
-
-create table if not exists public.mxit_contacts (
-  id uuid primary key default gen_random_uuid(),
-  from_handle text not null references public.mxit_users(handle) on delete cascade,
-  to_handle text not null references public.mxit_users(handle) on delete cascade,
-  status text not null default 'pending' check (status in ('pending','accepted','declined')),
-  created_at timestamptz not null default now(),
-  unique(from_handle,to_handle),
-  check (from_handle <> to_handle)
-);
-
-create table if not exists public.mxit_messages (
-  id uuid primary key default gen_random_uuid(),
-  from_handle text not null references public.mxit_users(handle) on delete cascade,
-  to_handle text not null references public.mxit_users(handle) on delete cascade,
-  text text not null default '',
-  photo_url text,
-  is_read boolean not null default false,
-  created_at timestamptz not null default now(),
-  check (from_handle <> to_handle)
-);
-create index if not exists mxit_messages_thread_idx on public.mxit_messages (from_handle,to_handle,created_at desc);
-create index if not exists mxit_messages_inbox_idx on public.mxit_messages (to_handle,is_read,created_at desc);
-
-create table if not exists public.mxit_rooms (
-  id uuid primary key default gen_random_uuid(),
-  name text not null unique,
-  topic text not null default '',
-  owner_handle text references public.mxit_users(handle) on delete set null,
-  created_at timestamptz not null default now()
-);
-create table if not exists public.mxit_room_messages (
-  id uuid primary key default gen_random_uuid(),
-  room_id uuid not null references public.mxit_rooms(id) on delete cascade,
-  from_handle text not null references public.mxit_users(handle) on delete cascade,
-  text text not null default '',
-  created_at timestamptz not null default now()
-);
-create index if not exists mxit_room_messages_idx on public.mxit_room_messages (room_id,created_at desc);
-
-create table if not exists public.mxit_tradepost (
-  id uuid primary key default gen_random_uuid(),
-  seller_handle text not null references public.mxit_users(handle) on delete cascade,
-  title text not null,
-  price numeric(12,2) not null default 0,
-  description text not null default '',
-  photo_url text,
-  city text,
-  created_at timestamptz not null default now()
-);
-
--- Supporting tables for independent MXit sessions, blocks and room membership.
-create table if not exists public.mxit_sessions (
-  token_hash text primary key,
-  handle text not null references public.mxit_users(handle) on delete cascade,
-  expires_at timestamptz not null,
-  created_at timestamptz not null default now()
-);
-create index if not exists mxit_sessions_expiry_idx on public.mxit_sessions(expires_at);
-create table if not exists public.mxit_blocks (
-  blocker_handle text not null references public.mxit_users(handle) on delete cascade,
-  blocked_handle text not null references public.mxit_users(handle) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key(blocker_handle,blocked_handle),
-  check (blocker_handle <> blocked_handle)
-);
-create table if not exists public.mxit_room_members (
-  room_id uuid not null references public.mxit_rooms(id) on delete cascade,
-  handle text not null references public.mxit_users(handle) on delete cascade,
-  joined_at timestamptz not null default now(),
-  last_seen timestamptz not null default now(),
-  primary key(room_id,handle)
-);
-
-insert into public.mxit_rooms(name,topic) values
- ('Bloem Chillers','Local chat and meet new friends'),
- ('SA Singles','South African singles chat'),
- ('Hip Hop','Hip hop music and culture'),
- ('Soccer Talk','South African and world football'),
- ('Gospel','Gospel music and conversation'),
- ('Tradepost Chat','Buy, sell and trade'),
- ('SA Singles 💕','Meet new friends bro, be respectful bro'),
- ('Teen Chat','Friendly, age-appropriate chat for teens'),
- ('Gospel Zone','Gospel music, faith and friendly conversation'),
- ('Hip Hop Zone','Hip hop music, artists and culture')
-on conflict(name) do nothing;
-
--- Private tables have RLS enabled and deliberately have no direct anon/authenticated policies.
-alter table public.mxit_users enable row level security;
-alter table public.mxit_contacts enable row level security;
-alter table public.mxit_messages enable row level security;
-alter table public.mxit_rooms enable row level security;
-alter table public.mxit_room_messages enable row level security;
-alter table public.mxit_tradepost enable row level security;
-alter table public.mxit_sessions enable row level security;
-alter table public.mxit_blocks enable row level security;
-alter table public.mxit_room_members enable row level security;
-drop policy if exists "MXit rooms readable" on public.mxit_rooms;
-create policy "MXit rooms readable" on public.mxit_rooms for select to anon, authenticated using (true);
-drop policy if exists "Tradepost readable" on public.mxit_tradepost;
-create policy "Tradepost readable" on public.mxit_tradepost for select to anon, authenticated using (true);
-grant select on public.mxit_rooms,public.mxit_tradepost to anon,authenticated;
-
-create or replace function public.mxit_session_handle(p_token text)
-returns text language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_handle text;
-begin
-  if p_token is null or length(p_token)<32 then raise exception '$IM chat session expired'; end if;
-  select s.handle into v_handle from public.mxit_sessions s
-   where s.token_hash=encode(digest(p_token,'sha256'),'hex') and s.expires_at>now();
-  if v_handle is null then raise exception '$IM chat session expired'; end if;
-  return v_handle;
-end; $$;
-
-create or replace function public.mxit_make_session(p_handle text)
-returns text language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_token text := encode(gen_random_bytes(32),'hex');
-begin
-  delete from public.mxit_sessions where expires_at<=now();
-  insert into public.mxit_sessions(token_hash,handle,expires_at)
-  values(encode(digest(v_token,'sha256'),'hex'),p_handle,now()+interval '30 days');
-  update public.mxit_users set last_seen=now() where handle=p_handle;
-  return v_token;
-end; $$;
-
-drop function if exists public.mxit_auto_login(text,text,text,text,text);
-drop function if exists public.mxit_auto_login(text,text,text,text);
-create or replace function public.mxit_auto_login(
-  p_handle text,
-  p_email text,
-  p_display_name text default null,
-  p_avatar text default null
-)
-returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare
-  v_uid uuid := auth.uid();
-  v_email text := lower(trim(coalesce(p_email,'')));
-  v_auth_email text := lower(trim(coalesce(auth.jwt()->>'email','')));
-  v_handle text := lower(regexp_replace(trim(coalesce(p_handle,'')),'^@',''));
-  v_user public.mxit_users;
-  v_token text;
-begin
-  if v_uid is null then raise exception 'Sign in to $IM Worth first'; end if;
-  if v_email = '' or v_email <> v_auth_email then raise exception 'Your active $IM Worth email could not be verified'; end if;
-  if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then raise exception 'Enter a valid email address'; end if;
-  if v_handle !~ '^[a-z0-9_]{3,20}$' or v_handle <> lower(split_part(v_email,'@',1)) then
-    raise exception 'The $IM handle does not match your email account';
-  end if;
-
-  select * into v_user from public.mxit_users where handle=v_handle for update;
-  if v_user.id is null then
-    insert into public.mxit_users(email,handle,display_name,avatar,pin_hash,status,last_seen,auth_user_id,moola_balance,mxit_skin)
-    values(v_email,v_handle,coalesce(nullif(trim(p_display_name),''),v_handle),coalesce(nullif(p_avatar,''),'🙂'),null,'Online',now(),v_uid,100,'classic')
-    returning * into v_user;
-  else
-    if v_user.auth_user_id is not null and v_user.auth_user_id<>v_uid then
-      raise exception 'This $IM handle is linked to another account';
-    end if;
-    if coalesce(v_user.email,'')<>'' and lower(v_user.email)<>v_email then
-      raise exception 'This $IM handle belongs to a different email address';
-    end if;
-    update public.mxit_users set
-      email=v_email,
-      display_name=case when nullif(trim(p_display_name),'') is not null and (v_user.display_name is null or v_user.display_name=v_handle) then trim(p_display_name) else v_user.display_name end,
-      avatar=coalesce(nullif(v_user.avatar,''),nullif(p_avatar,''),'🙂'),
-      pin_hash=null,
-      moola_balance=coalesce(v_user.moola_balance,100),
-      mxit_skin=coalesce(nullif(v_user.mxit_skin,''),'classic'),
-      status='Online',last_seen=now(),auth_user_id=v_uid
-    where handle=v_handle returning * into v_user;
-  end if;
-
-  v_token:=public.mxit_make_session(v_handle);
-  return jsonb_build_object('token',v_token,'user',to_jsonb(v_user)-'pin_hash');
-exception when unique_violation then
-  raise exception 'This $IM Worth email is already linked to another profile';
-end; $$;
-
-create or replace function public.mxit_wallet_change(p_token text,p_delta integer,p_item text default '',p_skin text default null)
-returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare
-  v_handle text;
-  v_balance integer;
-  v_skin text;
-begin
-  v_handle:=public.mxit_session_handle(p_token);
-  if p_delta is null or p_delta < -10000 or p_delta > 10000 then raise exception 'Invalid Moola amount'; end if;
-  select coalesce(moola_balance,100),coalesce(mxit_skin,'classic') into v_balance,v_skin
-    from public.mxit_users where handle=v_handle for update;
-  if v_balance + p_delta < 0 then raise exception 'Not enough Moola'; end if;
-  update public.mxit_users
-    set moola_balance=v_balance+p_delta,
-        mxit_skin=coalesce(nullif(trim(p_skin),''),mxit_skin),
-        last_seen=now()
-    where handle=v_handle
-    returning moola_balance,mxit_skin into v_balance,v_skin;
-  if p_delta < 0 then
-    insert into public.mxit_moola_purchases(handle,item,price)
-    values(v_handle,coalesce(nullif(trim(p_item),''),'MXit item'),abs(p_delta));
-  end if;
-  return jsonb_build_object('moola_balance',v_balance,'mxit_skin',v_skin);
-end; $$;
-
-create or replace function public.mxit_me(p_token text)
-returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_handle text; v_user public.mxit_users;
-begin v_handle:=public.mxit_session_handle(p_token); select * into v_user from public.mxit_users where handle=v_handle;
- return to_jsonb(v_user)-'pin_hash'; end; $$;
-
-create or replace function public.mxit_heartbeat(p_token text)
-returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_handle text;
-begin v_handle:=public.mxit_session_handle(p_token); update public.mxit_users set last_seen=now() where handle=v_handle; update public.mxit_room_members set last_seen=now() where handle=v_handle; return true; end; $$;
-
-create or replace function public.mxit_profile_update(p_token text,p_display_name text,p_avatar text,p_status text)
-returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_handle text; v_user public.mxit_users;
-begin v_handle:=public.mxit_session_handle(p_token);
- update public.mxit_users set display_name=coalesce(nullif(trim(p_display_name),''),display_name),avatar=coalesce(p_avatar,avatar),status=case when p_status in ('Online','Busy','Away','Offline') then p_status else status end,last_seen=now()
- where handle=v_handle returning * into v_user; return to_jsonb(v_user)-'pin_hash'; end; $$;
-
-create or replace function public.mxit_search_users(p_token text,p_query text)
-returns table(handle text,display_name text,avatar text,status text,last_seen timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_q text:=trim(coalesce(p_query,''));
-begin
- v_me:=public.mxit_session_handle(p_token);
- return query select u.handle,u.display_name,u.avatar,
-   case when u.status='Offline' or u.last_seen<now()-interval '5 minutes' then 'Offline' else u.status end,u.last_seen
- from public.mxit_users u where u.handle<>v_me and
-   (lower(u.handle)=lower(replace(v_q,'@','')) or lower(coalesce(u.email,''))=lower(v_q))
-   and not exists(select 1 from public.mxit_blocks b where (b.blocker_handle=v_me and b.blocked_handle=u.handle) or (b.blocker_handle=u.handle and b.blocked_handle=v_me))
- limit 5;
-end; $$;
-
-create or replace function public.mxit_send_invite(p_token text,p_to_handle text)
-returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_to text:=lower(replace(trim(p_to_handle),'@',''));
-begin
- v_me:=public.mxit_session_handle(p_token);
- if not exists(select 1 from public.mxit_users where handle=v_to) then raise exception 'MXit user not found'; end if;
- if v_me=v_to then raise exception 'You cannot add yourself'; end if;
- if exists(select 1 from public.mxit_blocks where (blocker_handle=v_me and blocked_handle=v_to) or (blocker_handle=v_to and blocked_handle=v_me)) then raise exception 'This contact is blocked'; end if;
- if exists(select 1 from public.mxit_contacts where status='accepted' and ((from_handle=v_me and to_handle=v_to) or (from_handle=v_to and to_handle=v_me))) then return true; end if;
- if exists(select 1 from public.mxit_contacts where from_handle=v_to and to_handle=v_me and status='pending') then
-   update public.mxit_contacts set status='accepted' where from_handle=v_to and to_handle=v_me;
-   return true;
- end if;
- insert into public.mxit_contacts(from_handle,to_handle,status) values(v_me,v_to,'pending') on conflict(from_handle,to_handle) do update set status='pending',created_at=now();
- return true;
-end; $$;
-
-create or replace function public.mxit_contacts_list(p_token text)
-returns table(handle text,display_name text,avatar text,status text,last_seen timestamptz,unread_count bigint,last_text text,last_at timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- return query select u.handle,u.display_name,u.avatar,
-   case when u.status='Offline' or u.last_seen<now()-interval '5 minutes' then 'Offline' else u.status end,u.last_seen,
-   (select count(*) from public.mxit_messages m where m.from_handle=u.handle and m.to_handle=v_me and not m.is_read),
-   (select m.text from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me) order by m.created_at desc limit 1),
-   (select m.created_at from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me) order by m.created_at desc limit 1)
- from public.mxit_contacts c join public.mxit_users u on u.handle=case when c.from_handle=v_me then c.to_handle else c.from_handle end
- where c.status='accepted' and (c.from_handle=v_me or c.to_handle=v_me)
-   and not exists(select 1 from public.mxit_blocks b where (b.blocker_handle=v_me and b.blocked_handle=u.handle) or (b.blocker_handle=u.handle and b.blocked_handle=v_me))
- order by case when u.status='Online' and u.last_seen>now()-interval '5 minutes' then 0 else 1 end,
-   (select max(m.created_at) from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me)) desc nulls last,u.handle;
-end; $$;
-
-create or replace function public.mxit_recent_chats(p_token text)
-returns table(handle text,display_name text,avatar text,status text,last_seen timestamptz,unread_count bigint,last_text text,last_at timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- return query select u.handle,u.display_name,u.avatar,
-   case when u.status='Offline' or u.last_seen<now()-interval '5 minutes' then 'Offline' else u.status end,u.last_seen,
-   (select count(*) from public.mxit_messages m where m.from_handle=u.handle and m.to_handle=v_me and not m.is_read),
-   (select m.text from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me) order by m.created_at desc limit 1),
-   (select m.created_at from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me) order by m.created_at desc limit 1)
- from public.mxit_users u
- where u.handle<>v_me
-   and exists(select 1 from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me))
-   and not exists(select 1 from public.mxit_blocks b where (b.blocker_handle=v_me and b.blocked_handle=u.handle) or (b.blocker_handle=u.handle and b.blocked_handle=v_me))
- order by (select max(m.created_at) from public.mxit_messages m where (m.from_handle=v_me and m.to_handle=u.handle) or (m.from_handle=u.handle and m.to_handle=v_me)) desc nulls last;
-end; $$;
-
-create or replace function public.mxit_invites_list(p_token text)
-returns table(id uuid,from_handle text,display_name text,avatar text,created_at timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- return query select c.id,c.from_handle,u.display_name,u.avatar,c.created_at from public.mxit_contacts c join public.mxit_users u on u.handle=c.from_handle where c.to_handle=v_me and c.status='pending' order by c.created_at desc;
-end; $$;
-
-create or replace function public.mxit_invite_respond(p_token text,p_invite_id uuid,p_action text)
-returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- if p_action not in ('accepted','declined') then raise exception 'Invalid response'; end if;
- update public.mxit_contacts set status=p_action where id=p_invite_id and to_handle=v_me and status='pending';
- if not found then raise exception 'Invite not found'; end if; return true;
-end; $$;
-
-create or replace function public.mxit_block_contact(p_token text,p_blocked_handle text)
-returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_to text:=lower(replace(trim(p_blocked_handle),'@',''));
-begin v_me:=public.mxit_session_handle(p_token);
- insert into public.mxit_blocks(blocker_handle,blocked_handle) values(v_me,v_to) on conflict do nothing;
- delete from public.mxit_contacts where (from_handle=v_me and to_handle=v_to) or (from_handle=v_to and to_handle=v_me);
- return true;
-end; $$;
-
-create or replace function public.mxit_send_message(p_token text,p_to_handle text,p_text text,p_photo_url text default null)
-returns public.mxit_messages language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_to text:=lower(replace(trim(p_to_handle),'@','')); v_msg public.mxit_messages;
-begin v_me:=public.mxit_session_handle(p_token);
- if length(trim(coalesce(p_text,'')))=0 and coalesce(p_photo_url,'')='' then raise exception 'Type a message or attach a photo'; end if;
- if exists(select 1 from public.mxit_blocks where (blocker_handle=v_me and blocked_handle=v_to) or (blocker_handle=v_to and blocked_handle=v_me)) then raise exception 'Messaging is blocked'; end if;
- if not (exists(select 1 from public.mxit_contacts where status='accepted' and ((from_handle=v_me and to_handle=v_to) or (from_handle=v_to and to_handle=v_me))) or exists(select 1 from public.mxit_tradepost where seller_handle=v_to)) then raise exception 'Add this user as a contact first'; end if;
- insert into public.mxit_messages(from_handle,to_handle,text,photo_url) values(v_me,v_to,coalesce(p_text,''),nullif(p_photo_url,'')) returning * into v_msg; return v_msg;
-end; $$;
-
-create or replace function public.mxit_thread(p_token text,p_with_handle text)
-returns table(id uuid,from_handle text,to_handle text,text text,photo_url text,is_read boolean,created_at timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_peer text:=lower(replace(trim(p_with_handle),'@',''));
-begin v_me:=public.mxit_session_handle(p_token);
- if exists(select 1 from public.mxit_blocks where (blocker_handle=v_me and blocked_handle=v_peer) or (blocker_handle=v_peer and blocked_handle=v_me)) then raise exception 'This contact is blocked'; end if;
- update public.mxit_messages set is_read=true where from_handle=v_peer and to_handle=v_me and not is_read;
- return query select m.id,m.from_handle,m.to_handle,m.text,m.photo_url,m.is_read,m.created_at from (
-   select * from public.mxit_messages where (from_handle=v_me and to_handle=v_peer) or (from_handle=v_peer and to_handle=v_me) order by created_at desc limit 100
- ) m order by m.created_at asc;
-end; $$;
-
-create or replace function public.mxit_rooms_list(p_token text)
-returns table(id uuid,name text,topic text,owner_handle text,online_count bigint)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- return query select r.id,r.name,r.topic,r.owner_handle,(select count(*) from public.mxit_room_members rm join public.mxit_users u on u.handle=rm.handle where rm.room_id=r.id and rm.last_seen>now()-interval '5 minutes' and u.status<>'Offline')
- from public.mxit_rooms r order by r.name;
-end; $$;
-
-create or replace function public.mxit_room_join(p_token text,p_room_id uuid)
-returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- if not exists(select 1 from public.mxit_rooms where id=p_room_id) then raise exception 'Room not found'; end if;
- insert into public.mxit_room_members(room_id,handle,last_seen) values(p_room_id,v_me,now()) on conflict(room_id,handle) do update set last_seen=now(); return true;
-end; $$;
-
-create or replace function public.mxit_room_leave(p_token text,p_room_id uuid)
-returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token); delete from public.mxit_room_members where room_id=p_room_id and handle=v_me; return true; end; $$;
-
-create or replace function public.mxit_room_create(p_token text,p_name text,p_topic text)
-returns public.mxit_rooms language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_room public.mxit_rooms;
-begin v_me:=public.mxit_session_handle(p_token);
- if length(trim(coalesce(p_name,'')))<3 then raise exception 'Room name must be at least 3 characters'; end if;
- insert into public.mxit_rooms(name,topic,owner_handle) values(trim(p_name),coalesce(trim(p_topic),''),v_me) returning * into v_room;
- insert into public.mxit_room_members(room_id,handle) values(v_room.id,v_me); return v_room;
-end; $$;
-
-create or replace function public.mxit_room_thread(p_token text,p_room_id uuid)
-returns table(id uuid,room_id uuid,from_handle text,text text,created_at timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- if not exists(select 1 from public.mxit_room_members where room_id=p_room_id and handle=v_me) then raise exception 'Join this room first'; end if;
- update public.mxit_room_members set last_seen=now() where room_id=p_room_id and handle=v_me;
- return query select m.id,m.room_id,m.from_handle,m.text,m.created_at from (select * from public.mxit_room_messages where room_id=p_room_id order by created_at desc limit 50) m order by m.created_at asc;
-end; $$;
-
-create or replace function public.mxit_room_send(p_token text,p_room_id uuid,p_text text)
-returns public.mxit_room_messages language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_msg public.mxit_room_messages;
-begin v_me:=public.mxit_session_handle(p_token);
- if length(trim(coalesce(p_text,'')))=0 then raise exception 'Type a message first'; end if;
- if not exists(select 1 from public.mxit_room_members where room_id=p_room_id and handle=v_me) then raise exception 'Join this room first'; end if;
- insert into public.mxit_room_messages(room_id,from_handle,text) values(p_room_id,v_me,trim(p_text)) returning * into v_msg; return v_msg;
-end; $$;
-
-create or replace function public.mxit_tradepost_list(p_token text)
-returns table(id uuid,seller_handle text,title text,price numeric,description text,photo_url text,city text,created_at timestamptz)
-language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text;
-begin v_me:=public.mxit_session_handle(p_token);
- return query select t.id,t.seller_handle,t.title,t.price,t.description,t.photo_url,t.city,t.created_at from public.mxit_tradepost t order by t.created_at desc limit 100;
-end; $$;
-
-create or replace function public.mxit_tradepost_add(p_token text,p_title text,p_price numeric,p_description text,p_photo_url text,p_city text)
-returns public.mxit_tradepost language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-declare v_me text; v_item public.mxit_tradepost;
-begin v_me:=public.mxit_session_handle(p_token);
- if length(trim(coalesce(p_title,'')))<2 then raise exception 'Enter an item title'; end if;
- if p_price is null or p_price<0 then raise exception 'Enter a valid price'; end if;
- insert into public.mxit_tradepost(seller_handle,title,price,description,photo_url,city) values(v_me,trim(p_title),p_price,coalesce(p_description,''),nullif(p_photo_url,''),nullif(trim(p_city),'')) returning * into v_item; return v_item;
-end; $$;
-
--- Broadcast only message IDs. Private message text is fetched via mxit_thread after the recipient's token is checked.
-create or replace function public.mxit_broadcast_direct_message()
-returns trigger language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-begin
-  begin perform realtime.send(jsonb_build_object('message_id',new.id,'from_handle',new.from_handle),'new_message','mxit-chat-'||new.to_handle,false);
-  exception when others then raise warning 'MXit realtime broadcast unavailable: %',sqlerrm; end;
-  return new;
-end; $$;
-drop trigger if exists mxit_direct_message_broadcast on public.mxit_messages;
-create trigger mxit_direct_message_broadcast after insert on public.mxit_messages for each row execute function public.mxit_broadcast_direct_message();
-
-create or replace function public.mxit_broadcast_room_message()
-returns trigger language plpgsql security definer set search_path=public,extensions,pg_temp as $$
-begin
-  begin perform realtime.send(jsonb_build_object('message_id',new.id,'room_id',new.room_id),'new_room_message','mxit-room-'||new.room_id::text,false);
-  exception when others then raise warning 'MXit room realtime broadcast unavailable: %',sqlerrm; end;
-  return new;
-end; $$;
-drop trigger if exists mxit_room_message_broadcast on public.mxit_room_messages;
-create trigger mxit_room_message_broadcast after insert on public.mxit_room_messages for each row execute function public.mxit_broadcast_room_message();
-
--- Public MXit media bucket (images only, max 5 MB). Message and Tradepost records remain token-checked RPC-only.
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('mxit-media','mxit-media',true,5242880,array['image/jpeg','image/png','image/webp'])
-on conflict(id) do update set public=true,file_size_limit=5242880,allowed_mime_types=array['image/jpeg','image/png','image/webp'];
-drop policy if exists "MXit media public read" on storage.objects;
-create policy "MXit media public read" on storage.objects for select to anon,authenticated using(bucket_id='mxit-media');
-drop policy if exists "MXit media image upload" on storage.objects;
-create policy "MXit media image upload" on storage.objects for insert to anon,authenticated with check(bucket_id='mxit-media' and name ~ '^[a-z0-9_]{3,20}/[A-Za-z0-9._-]+$');
-
--- Internal bearer-token helpers must never be callable directly by browser roles.
-revoke all on function public.mxit_session_handle(text) from public,anon,authenticated;
-revoke all on function public.mxit_make_session(text) from public,anon,authenticated;
-
--- RPC permissions. Private table RLS remains closed to direct browser queries.
-revoke all on function public.mxit_auto_login(text,text,text,text,text) from public,anon;
-revoke all on function public.mxit_auto_login(text,text,text,text) from public,anon;
-grant execute on function public.mxit_auto_login(text,text,text,text) to authenticated;
-grant execute on function public.mxit_me(text) to anon,authenticated;
-grant execute on function public.mxit_wallet_change(text,integer,text,text) to anon,authenticated;
-grant execute on function public.mxit_heartbeat(text) to anon,authenticated;
-grant execute on function public.mxit_profile_update(text,text,text,text) to anon,authenticated;
-grant execute on function public.mxit_search_users(text,text) to anon,authenticated;
-grant execute on function public.mxit_send_invite(text,text) to anon,authenticated;
-grant execute on function public.mxit_contacts_list(text) to anon,authenticated;
-grant execute on function public.mxit_recent_chats(text) to anon,authenticated;
-grant execute on function public.mxit_invites_list(text) to anon,authenticated;
-grant execute on function public.mxit_invite_respond(text,uuid,text) to anon,authenticated;
-grant execute on function public.mxit_block_contact(text,text) to anon,authenticated;
-grant execute on function public.mxit_send_message(text,text,text,text) to anon,authenticated;
-grant execute on function public.mxit_thread(text,text) to anon,authenticated;
-grant execute on function public.mxit_rooms_list(text) to anon,authenticated;
-grant execute on function public.mxit_room_join(text,uuid) to anon,authenticated;
-grant execute on function public.mxit_room_leave(text,uuid) to anon,authenticated;
-grant execute on function public.mxit_room_create(text,text,text) to anon,authenticated;
-grant execute on function public.mxit_room_thread(text,uuid) to anon,authenticated;
-grant execute on function public.mxit_room_send(text,uuid,text) to anon,authenticated;
-grant execute on function public.mxit_tradepost_list(text) to anon,authenticated;
-grant execute on function public.mxit_tradepost_add(text,text,numeric,text,text,text) to anon,authenticated;
-
-*/
-
 // Copyright (c) 2026 Dré Van Wyk - All Rights Reserved.
 // SIM WORTH - Proprietary Software.
 // Unauthorized copying, forking, or redistribution is prohibited.
@@ -942,571 +435,6 @@ if (Cap?.isNativePlatform?.() && FS) {
   );
 }
 
-// ===== MXIT 6/7 — uses the already-authenticated $IM Worth identity; no separate MXit credentials =====
-const MXIT_AVATARS = ["🙂","😎","🐸","🐱","🐶","💀","🌸","⚽"];
-const MXIT_BOTS = [
-  {handle:"joe_banker_bot",display_name:"Joe Banker",avatar:"💰",status:"Online - Your money teacher",botType:"joe",bot:true},
-  {handle:"dr_math_bot",display_name:"Dr Math",avatar:"📐",status:"Online - Maths help",botType:"math",bot:true},
-  {handle:"mxit_news_bot",display_name:"MXit News",avatar:"📰",status:"Online - Headlines",botType:"news",bot:true}
-];
-const MXIT_NEWS_HEADLINES = [
-  "📰 MXit News: Bafana Bafana win 2-1 bro!",
-  "📰 MXit News: Petrol price drops R1 bro - fill up bro!",
-  "📰 MXit News: $IM Worth hits 1000 users bro!",
-  "📰 MXit News: Weather Bloem: Sunny 28°C bro",
-  "📰 MXit News: Type NEWS for latest bro"
-];
-// TODO: Connect MXit News to a real news API. These are demo headlines only.
-const MXIT_SKINS = [
-  {id:"classic",name:"Classic Blue",price:0,header:"#003366",background:"#E6E6E6",text:"#111111"},
-  {id:"pink",name:"Pink Girl",price:50,header:"#FF1493",background:"#FFE4E1",text:"#31131f"},
-  {id:"rasta",name:"Green Rasta",price:50,header:"#006400",background:"#E0FFE0",text:"#102610"},
-  {id:"blackGold",name:"Black Gold",price:100,header:"#000000",background:"#1A1A1A",text:"#D4AF37"},
-  {id:"red",name:"Red Hot",price:50,header:"#8B0000",background:"#FFE0E0",text:"#300000"}
-];
-const MXIT_SONGS = ["Amapiano Hit 1","Kwaito Classic","Gospel Joy","Hip Hop Beat","House Groove"];
-
-// Tiny recursive-descent arithmetic parser. It never calls eval() and rejects all non-maths input.
-function mxitSolveMath(raw:string):string|null {
-  const input=String(raw||"").trim().toLowerCase().replace(/,/g,"");
-  if(!input || input.length>100) return null;
-  const percentOf=input.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*of\s*(.+)$/);
-  if(percentOf){
-    const base=mxitSolveMath(percentOf[2]);
-    if(base===null)return null;
-    const value=Number(percentOf[1])/100*Number(base.split("=").pop());
-    return Number.isFinite(value)?String(Number(value.toFixed(8))):null;
-  }
-  let source=input.replace(/×/g,"*").replace(/÷/g,"/").replace(/\b(solve|calculate|what is)\b/g,"").trim();
-  source=source.replace(/sqrt\s+(\d+(?:\.\d+)?)/g,"sqrt($1)").replace(/\bx\b/g,"*");
-  const tokens:string[]=[];
-  const re=/\s*(sqrt|(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/%^])\s*/gy;
-  let pos=0;
-  while(pos<source.length){re.lastIndex=pos;const m=re.exec(source);if(!m)return null;tokens.push(m[1]);pos=re.lastIndex;if(tokens.length>80)return null;}
-  if(!tokens.length)return null;
-  let i=0;
-  const primary=():number=>{
-    const t=tokens[i++];
-    if(t==="sqrt"){const v=unary();if(v<0)throw new Error("sqrt");return Math.sqrt(v);}
-    if(t==="("){const v=expression();if(tokens[i++]!==")")throw new Error("paren");return v;}
-    if(t===undefined || !/^\d+(?:\.\d*)?$|^\.\d+$/.test(t))throw new Error("number");
-    let v=Number(t);if(tokens[i]==="%"){i++;v/=100;}return v;
-  };
-  const unary=():number=>{if(tokens[i]==="+"){i++;return unary();}if(tokens[i]==="-"){i++;return -unary();}return power();};
-  const power=():number=>{let v=primary();if(tokens[i]==="^"){i++;v=Math.pow(v,unary());}return v;};
-  const term=():number=>{let v=unary();while(tokens[i]==="*"||tokens[i]==="/"||tokens[i]==="%"){const op=tokens[i++];const r=unary();if((op==="/"||op==="%")&&r===0)throw new Error("zero");v=op==="*"?v*r:op==="/"?v/r:v%r;}return v;};
-  const expression=():number=>{let v=term();while(tokens[i]==="+"||tokens[i]==="-"){const op=tokens[i++];const r=term();v=op==="+"?v+r:v-r;}return v;};
-  try{const value=expression();if(i!==tokens.length||!Number.isFinite(value))return null;return String(Number(value.toFixed(8)));}catch{return null;}
-}
-type MxitProfile = { handle:string; display_name:string; avatar:string; status:string; email?:string|null; last_seen?:string|null };
-type SimPageChatEngineProps = {
-  worthHandle:string; worthEmail:string; worthDisplayName?:string; worthAvatar?:string;
-  onWorthProfileUpdate?:(displayName:string,avatar:string)=>Promise<void>;
-  legacyOffersReceived:any[]; legacyOffersSent:any[]; legacyConversations:string[]; legacyOffers:any[]; legacyMessages:any[]; legacyProfiles:any[];
-  onOpenLegacyChat:(handle:string)=>void; onDeleteLegacyChat:(handle:string)=>Promise<any>; onDeleteLegacyOffer:(id:string)=>Promise<any>;
-  bluetoothEnabled:boolean; bluetoothScanning:boolean; nearbyUsers:any[]; offlineQueue:any[];
-  onBluetoothToggle:()=>void; onBluetoothRescan:()=>void; onAddManualBTUser:()=>void; onBluetoothPair:(u:any)=>void; onBluetoothChat:(u:any)=>void;
-  inviteOpen:boolean; onInviteToggle:()=>void; inviteSelected:string[]; onInvitePick:(h:string)=>void; onSendInvites:()=>void; apkDownloadLink:string;
-  onRefresh:()=>Promise<any> | void;
-};
-function SimPageChatEngine({ worthHandle, worthEmail, worthDisplayName="", worthAvatar="", onWorthProfileUpdate,
-  legacyOffersReceived=[], legacyOffersSent=[], legacyConversations=[], legacyOffers=[], legacyMessages=[], legacyProfiles=[],
-  onOpenLegacyChat, onDeleteLegacyChat, onDeleteLegacyOffer, bluetoothEnabled, bluetoothScanning, nearbyUsers=[], offlineQueue=[],
-  onBluetoothToggle, onBluetoothRescan, onAddManualBTUser, onBluetoothPair, onBluetoothChat,
-  inviteOpen, onInviteToggle, inviteSelected=[], onInvitePick, onSendInvites, apkDownloadLink, onRefresh
-}: SimPageChatEngineProps) {
-  const cleanWorthHandle=String(worthHandle||"").replace(/^@/,"").trim().toLowerCase();
-  const defaultProfileName=worthDisplayName?.trim()||cleanWorthHandle;
-  const [token,setToken]=useState("");
-  const [me,setMe]=useState<MxitProfile>(()=>({handle:cleanWorthHandle,display_name:defaultProfileName,avatar:worthAvatar||MXIT_AVATARS[0],status:"Online",email:worthEmail||null}));
-  const [page,setPage]=useState("chats");
-  const [notice,setNotice]=useState("");
-  const [working,setWorking]=useState(false);
-  const [contacts,setContacts]=useState<any[]>([]);
-  const [recentChats,setRecentChats]=useState<any[]>([]);
-  const [invites,setInvites]=useState<any[]>([]);
-  const [searchValue,setSearchValue]=useState("");
-  const [searchResults,setSearchResults]=useState<any[]>([]);
-  const [chatPeer,setChatPeer]=useState<any>(null);
-  const [messages,setMessages]=useState<any[]>([]);
-  const [draft,setDraft]=useState("");
-  const [chatPhoto,setChatPhoto]=useState<File|null>(null);
-  const [smileOpen,setSmileOpen]=useState(false);
-  const [typing,setTyping]=useState(false);
-  const [rooms,setRooms]=useState<any[]>([]);
-  const [activeRoom,setActiveRoom]=useState<any>(null);
-  const [roomMessages,setRoomMessages]=useState<any[]>([]);
-  const [roomDraft,setRoomDraft]=useState("");
-  const [newRoomName,setNewRoomName]=useState("");
-  const [newRoomTopic,setNewRoomTopic]=useState("");
-  const [tradeItems,setTradeItems]=useState<any[]>([]);
-  const [selectedTrade,setSelectedTrade]=useState<any>(null);
-  const [tradeTitle,setTradeTitle]=useState("");
-  const [tradePrice,setTradePrice]=useState("");
-  const [tradeDescription,setTradeDescription]=useState("");
-  const [tradeCity,setTradeCity]=useState("");
-  const [tradePhoto,setTradePhoto]=useState<File|null>(null);
-  const [profileName,setProfileName]=useState(defaultProfileName);
-  const [profileAvatar,setProfileAvatar]=useState(worthAvatar||MXIT_AVATARS[0]);
-  const [profileStatus,setProfileStatus]=useState("Online");
-  const [mxitSound,setMxitSound]=useState(true);
-  const [mxitVibrate,setMxitVibrate]=useState(false);
-  const [chatListRef,setChatListRef]=useState<HTMLDivElement|null>(null);
-  const typingChannelRef=useRef<any>(null);
-  const [selectedContactMenu,setSelectedContactMenu]=useState<string|null>(null);
-  const [moolaBalance,setMoolaBalance]=useState(100);
-  const [showMoolaShop,setShowMoolaShop]=useState(false);
-  const [mxitSkin,setMxitSkin]=useState("classic");
-  const [ownedSkins,setOwnedSkins]=useState<string[]>(["classic"]);
-  const [ownedSongs,setOwnedSongs]=useState<string[]>([]);
-  const [ownedGames,setOwnedGames]=useState<string[]>(["memory"]);
-  const [botChats,setBotChats]=useState<Record<string,any[]>>({});
-  const activeBotHandleRef=useRef<string|null>(null);
-  const [gameName,setGameName]=useState("");
-  const [snakeBody,setSnakeBody]=useState<number[]>([44,43,42]);
-  const [snakeFood,setSnakeFood]=useState(67);
-  const [snakeDirection,setSnakeDirection]=useState("right");
-  const [snakeScore,setSnakeScore]=useState(0);
-  const [snakeOver,setSnakeOver]=useState(false);
-  const [tetrisX,setTetrisX]=useState(3);
-  const [tetrisY,setTetrisY]=useState(0);
-  const [tetrisScore,setTetrisScore]=useState(0);
-  const [memoryFlipped,setMemoryFlipped]=useState<number[]>([]);
-  const [memoryMatched,setMemoryMatched]=useState<number[]>([]);
-  const [memoryCards,setMemoryCards]=useState(["💰","🎵","⚽","🎮","💰","🎵","⚽","🎮"]);
-  const musicAudioRef=useRef<any>(null);
-  const snakeCanvasRef=useRef<HTMLCanvasElement|null>(null);
-
-  const rpc = async (name:string,args:any={}) => {
-    const {data,error}=await supabase.rpc(name,args);
-    if(error) throw new Error(error.message || "$IM chat server error");
-    return data;
-  };
-  const tokenArgs = {p_token:token};
-  const setError = (e:any) => setNotice(e?.message || String(e) || "Something went wrong bro");
-  const playMxitBeep = () => {
-    try {
-      if(localStorage.getItem("mxit_sound")==="0") return;
-      const audio=new Audio("/sounds/notif.mp3"); audio.volume=0.45; void audio.play().catch(()=>{});
-      if(localStorage.getItem("mxit_vibrate")==="1" && "vibrate" in navigator) navigator.vibrate(90);
-    } catch {}
-  };
-  const refreshContacts = async () => {
-    if(!token) return;
-    const [c,r,i]=await Promise.all([rpc("mxit_contacts_list",tokenArgs),rpc("mxit_recent_chats",tokenArgs),rpc("mxit_invites_list",tokenArgs)]);
-    setContacts(Array.isArray(c)?c:[]); setRecentChats(Array.isArray(r)?r:[]); setInvites(Array.isArray(i)?i:[]);
-  };
-  const refreshRooms = async () => { if(!token)return; const r=await rpc("mxit_rooms_list",tokenArgs); setRooms(Array.isArray(r)?r:[]); };
-  const refreshTrade = async () => { if(!token)return; const r=await rpc("mxit_tradepost_list",tokenArgs); setTradeItems(Array.isArray(r)?r:[]); };
-  const loadThread = async (peerHandle:string) => {
-    if(!token || !peerHandle)return;
-    const r=await rpc("mxit_thread",{p_token:token,p_with_handle:peerHandle});
-    setMessages(Array.isArray(r)?r:[]);
-    void refreshContacts().catch(()=>{});
-  };
-  const loadRoomThread = async (roomId:string) => {
-    if(!token || !roomId)return;
-    const r=await rpc("mxit_room_thread",{p_token:token,p_room_id:roomId});
-    setRoomMessages(Array.isArray(r)?r:[]);
-  };
-  const walletChange=async(delta:number,item:string,skin?:string)=>{
-    if(!token){
-      const next=moolaBalance+delta;if(next<0)throw new Error("Not enough Moola bro - Buy Moola first");
-      setMoolaBalance(next);localStorage.setItem("mxit_moola",String(next));if(skin){setMxitSkin(skin);localStorage.setItem("mxit_skin",skin);}return next;
-    }
-    const result=await rpc("mxit_wallet_change",{p_token:token,p_delta:delta,p_item:item,p_skin:skin||null});
-    const next=Math.max(0,Number(result?.moola_balance??moolaBalance+delta));
-    setMoolaBalance(next);localStorage.setItem("mxit_moola",String(next));
-    if(skin){setMxitSkin(skin);localStorage.setItem("mxit_skin",skin);}
-    return next;
-  };
-  const spendMoola=async(amount:number,item:string)=>{
-    if(moolaBalance<amount){setNotice("Not enough Moola bro - Buy Moola first");setShowMoolaShop(true);return false;}
-    try{await walletChange(-amount,item);return true;}catch(e:any){setNotice(e?.message||"Moola purchase failed");if(String(e?.message||"").toLowerCase().includes("not enough"))setShowMoolaShop(true);return false;}
-  };
-  const buyDemoMoola=async(amount:number)=>{
-    try{
-      // TODO: Connect to Peach Payments API for real Moola purchase.
-      await walletChange(amount,"Demo Moola +"+amount);
-      setShowMoolaShop(false);setNotice(`Demo: +${amount} Moola added bro - Peach payment coming soon`);
-    }catch(e:any){setNotice(e?.message||"Could not add Moola");}
-  };
-  const appendBotMessages=(handle:string,items:any[])=>{
-    setBotChats(prev=>{
-      const next={...prev,[handle]:[...(prev[handle]||[]),...items]};
-      try{localStorage.setItem("mxit_bot_chats",JSON.stringify(next));}catch{}
-      return next;
-    });
-    if(activeBotHandleRef.current===handle)setMessages(prev=>[...prev,...items]);
-  };
-  const makeBotMessage=(handle:string,text:string)=>({id:`${handle}_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,from_handle:handle,to_handle:me.handle,text,created_at:new Date().toISOString(),is_read:true});
-  const joeReply=(raw:string)=>{
-    const t=raw.toLowerCase();
-    if(t.includes("save")||t.includes("saving"))return "Joe: Save R10 a day bro = R3650 a year bro. Put it in $IM Worth Banc, not under your mattress bro. Want a savings plan? Type PLAN bro.";
-    if(t.includes("plan"))return "Joe: PLAN: 1) Earn, 2) Save 20% first, 3) Spend rest. If you earn R1000, save R200 first bro. Type BUDGET bro for a budget.";
-    if(t.includes("budget"))return "Joe: BUDGET: Rent 30%, Food 30%, Save 20%, Fun 20%. Write it down bro. Type DEBT bro if you owe someone.";
-    if(t.includes("debt")||t.includes("owe"))return "Joe: DEBT: Pay highest interest first bro. Never borrow to pay borrow bro. Type LOAN bro.";
-    if(t.includes("loan"))return "Joe: LOAN: Only borrow if you can pay back in 30 days bro. Check $IM Worth Banc for safe loans, NOT loan sharks bro.";
-    if(t.includes("invest")||t.includes("worth"))return "Joe: WORTH: $IM Worth = your worth grows bro. Buy low, sell high, hold bro. Type MOOLA bro for Moola.";
-    if(t.includes("moola"))return "Joe: MOOLA: Buy Moola with airtime / Peach bro, use it for Skins + Games + Music here bro. Tap Buy Moola + at top bro.";
-    if(/\b(hi|hello|hey)\b/.test(t))return "Joe: Hey bro! I'm Joe Banker, your money teacher bro. Type SAVE, BUDGET, DEBT, LOAN, or MOOLA bro and I'll teach you bro.";
-    return "Joe: Good question bro! Type SAVE / BUDGET / DEBT / LOAN / MOOLA / PLAN bro and I'll help bro.";
-  };
-  const mathReply=(raw:string)=>{
-    const t=raw.trim().toLowerCase();
-    const tableMatch=t.match(/^table\s*(\d{1,2})?$/);
-    if(tableMatch){const n=Math.max(1,Math.min(20,Number(tableMatch[1]||2)));return `Dr Math: ${n}x Table: `+Array.from({length:10},(_,i)=>n*(i+1)).join(",")+" bro. Try another sum bro.";}
-    if(t.includes("help")||t==="hi")return "Dr Math: Hi bro! Send me a sum like 12*5 or 100/4 and I'll solve it bro. Or type TABLE bro for times tables.";
-    const answer=mxitSolveMath(raw);
-    if(answer!==null)return `Dr Math: ${raw.trim()} = ${answer} bro. Easy bro! Try another bro.`;
-    if(/[0-9]/.test(raw)||/[+*/^()%]/.test(raw))return "Dr Math: Hmm bro, I can't solve that one bro, try 12+8 bro";
-    return "Dr Math: Send me a sum bro, e.g. 15+27 bro, I'll solve it bro.";
-  };
-  const sendBotMessage=()=>{
-    if(!chatPeer?.botType||!draft.trim())return;
-    const handle=chatPeer.handle;const text=draft.trim();
-    const mine={id:`me_${Date.now()}`,from_handle:me.handle,to_handle:handle,text,created_at:new Date().toISOString(),is_read:true};
-    appendBotMessages(handle,[mine]);setDraft("");
-    window.setTimeout(()=>{
-      let reply="";
-      if(chatPeer.botType==="joe")reply=joeReply(text);
-      else if(chatPeer.botType==="math")reply=mathReply(text);
-      else if(chatPeer.botType==="news"){
-        if(text.toLowerCase()==="news"){appendBotMessages(handle,MXIT_NEWS_HEADLINES.map(line=>makeBotMessage(handle,line)));return;}
-        reply="📰 MXit News: Type NEWS for the latest demo headlines bro";
-      }
-      appendBotMessages(handle,[makeBotMessage(handle,reply)]);
-    },800);
-  };
-  const openJoe=()=>openChat(MXIT_BOTS[0]);
-  const openBotNews=()=>openChat(MXIT_BOTS[2]);
-  const saveOwned=(key:string,values:string[])=>{try{localStorage.setItem(key,JSON.stringify(values));}catch{}};
-  const activateSkin=async(skin:any)=>{
-    if(!ownedSkins.includes(skin.id)){
-      const ok=await spendMoola(skin.price,`MXit skin: ${skin.name}`);if(!ok)return;
-      const next=[...ownedSkins,skin.id];setOwnedSkins(next);saveOwned("mxit_owned_skins",next);
-    }
-    try{await walletChange(0,"Use skin: "+skin.name,skin.id);}catch(e:any){setNotice(e?.message||"Skin could not be saved to MXit profile");}
-    setMxitSkin(skin.id);localStorage.setItem("mxit_skin",skin.id);setNotice(`${skin.name} skin applied bro`);
-  };
-  const openMiniGame=(name:string)=>{
-    setGameName(name);
-    if(name==="Snake"){setSnakeBody([44,43,42]);setSnakeFood(67);setSnakeDirection("right");setSnakeScore(0);setSnakeOver(false);}
-    if(name==="Tetris"){setTetrisX(3);setTetrisY(0);setTetrisScore(0);}
-    if(name==="Memory Match"){setMemoryCards(["💰","🎵","⚽","🎮","💰","🎵","⚽","🎮"].sort(()=>Math.random()-.5));setMemoryFlipped([]);setMemoryMatched([]);}
-    setPage("game");
-  };
-
-  useEffect(()=>{
-    try {
-      const localBalance=localStorage.getItem("mxit_moola");
-      if(localBalance!==null && Number.isFinite(Number(localBalance)))setMoolaBalance(Math.max(0,Number(localBalance)));
-      const localSkin=localStorage.getItem("mxit_skin");if(localSkin)setMxitSkin(localSkin);
-      const skins=JSON.parse(localStorage.getItem("mxit_owned_skins")||"[\"classic\"]");if(Array.isArray(skins))setOwnedSkins(Array.from(new Set(["classic",...skins])));
-      const songs=JSON.parse(localStorage.getItem("mxit_owned_songs")||"[]");if(Array.isArray(songs))setOwnedSongs(songs);
-      const games=JSON.parse(localStorage.getItem("mxit_owned_games")||"[\"memory\"]");if(Array.isArray(games))setOwnedGames(Array.from(new Set(["memory",...games])));
-      const bots=JSON.parse(localStorage.getItem("mxit_bot_chats")||"{}");if(bots&&typeof bots==="object")setBotChats(bots);
-    } catch {}
-  },[]);
-
-  useEffect(()=>{
-    let alive=true;
-    setMxitSound(localStorage.getItem("mxit_sound")!=="0");
-    setMxitVibrate(localStorage.getItem("mxit_vibrate")==="1");
-    // Render Contacts immediately. Create/link the MXit profile and session silently in the background.
-    (async()=>{
-      try {
-        const {data:authData,error:authError}=await supabase.auth.getUser();
-        if(authError)throw authError;
-        if(!authData.user)throw new Error("Sign in to $IM Worth first");
-        const {data,error}=await supabase.rpc("mxit_auto_login",{
-          p_handle:cleanWorthHandle,
-          p_email:worthEmail.trim().toLowerCase(),
-          p_display_name:defaultProfileName||cleanWorthHandle,
-          p_avatar:worthAvatar||MXIT_AVATARS[0]
-        });
-        if(error)throw error;
-        if(!alive)return;
-        const nextToken=String(data?.token||"");
-        const user=data?.user as MxitProfile|undefined;
-        if(!nextToken||!user?.handle)throw new Error("Could not connect to your $IM chat account");
-        localStorage.setItem("sim_mxit_session",nextToken);
-        const serverBalance=Number((user as any).moola_balance);
-        const initialBalance=Number.isFinite(serverBalance)?Math.max(0,serverBalance):Math.max(0,Number(localStorage.getItem("mxit_moola")||100));
-        setMoolaBalance(initialBalance);localStorage.setItem("mxit_moola",String(initialBalance));
-        const serverSkin=String((user as any).mxit_skin||localStorage.getItem("mxit_skin")||"classic");
-        setMxitSkin(serverSkin);localStorage.setItem("mxit_skin",serverSkin);
-        setToken(nextToken);setMe(user);setProfileName(user.display_name||defaultProfileName);setProfileAvatar(user.avatar||MXIT_AVATARS[0]);setProfileStatus(user.status||"Online");
-      } catch(e:any) {
-        console.log("MXit auto-link failed",e);
-        if(alive)setNotice(e?.message||"$IM chat is temporarily unavailable. Your $IM Worth login is still active.");
-      }
-    })();
-    return ()=>{alive=false;};
-  },[cleanWorthHandle,worthEmail,defaultProfileName,worthAvatar]);
-
-  useEffect(()=>{
-    if(!token || !me)return;
-    void Promise.all([refreshContacts(),refreshRooms(),refreshTrade()]).catch(setError);
-    const tick=window.setInterval(()=>{void rpc("mxit_heartbeat",tokenArgs).catch(()=>{});},60000);
-    return ()=>window.clearInterval(tick);
-  },[token,me?.handle]);
-
-  // Incoming message sound is triggered ONLY by a Realtime INSERT broadcast, never by loading history.
-  useEffect(()=>{
-    if(!token || !me)return;
-    const channel=supabase.channel("mxit-chat-"+me.handle,{config:{broadcast:{self:false}}})
-      .on("broadcast",{event:"new_message"},async({payload}:any)=>{
-        if(!payload?.message_id)return;
-        playMxitBeep();
-        if(chatPeer?.handle && (payload.from_handle===chatPeer.handle || page==="chat")) {
-          try{await loadThread(chatPeer.handle);}catch{}
-        }
-        try{await refreshContacts();}catch{}
-      })
-      .on("broadcast",{event:"typing"},({payload}:any)=>{
-        if(payload?.from_handle && payload.from_handle!==me.handle && payload.from_handle===chatPeer?.handle){
-          setTyping(true); window.setTimeout(()=>setTyping(false),1800);
-        }
-      }).subscribe();
-    return ()=>{try{supabase.removeChannel(channel);}catch{}};
-  },[token,me?.handle,chatPeer?.handle,page,mxitSound,mxitVibrate]);
-
-  useEffect(()=>{
-    if(!token || !me || page!=="chat" || !chatPeer?.handle || chatPeer.botType)return;
-    const channel=supabase.channel("mxit-chat-"+chatPeer.handle,{config:{broadcast:{self:false}}}).subscribe();
-    typingChannelRef.current=channel;
-    return ()=>{typingChannelRef.current=null;try{supabase.removeChannel(channel);}catch{}};
-  },[token,me?.handle,chatPeer?.handle,page]);
-
-  useEffect(()=>{
-    if(!token || !activeRoom?.id || page!=="room")return;
-    const channel=supabase.channel("mxit-room-"+activeRoom.id,{config:{broadcast:{self:false}}})
-      .on("broadcast",{event:"new_room_message"},async({payload}:any)=>{
-        if(!payload?.message_id)return;
-        playMxitBeep(); try{await loadRoomThread(activeRoom.id);}catch{}
-      }).subscribe();
-    return ()=>{try{supabase.removeChannel(channel);}catch{}};
-  },[token,activeRoom?.id,page,mxitSound,mxitVibrate]);
-
-  useEffect(()=>{if(page!=="game"||gameName!=="Snake"||snakeOver)return;const timer=window.setInterval(()=>{
-    setSnakeBody(prev=>{
-      const head=prev[0];const delta=snakeDirection==="up"?-10:snakeDirection==="down"?10:snakeDirection==="left"?-1:1;
-      const next=head+delta;
-      if(next<0||next>=100||(snakeDirection==="left"&&head%10===0)||(snakeDirection==="right"&&head%10===9)||prev.includes(next)){setSnakeOver(true);return prev;}
-      const ate=next===snakeFood;const body=[next,...prev.slice(0,ate?prev.length:prev.length-1)];
-      if(ate){setSnakeScore(v=>v+1);setSnakeFood(f=>{let n=Math.floor(Math.random()*100);while(body.includes(n))n=(n+1)%100;return n;});}
-      return body;
-    });
-  },350);return()=>window.clearInterval(timer);},[page,gameName,snakeOver,snakeDirection,snakeFood]);
-  useEffect(()=>{if(page!=="game"||gameName!=="Tetris")return;const timer=window.setInterval(()=>setTetrisY(y=>{if(y>=10){setTetrisScore(s=>s+1);setTetrisX(Math.floor(Math.random()*7));return 0;}return y+1;}),550);return()=>window.clearInterval(timer);},[page,gameName]);
-  useEffect(()=>{
-    if(page!=="game"||gameName!=="Snake"||!snakeCanvasRef.current)return;
-    const canvas=snakeCanvasRef.current;const ctx=canvas.getContext("2d");if(!ctx)return;
-    const cell=canvas.width/10;ctx.fillStyle="#edf5e8";ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.strokeStyle="#d4dfd0";ctx.lineWidth=1;for(let i=0;i<=10;i++){ctx.beginPath();ctx.moveTo(i*cell,0);ctx.lineTo(i*cell,canvas.height);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*cell);ctx.lineTo(canvas.width,i*cell);ctx.stroke();}
-    ctx.fillStyle="#d22";ctx.fillRect((snakeFood%10)*cell+2,Math.floor(snakeFood/10)*cell+2,cell-4,cell-4);
-    ctx.fillStyle="#16833a";snakeBody.forEach((v,i)=>ctx.fillRect((v%10)*cell+1,Math.floor(v/10)*cell+1,cell-2,cell-2));
-  },[page,gameName,snakeBody,snakeFood]);
-  useEffect(()=>{ if(page==="chat" && chatPeer?.handle && !chatPeer.botType){ void loadThread(chatPeer.handle).catch(setError); } },[page,chatPeer?.handle,token]);
-  useEffect(()=>{ if(page==="room" && activeRoom?.id){ void loadRoomThread(activeRoom.id).catch(setError); } },[page,activeRoom?.id,token]);
-  useEffect(()=>{ if(chatListRef) chatListRef.scrollTop=chatListRef.scrollHeight; },[messages,chatListRef]);
-
-  const run=async(fn:()=>Promise<any>)=>{setNotice("");setWorking(true);try{await fn();}catch(e:any){setError(e);}finally{setWorking(false);}};
-
-  const uploadImage=async(file:File)=>{
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Choose a JPG, PNG or WebP image");
-    if(file.size>5*1024*1024)throw new Error("MXit photos must be 5 MB or smaller");
-    const safe=file.name.replace(/[^A-Za-z0-9._-]/g,"_").slice(-70)||"photo.jpg";
-    const path=`${me.handle}/${Date.now()}-${safe}`;
-    const {error}=await supabase.storage.from("mxit-media").upload(path,file,{upsert:false,contentType:file.type});
-    if(error)throw new Error("Photo upload failed: "+error.message);
-    return supabase.storage.from("mxit-media").getPublicUrl(path).data.publicUrl;
-  };
-  const openChat=(user:any,prefill="")=>{
-    setChatPeer(user);setDraft(prefill);setTyping(false);setPage("chat");
-    if(user?.botType){
-      activeBotHandleRef.current=user.handle;
-      let history=botChats[user.handle]||[];
-      if(user.botType==="news"&&history.length===0){
-        history=MXIT_NEWS_HEADLINES.map((line,i)=>({id:`news_${i}`,from_handle:user.handle,to_handle:me.handle,text:line,created_at:new Date(Date.now()+i).toISOString(),is_read:true}));
-        setBotChats(prev=>{const next={...prev,[user.handle]:history};try{localStorage.setItem("mxit_bot_chats",JSON.stringify(next));}catch{}return next;});
-      }
-      setMessages(history);
-    } else {activeBotHandleRef.current=null;setMessages([]);}
-  };
-  const sendMessage=async()=>{
-    if(!chatPeer?.handle)return;
-    if(chatPeer.botType){if(chatPhoto){setNotice("Bots accept text messages only bro");return;}sendBotMessage();return;}
-    if(!draft.trim() && !chatPhoto)return;
-    setWorking(true);setNotice("");
-    try{
-      let photoUrl=null;if(chatPhoto)photoUrl=await uploadImage(chatPhoto);
-      await rpc("mxit_send_message",{p_token:token,p_to_handle:chatPeer.handle,p_text:draft.trim(),p_photo_url:photoUrl});
-      setDraft("");setChatPhoto(null);setSmileOpen(false);await loadThread(chatPeer.handle);
-    }catch(e:any){setError(e);}finally{setWorking(false);}
-  };
-  const sendRoomMessage=async()=>{
-    if(!activeRoom?.id || !roomDraft.trim())return;
-    await run(async()=>{await rpc("mxit_room_send",{p_token:token,p_room_id:activeRoom.id,p_text:roomDraft.trim()});setRoomDraft("");await loadRoomThread(activeRoom.id);});
-  };
-  const doSearchContact=async()=>{
-    if(!searchValue.trim())throw new Error("Enter an email address or @handle");
-    const r=await rpc("mxit_search_users",{p_token:token,p_query:searchValue.trim()});setSearchResults(Array.isArray(r)?r:[]);
-    if(!r?.length)setNotice("No user found. Check the email address or @handle.");
-  };
-  const sendInvite=async(h:string)=>{await run(async()=>{await rpc("mxit_send_invite",{p_token:token,p_to_handle:h});setNotice("Invite sent to @"+h);await refreshContacts();});};
-  const respondInvite=async(id:string,action:string)=>{await run(async()=>{await rpc("mxit_invite_respond",{p_token:token,p_invite_id:id,p_action:action});await refreshContacts();});};
-  const blockUser=async(h:string)=>{
-    if(!confirm("Block @"+h+"? They will disappear from your contacts and cannot message you."))return;
-    await run(async()=>{await rpc("mxit_block_contact",{p_token:token,p_blocked_handle:h});setSelectedContactMenu(null);if(chatPeer?.handle===h){setChatPeer(null);setPage("chats");}await refreshContacts();});
-  };
-  const joinRoom=async(room:any)=>{await run(async()=>{await rpc("mxit_room_join",{p_token:token,p_room_id:room.id});setActiveRoom(room);setRoomMessages([]);setPage("room");await refreshRooms();});};
-  const leaveRoom=async()=>{if(!activeRoom?.id)return;await run(async()=>{await rpc("mxit_room_leave",{p_token:token,p_room_id:activeRoom.id});setActiveRoom(null);setPage("rooms");await refreshRooms();});};
-  const createRoom=async()=>{await run(async()=>{const r=await rpc("mxit_room_create",{p_token:token,p_name:newRoomName,p_topic:newRoomTopic});setNewRoomName("");setNewRoomTopic("");await refreshRooms();setActiveRoom(r);setPage("room");});};
-  const createTradepost=async()=>{
-    await run(async()=>{
-      let photoUrl=null;if(tradePhoto)photoUrl=await uploadImage(tradePhoto);
-      await rpc("mxit_tradepost_add",{p_token:token,p_title:tradeTitle,p_price:Number(tradePrice||0),p_description:tradeDescription,p_photo_url:photoUrl,p_city:tradeCity});
-      setTradeTitle("");setTradePrice("");setTradeDescription("");setTradeCity("");setTradePhoto(null);await refreshTrade();setPage("tradepost");setNotice("Your Tradepost item is live.");
-    });
-  };
-  const chatSeller=async(item:any)=>{
-    await run(async()=>{
-      const found=await rpc("mxit_search_users",{p_token:token,p_query:item.seller_handle});
-      const seller=Array.isArray(found)?found[0]:null;
-      if(!seller)throw new Error("Seller is no longer available");
-      openChat(seller,`Hi bro, is ${item.title} still available?`);
-    });
-  };
-  const saveProfile=async()=>{
-    await run(async()=>{
-      const updated=await rpc("mxit_profile_update",{p_token:token,p_display_name:profileName,p_avatar:profileAvatar,p_status:profileStatus});
-      setMe(updated);
-      if(onWorthProfileUpdate)await onWorthProfileUpdate(profileName,profileAvatar);
-      setNotice("MXit profile saved.");
-    });
-  };
-
-  const inputStyle:any={width:"100%",minWidth:0,boxSizing:"border-box",padding:"10px 9px",border:"1px solid #999",background:"#fff",color:"#111",borderRadius:0,fontFamily:"Arial,Verdana,sans-serif",fontSize:"13px",outline:"none"};
-  const blueButton:any={background:"#003366",color:"#fff",border:"1px solid #002244",padding:"8px 11px",fontSize:"12px",fontWeight:900,borderRadius:0,cursor:"pointer"};
-  const greyButton:any={background:"#ddd",color:"#222",border:"1px solid #aaa",padding:"8px 11px",fontSize:"12px",fontWeight:700,borderRadius:0,cursor:"pointer"};
-  const mxitTheme=MXIT_SKINS.find(x=>x.id===mxitSkin)||MXIT_SKINS[0];
-  const panel:any={background:mxitSkin==="blackGold"?"#111":"#fff",border:"1px solid #ccc",padding:"10px",color:mxitTheme.text,fontFamily:"Arial,Verdana,sans-serif",fontSize:"13px"};
-  const onlineCount=contacts.filter(c=>c.status!=="Offline").length+MXIT_BOTS.length;
-  const pageTitle=page==="chat"?(chatPeer?.display_name||chatPeer?.handle||"Chat"):page==="room"?(activeRoom?.name||"Room"):page==="tradepost"?"Tradepost":page==="more"?"More":page==="rooms"?"Chat Zones":page==="chats"?"Chats":page==="received"?"Received":page==="sent"?"Sent":"$IM";
-
-  const dotForStatus=(status:string)=>{
-    const value=String(status||"Offline").toLowerCase();
-    if(value.startsWith("online"))return "#18c943";
-    if(value.startsWith("busy")||value.startsWith("away"))return "#ff8c00";
-    return "#e02020";
-  };
-  const listRow=(user:any,showUnread=true)=><div key={user.handle} onContextMenu={e=>{if(user.bot)return;e.preventDefault();setSelectedContactMenu(user.handle);}} style={{height:52,flexShrink:0,display:"flex",alignItems:"center",gap:7,padding:"5px 8px",background:mxitSkin==="blackGold"?"#202020":"#fff",borderBottom:"1px solid #ccc",fontFamily:"Arial,Verdana,sans-serif",cursor:"pointer",minWidth:0,position:"relative",color:mxitTheme.text}}>
-    <span aria-label={user.status||"Offline"} title={user.status||"Offline"} style={{width:11,height:11,flexShrink:0,borderRadius:"50%",background:dotForStatus(user.status),boxShadow:"0 0 2px rgba(0,0,0,.35)"}}/>
-    <div onClick={()=>openChat(user)} style={{display:"flex",alignItems:"center",gap:8,flex:1,minWidth:0}}><div style={{width:32,height:32,flexShrink:0,background:"#dce6ef",border:"1px solid #9aa9b8",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,borderRadius:0,overflow:"hidden"}}>{/^https?:\/\//i.test(user.avatar||"")?<img src={user.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:(user.avatar||"🙂")}</div><div style={{minWidth:0,flex:1}}><div style={{fontSize:13,fontWeight:700,color:mxitSkin==="blackGold"?"#D4AF37":"#111",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.display_name||user.handle} {user.bot&&<span style={{fontSize:9,background:"#d8ead7",color:"#17612a",padding:"1px 4px",marginLeft:3,border:"1px solid #8cba91"}}>BOT</span>}</div><div style={{fontSize:11,color:mxitSkin==="blackGold"?"#bbb":"#777",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.status||"Offline"}</div></div></div>
-    <span style={{fontSize:10,color:mxitSkin==="blackGold"?"#bbb":"#777",whiteSpace:"nowrap"}}>{user.last_at?new Date(user.last_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}</span>
-    {showUnread && Number(user.unread_count)>0 && <span style={{width:18,height:18,background:"#336699",color:"#fff",display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:900}}>{Math.min(9,Number(user.unread_count))}</span>}
-    {!user.bot&&<button onClick={e=>{e.stopPropagation();setSelectedContactMenu(selectedContactMenu===user.handle?null:user.handle);}} style={{border:0,background:"transparent",color:mxitSkin==="blackGold"?"#D4AF37":"#444",fontSize:17,padding:"0 3px"}}>⋮</button>}
-    {selectedContactMenu===user.handle && <div style={{position:"absolute",right:8,top:42,zIndex:20,background:"#fff",border:"1px solid #777",boxShadow:"0 2px 5px #aaa",padding:5}}><button onClick={e=>{e.stopPropagation();void blockUser(user.handle);}} style={{...greyButton,color:"#900",padding:"5px 8px"}}>Block @{user.handle}</button></div>}
-  </div>;
-  const legacyAvatar=(p:any)=>p?.avatar_url||p?.avatar||"🙂";
-  const openLegacy=(handle:string)=>onOpenLegacyChat(handle);
-  const offerRow=(o:any,kind:"received"|"sent")=>{
-    const handle=kind==="received"?o.from_handle:o.to_handle;
-    const profile=legacyProfiles.find((p:any)=>p.handle===handle);
-    return <div key={o.id} style={{display:"flex",alignItems:"center",gap:7,minHeight:58,padding:"6px 7px",background:mxitSkin==="blackGold"?"#202020":"#fff",borderBottom:"1px solid #ccc",fontSize:12,color:mxitTheme.text}}>
-      <span style={{width:10,height:10,borderRadius:"50%",background:dotForStatus(profile?.status||"Offline"),flexShrink:0}}/>
-      <div style={{width:32,height:32,background:"#dce6ef",border:"1px solid #aaa",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",flexShrink:0}}>{/^https?:\/\//i.test(legacyAvatar(profile))?<img src={legacyAvatar(profile)} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:legacyAvatar(profile)}</div>
-      <div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{kind==="sent"?`You → ${handle}`:`${handle} → You`}</div><div style={{color:"#777",fontSize:10}}>{kind==="received"?"Offer received":"Offer sent"}</div></div>
-      <b style={{color:"#003366",fontSize:13,whiteSpace:"nowrap"}}>${o.amount}</b>
-      <button onClick={()=>openLegacy(handle)} style={{background:"#fff",color:"#003366",border:"1px solid #003366",padding:"5px 6px",fontSize:10,fontWeight:800}}>Open Chat</button>
-      <button onClick={()=>void onDeleteLegacyOffer(o.id)} style={{background:"#fff",color:"#b00020",border:"1px solid #b00020",padding:"5px 6px",fontSize:10,fontWeight:800}}>Delete</button>
-    </div>;
-  };
-
-
-  return <div className="sim-page-mxit" style={{position:"relative",width:"100%",maxWidth:430,height:"calc(100dvh - 68px)",minHeight:430,margin:"0 auto",background:mxitTheme.background,display:"flex",flexDirection:"column",overflow:"hidden",fontFamily:"Arial,Verdana,sans-serif",color:mxitTheme.text,boxSizing:"border-box"}}>
-    <div style={{height:48,flexShrink:0,background:mxitTheme.header,color:mxitSkin==="blackGold"?"#D4AF37":"#fff",display:"flex",alignItems:"center",padding:"0 7px",gap:6,minWidth:0}}>
-      <div style={{fontSize:22,fontWeight:900,letterSpacing:"-1px",whiteSpace:"nowrap",flexShrink:0}}>$IM</div>
-      <div style={{fontSize:10,fontWeight:700,marginLeft:4,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",flex:1}}>{legacyConversations.length} chats • {legacyOffersReceived.length} offers received • Live</div>
-      <button onClick={()=>setShowMoolaShop(true)} style={{background:mxitSkin==="blackGold"?"#D4AF37":"#fff",color:mxitSkin==="blackGold"?"#000":"#003366",border:"1px solid #222",padding:"5px 6px",fontSize:10,fontWeight:900,whiteSpace:"nowrap",flexShrink:0}}>Buy +</button>
-      <button onClick={()=>{void run(async()=>{await Promise.all([refreshContacts(),refreshRooms(),refreshTrade()]);await onRefresh();});}} style={{background:"transparent",border:"1px solid rgba(255,255,255,.6)",color:"#fff",padding:"4px 6px",fontSize:13,fontWeight:900,flexShrink:0}}>↻</button>
-    </div>
-    <div style={{height:24,flexShrink:0,background:mxitTheme.header==="#003366"?"#336699":mxitTheme.header,color:"white",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 9px",fontSize:11}}><span>Online: {onlineCount} contacts</span><span>Moola: {moolaBalance}</span></div>
-    <div style={{display:"flex",gap:6,padding:"6px 7px",background:mxitTheme.background,borderBottom:"1px solid #ccc",flexShrink:0}}>
-      <button onClick={onBluetoothToggle} style={{flex:1,minWidth:0,background:bluetoothEnabled?"#dceefc":"#fff",color:"#003366",border:"1px solid #999",padding:"7px 4px",fontSize:10,fontWeight:900}}>{bluetoothEnabled?"BT ON - Tap OFF":"BT OFF - Tap ON (Offline Chat)"}</button>
-      <button onClick={onInviteToggle} style={{background:"#003366",color:"#fff",border:"1px solid #002244",padding:"7px 12px",fontSize:11,fontWeight:900}}>INVITE {inviteSelected.length?`(${inviteSelected.length})`:""}</button>
-    </div>
-    <div style={{display:"flex",height:36,flexShrink:0,background:"#fff",borderBottom:"1px solid #bbb"}}>
-      {[{p:"received",t:`Received (${legacyOffersReceived.length})`},{p:"sent",t:`Sent (${legacyOffersSent.length})`},{p:"chats",t:`Chats (${legacyConversations.length})`},{p:"rooms",t:"Rooms"},{p:"more",t:"More"}].map(x=><button key={x.p} onClick={()=>setPage(x.p)} style={{flex:1,minWidth:0,padding:"0 1px",border:"1px solid #ccc",borderBottom:0,background:page===x.p||((x.p==="chats"&&["addContact","chat","tradepost","tradeDetail","sell"].includes(page))||(x.p==="rooms"&&["room","createRoom"].includes(page))||(x.p==="more"&&["profile","settings","skins","music","games","game","competitions"].includes(page)))?"#003366":"#fff",color:page===x.p||((x.p==="chats"&&["addContact","chat","tradepost","tradeDetail","sell"].includes(page))||(x.p==="rooms"&&["room","createRoom"].includes(page))||(x.p==="more"&&["profile","settings","skins","music","games","game","competitions"].includes(page)))?"#fff":"#111",fontSize:9,fontWeight:page===x.p?900:700,whiteSpace:"nowrap"}}>{x.t}</button>)}
-    </div>
-    {notice && <div style={{background:"#fff6d6",borderBottom:"1px solid #d4c27c",padding:"5px 8px",fontSize:11,color:"#333",flexShrink:0,overflowWrap:"anywhere"}}>{notice}<span onClick={()=>setNotice("")} style={{float:"right",fontWeight:900,cursor:"pointer",paddingLeft:8}}>×</span></div>}
-    {inviteOpen && <div style={{background:"#fff",borderBottom:"1px solid #bbb",padding:8,flexShrink:0,maxHeight:160,overflowY:"auto",fontSize:11,color:"#222"}}><b style={{color:"#003366"}}>Invite friends to $IM</b><div style={{fontSize:10,color:"#666",margin:"4px 0"}}>APK link: {apkDownloadLink}</div>{legacyConversations.map(h=><label key={h} style={{display:"flex",gap:7,alignItems:"center",padding:"5px 0",borderTop:"1px solid #eee"}}><input type="checkbox" checked={inviteSelected.includes(h)} onChange={()=>onInvitePick(h)}/>{h}</label>)}<button onClick={onSendInvites} style={{...blueButton,width:"100%",marginTop:6}}>SEND INVITES</button></div>}
-      <div style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",background:mxitTheme.background,color:mxitTheme.text}}>
-        {page==="received" && <div>{legacyOffersReceived.length===0?<div style={{padding:14,color:"#777",fontSize:12,textAlign:"center"}}>No offers received yet.</div>:legacyOffersReceived.map((o:any)=>offerRow(o,"received"))}</div>}
-        {page==="sent" && <div>{legacyOffersSent.length===0?<div style={{padding:14,color:"#777",fontSize:12,textAlign:"center"}}>No sent offers yet.</div>:legacyOffersSent.map((o:any)=>offerRow(o,"sent"))}</div>}
-        {page==="chats" && <>
-          <div style={{padding:"6px 7px",display:"flex",gap:6,background:"#efefef",borderBottom:"1px solid #ccc",alignItems:"center"}}><button onClick={()=>{setPage("addContact");setSearchValue("");setSearchResults([]);}} style={blueButton}>+ Add Contact</button><button onClick={()=>void run(async()=>{await Promise.all([refreshContacts(),refreshRooms(),refreshTrade()]);await onRefresh();})} style={greyButton}>Refresh</button><span style={{fontSize:10,color:"#666",marginLeft:"auto"}}>{contacts.length} contacts</span></div>
-          {invites.length>0&&<div style={{background:"#fff",borderBottom:"1px solid #bbb",padding:8}}><div style={{fontWeight:900,color:"#003366",fontSize:12,marginBottom:6}}>New invites</div>{invites.map(inv=><div key={inv.id} style={{padding:"6px 0",borderTop:"1px solid #eee",fontSize:12}}><b>@{inv.from_handle}</b> wants to add you<div style={{display:"flex",gap:6,marginTop:5}}><button onClick={()=>void respondInvite(inv.id,"accepted")} style={blueButton}>Accept</button><button onClick={()=>void respondInvite(inv.id,"declined")} style={greyButton}>Decline</button></div></div>)}</div>}
-          <div style={{fontSize:11,fontWeight:900,color:"#003366",background:"#dce8f2",padding:"5px 8px",borderBottom:"1px solid #b8c8d8"}}>PINNED BOTS</div>
-          {MXIT_BOTS.map(bot=>listRow({...bot,status:bot.status},false))}
-          <div style={{fontSize:11,fontWeight:900,color:"#003366",background:"#dce8f2",padding:"5px 8px",borderBottom:"1px solid #b8c8d8"}}>CONTACTS</div>
-          {contacts.slice().sort((a,b)=>{const rank=(x:any)=>String(x.status||"").startsWith("Online")?0:(String(x.status||"").startsWith("Busy")||String(x.status||"").startsWith("Away"))?1:2;return rank(a)-rank(b);}).map(c=>listRow(c,true))}
-          {contacts.length===0&&<div style={{padding:"8px 10px",fontSize:11,color:"#777",background:"#fff",borderBottom:"1px solid #ddd"}}>No contacts yet. Add someone by email or @handle.</div>}
-          <div style={{fontSize:11,fontWeight:900,color:"#003366",background:"#dce8f2",padding:"5px 8px",borderBottom:"1px solid #b8c8d8"}}> $IM CHATS</div>
-          {legacyConversations.map((handle:string)=>{const prof=legacyProfiles.find((p:any)=>p.handle===handle);const lastMsg=[...legacyMessages].reverse().find((m:any)=>(m.from_handle===handle&&m.to_handle===myHandle)||(m.from_handle===myHandle&&m.to_handle===handle));const lastOffer=[...legacyOffers].reverse().find((o:any)=>(o.from_handle===handle&&o.to_handle===myHandle)||(o.from_handle===myHandle&&o.to_handle===handle));return <div key={handle} style={{display:"flex",alignItems:"center",gap:7,minHeight:53,padding:"5px 8px",background:mxitSkin==="blackGold"?"#202020":"#fff",borderBottom:"1px solid #ccc",color:mxitTheme.text}}><span style={{width:10,height:10,borderRadius:"50%",background:dotForStatus(prof?.status||"Offline"),flexShrink:0}}/><div style={{width:32,height:32,background:"#dce6ef",border:"1px solid #aaa",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",flexShrink:0}}>{/^https?:\/\//i.test(legacyAvatar(prof))?<img src={legacyAvatar(prof)} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:legacyAvatar(prof)}</div><div onClick={()=>openLegacy(handle)} style={{flex:1,minWidth:0,cursor:"pointer"}}><b style={{fontSize:13}}>{handle}</b><div style={{fontSize:10,color:"#777",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{lastMsg?.text|| (lastOffer?`Offer $${lastOffer.amount}`:"No messages yet")}</div></div><button onClick={()=>openLegacy(handle)} style={{background:"#fff",color:"#003366",border:"1px solid #003366",padding:"5px 6px",fontSize:10}}>Open Chat</button><button onClick={()=>void onDeleteLegacyChat(handle)} style={{background:"#fff",color:"#b00020",border:"1px solid #b00020",padding:"5px 6px",fontSize:10}}>Delete</button></div>;})}
-          {bluetoothEnabled&&<div style={{padding:8,background:"#fff",borderBottom:"1px solid #ccc"}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:5}}><b style={{fontSize:12,color:"#003366"}}>BT Nearby: {nearbyUsers.length} {bluetoothScanning?"(Scanning...)":""}</b><button onClick={onBluetoothRescan} style={blueButton}>Rescan</button></div>{offlineQueue.length>0&&<div style={{fontSize:10,color:"#8a5a00",padding:"5px 0"}}>{offlineQueue.length} offline messages queued</div>}<button onClick={onAddManualBTUser} style={{...greyButton,width:"100%",marginTop:5}}>+ Add nearby person by handle</button>{nearbyUsers.map((u:any)=><div key={u.handle} style={{display:"flex",alignItems:"center",gap:7,padding:"6px 0",borderTop:"1px solid #eee"}}><span style={{width:9,height:9,borderRadius:"50%",background:u.paired?"#18c943":"#ff8c00"}}/><span style={{flex:1,fontSize:12}}>{u.handle} {u.paired?"• Paired":"• Nearby"}</span>{!u.paired&&<button onClick={()=>onBluetoothPair(u)} style={greyButton}>Pair</button>}<button onClick={()=>onBluetoothChat(u)} style={blueButton}>BT Chat</button></div>)}</div>}
-          <div style={{fontSize:11,fontWeight:900,color:"#003366",background:"#dce8f2",padding:"5px 8px",borderBottom:"1px solid #b8c8d8"}}>TRADEPOST - BUY / SELL</div>
-          {tradeItems.length===0?<div style={{padding:"8px 10px",fontSize:11,color:"#777",background:"#fff"}}>No Tradepost items yet.</div>:tradeItems.map(item=><div key={item.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 8px",background:mxitSkin==="blackGold"?"#202020":"#fff",borderBottom:"1px solid #ccc",minWidth:0}}><div style={{width:42,height:42,background:"#e4e4e4",border:"1px solid #bbb",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{item.photo_url?<img src={item.photo_url} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:"📦"}</div><div style={{flex:1,minWidth:0}}><b style={{fontSize:12,display:"block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.title}</b><div style={{fontSize:10,color:"#777"}}>@{item.seller_handle}</div><b style={{fontSize:12,color:"#003366"}}>R{Number(item.price||0).toFixed(2)}</b></div><button onClick={()=>void chatSeller(item)} style={blueButton}>Chat Seller</button></div>)}
-          <div style={{display:"flex",justifyContent:"flex-end",padding:7,background:"#eee"}}><button onClick={()=>setPage("tradepost")} style={greyButton}>Open Tradepost / Sell Something</button></div>
-        </>}
-
-
-        {page==="addContact" && <div style={{padding:10}}><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><button onClick={()=>setPage("chats")} style={greyButton}>← Back</button><b style={{color:"#003366"}}>Add Contact</b></div><div style={panel}><div style={{fontSize:12,marginBottom:6}}>Email OR @handle</div><input style={inputStyle} value={searchValue} onChange={e=>setSearchValue(e.target.value)} placeholder="you@email.com OR @handle" onKeyDown={e=>e.key==="Enter"&&void run(doSearchContact)}/><button onClick={()=>void run(doSearchContact)} style={{...blueButton,width:"100%",marginTop:8}}>SEARCH</button></div>{searchResults.map(u=><div key={u.handle} style={{...panel,marginTop:8,display:"flex",alignItems:"center",gap:8}}><div style={{width:36,height:36,display:"flex",alignItems:"center",justifyContent:"center",background:"#dce6ef",border:"1px solid #9aa9b8",fontSize:22}}>{u.avatar||"🙂"}</div><div style={{flex:1,minWidth:0}}><b>{u.display_name}</b><div style={{fontSize:11,color:"#666"}}>@{u.handle} • {u.status}</div></div><button onClick={()=>void sendInvite(u.handle)} style={blueButton}>Add</button></div>)}</div>}
-
-        {page==="chat" && chatPeer && <div style={{display:"flex",flexDirection:"column",height:"100%",minHeight:0}}>
-          <div style={{background:mxitTheme.header,color:mxitSkin==="blackGold"?"#D4AF37":"white",height:34,flexShrink:0,display:"flex",alignItems:"center",padding:"0 8px",gap:8}}><button onClick={()=>setPage("chats")} style={{...greyButton,padding:"3px 7px",fontSize:11}}>←</button><div style={{width:25,height:25,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",background:"#dce6ef",border:"1px solid #9aa9b8",fontSize:17}}>{/^https?:\/\//i.test(chatPeer.avatar||"")?<img src={chatPeer.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:(chatPeer.avatar||"🙂")}</div><b style={{fontSize:13,flex:1,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{chatPeer.display_name||chatPeer.handle}</b><span style={{fontSize:10,color:"#72ef78"}}>● {typing?"typing...":chatPeer.status||"Online"}</span></div>
-          <div ref={setChatListRef} style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",background:"#f5f5f5"}}>
-            {messages.length===0 && <div style={{padding:18,textAlign:"center",fontSize:12,color:"#888"}}>No messages yet. Say hello bro.</div>}
-            {messages.map(m=>{const mine=m.from_handle===me.handle;const botReply=!!chatPeer.botType&&!mine;const rowBg=chatPeer.botType==="joe"&&botReply?"#DDF2D8":mine?"#D6EAF8":"#fff";return <div key={m.id} style={{padding:"6px 8px",background:rowBg,borderBottom:"1px solid #ddd",fontSize:13,overflowWrap:"anywhere"}}><div style={{display:"flex",justifyContent:"space-between",gap:6,fontSize:11,color:mine?"#003366":chatPeer.botType==="joe"?"#23652c":"#222",fontWeight:700}}><span>{mine?"You":chatPeer.display_name||chatPeer.handle}</span><span style={{fontWeight:400,color:"#777",whiteSpace:"nowrap"}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div>{m.text&&<div style={{color:"#111",whiteSpace:"pre-wrap",marginTop:3,lineHeight:1.3}}>{m.text}</div>}{m.photo_url&&<img src={m.photo_url} alt="MXit MMS" style={{display:"block",width:100,height:100,objectFit:"cover",marginTop:5,border:"1px solid #aaa"}}/>}{mine&&!chatPeer.botType&&<div style={{fontSize:9,color:"#336699",textAlign:"right",marginTop:2}}>{m.is_read?"Read ✓✓":"Delivered ✓"}</div>}</div>;})}
-          </div>
-          {smileOpen && <div style={{background:"#fff",borderTop:"1px solid #aaa",padding:6,display:"flex",gap:6,flexWrap:"wrap"}}>{[":-)",":-D",":-(",";-) ",":-P",":'(","<3"].map(s=><button key={s} onClick={()=>{setDraft(v=>v+s);setSmileOpen(false);}} style={{...greyButton,padding:"5px 8px"}}>{s}</button>)}</div>}
-          <div style={{display:"flex",gap:4,alignItems:"center",padding:6,background:"#ddd",borderTop:"1px solid #aaa",flexShrink:0}}><button onClick={()=>setSmileOpen(v=>!v)} style={{...greyButton,padding:"8px 7px"}}>:-)</button><input style={{...inputStyle,flex:1}} value={draft} onChange={e=>{setDraft(e.target.value);try{typingChannelRef.current?.send({type:"broadcast",event:"typing",payload:{from_handle:me.handle}});}catch{}}} placeholder="Type message..." onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void sendMessage();}}}/>{!chatPeer.botType&&<label style={{...greyButton,padding:"8px 7px",cursor:"pointer"}}>Photo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setChatPhoto(e.target.files?.[0]||null)} style={{display:"none"}}/></label>}<button disabled={working} onClick={()=>void sendMessage()} style={{...blueButton,padding:"8px 10px"}}>Send</button></div>
-          {chatPhoto&&<div style={{background:"#fff",padding:"4px 8px",fontSize:11,color:"#333"}}>Photo attached: {chatPhoto.name} <span onClick={()=>setChatPhoto(null)} style={{color:"#900",cursor:"pointer"}}>Remove</span></div>}
-        </div>}
-
-        {page==="rooms" && <div><div style={{padding:8,display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,background:"#eee",borderBottom:"1px solid #ccc",flexWrap:"wrap"}}><b style={{color:"#003366",fontSize:13}}>$IM Chat Zones</b><div style={{display:"flex",gap:5}}><button onClick={openBotNews} style={blueButton}>MXit News</button><button onClick={()=>setPage("createRoom")} style={blueButton}>Create Room</button></div></div>{rooms.length===0?<div style={{padding:14,color:"#777",fontSize:12}}>No chatrooms found. Run the chatroom SQL seed statements in Supabase.</div>:rooms.map(r=><div key={r.id} style={{...panel,display:"flex",alignItems:"center",gap:8,borderTop:0,padding:"9px"}}><div style={{flex:1,minWidth:0}}><b>{r.name}</b><div style={{fontSize:11,color:"#666",marginTop:2}}>{r.topic}</div><div style={{fontSize:10,color:"#336699",marginTop:2}}>{r.online_count||0} online</div></div><button onClick={()=>void joinRoom(r)} style={blueButton}>Join</button></div>)}</div>}
-        {page==="createRoom" && <div style={{padding:10}}><button onClick={()=>setPage("rooms")} style={greyButton}>← Rooms</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>Create Chatroom</b><input style={{...inputStyle,marginTop:9}} value={newRoomName} onChange={e=>setNewRoomName(e.target.value)} placeholder="Room name"/><input style={{...inputStyle,marginTop:8}} value={newRoomTopic} onChange={e=>setNewRoomTopic(e.target.value)} placeholder="Room topic"/><button onClick={()=>void createRoom()} style={{...blueButton,width:"100%",marginTop:8}}>CREATE ROOM</button></div></div>}
-        {page==="room" && activeRoom && <div style={{display:"flex",flexDirection:"column",height:"100%",minHeight:0}}><div style={{background:mxitTheme.header,color:mxitSkin==="blackGold"?"#D4AF37":"white",padding:"7px 9px",display:"flex",alignItems:"center",gap:8}}><button onClick={()=>setPage("rooms")} style={{...greyButton,padding:"3px 6px"}}>←</button><div style={{flex:1}}><b style={{fontSize:13}}>{activeRoom.name}</b><div style={{fontSize:10,color:"#ddd"}}>{activeRoom.topic}</div></div><button onClick={()=>void leaveRoom()} style={{...greyButton,padding:"4px 7px",fontSize:10}}>Leave Room</button></div><div style={{flex:1,minHeight:0,overflowY:"auto",background:"#f5f5f5"}}>{roomMessages.length===0&&<div style={{padding:18,textAlign:"center",fontSize:12,color:"#888"}}>Welcome to {activeRoom.name}. Say hello!</div>}{roomMessages.map(m=><div key={m.id} style={{background:m.from_handle===me.handle?"#D6EAF8":"#fff",padding:"7px 8px",borderBottom:"1px solid #ddd",fontSize:13}}><div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:m.from_handle===me.handle?"#003366":"#222",fontWeight:700}}><span>{m.from_handle===me.handle?"You":"@"+m.from_handle}</span><span style={{color:"#777",fontWeight:400}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div style={{marginTop:3,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.text}</div></div>)}</div><div style={{display:"flex",gap:5,padding:6,background:"#ddd",borderTop:"1px solid #aaa"}}><input style={{...inputStyle,flex:1}} value={roomDraft} onChange={e=>setRoomDraft(e.target.value)} placeholder="Type room message..." onKeyDown={e=>e.key==="Enter"&&void sendRoomMessage()}/><button onClick={()=>void sendRoomMessage()} style={blueButton}>Send</button></div></div>}
-
-        {page==="tradepost" && <div><div style={{padding:8,display:"flex",justifyContent:"space-between",alignItems:"center",background:"#eee",borderBottom:"1px solid #ccc"}}><b style={{color:"#003366",fontSize:13}}>Tradepost</b><button onClick={()=>setPage("sell")} style={blueButton}>Sell Something</button></div>{tradeItems.length===0?<div style={{padding:16,textAlign:"center",color:"#777",fontSize:12}}>No Tradepost items yet. Be the first to sell something.</div>:tradeItems.map(item=><div key={item.id} onClick={()=>{setSelectedTrade(item);setPage("tradeDetail");}} style={{height:65,display:"flex",alignItems:"center",gap:8,background:"#fff",borderBottom:"1px solid #ccc",padding:"6px 8px",cursor:"pointer"}}><div style={{width:50,height:50,flexShrink:0,border:"1px solid #aaa",background:"#e8e8e8",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{item.photo_url?<img src={item.photo_url} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:<span style={{fontSize:22}}>▧</span>}</div><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:13,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{item.title}</div><div style={{fontWeight:900,fontSize:12,color:"#336699"}}>R{Number(item.price||0).toFixed(2)}</div><div style={{fontSize:10,color:"#777"}}>by @{item.seller_handle}</div></div><span style={{color:"#336699",fontSize:19}}>›</span></div>)}</div>}
-        {page==="tradeDetail" && selectedTrade && <div style={{padding:10}}><button onClick={()=>setPage("tradepost")} style={greyButton}>← Tradepost</button><div style={{...panel,marginTop:8}}>{selectedTrade.photo_url&&<img src={selectedTrade.photo_url} alt={selectedTrade.title} style={{width:"100%",maxHeight:220,objectFit:"contain",background:"#eee",marginBottom:8}}/>}<b style={{fontSize:16}}>{selectedTrade.title}</b><div style={{fontSize:18,fontWeight:900,color:"#336699",marginTop:6}}>R{Number(selectedTrade.price||0).toFixed(2)}</div><div style={{fontSize:11,color:"#777",marginTop:4}}>Seller: @{selectedTrade.seller_handle} {selectedTrade.city?"• "+selectedTrade.city:""}</div><p style={{fontSize:13,whiteSpace:"pre-wrap",lineHeight:1.4}}>{selectedTrade.description}</p><button onClick={()=>void chatSeller(selectedTrade)} style={{...blueButton,width:"100%",padding:11}}>Chat Seller</button></div></div>}
-        {page==="sell" && <div style={{padding:10}}><button onClick={()=>setPage("tradepost")} style={greyButton}>← Tradepost</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>Sell Something</b><input style={{...inputStyle,marginTop:8}} value={tradeTitle} onChange={e=>setTradeTitle(e.target.value)} placeholder="Item title"/><input style={{...inputStyle,marginTop:8}} type="number" min="0" value={tradePrice} onChange={e=>setTradePrice(e.target.value)} placeholder="Price R"/><textarea style={{...inputStyle,marginTop:8,minHeight:90,resize:"vertical"}} value={tradeDescription} onChange={e=>setTradeDescription(e.target.value)} placeholder="Description"/><input style={{...inputStyle,marginTop:8}} value={tradeCity} onChange={e=>setTradeCity(e.target.value)} placeholder="City (optional)"/><label style={{display:"block",fontSize:12,marginTop:9}}>Photo (optional) <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTradePhoto(e.target.files?.[0]||null)} style={{display:"block",marginTop:5,maxWidth:"100%"}}/></label>{tradePhoto&&<div style={{fontSize:11,color:"#555",marginTop:5}}>{tradePhoto.name}</div>}<button onClick={()=>void createTradepost()} style={{...blueButton,width:"100%",marginTop:12}}>POST ITEM</button></div></div>}
-
-        {page==="more" && <div>
-          <div style={{...panel,borderTop:0,padding:12,display:"flex",justifyContent:"space-between",alignItems:"center"}}><b>My Moola</b><strong style={{color:"#336699",fontSize:16}}>{moolaBalance} Moola</strong></div>
-          {[{title:"Ask Joe",sub:"Chat with Joe Banker, your money teacher",dest:"joe"},{title:"Skins",sub:"Change the $IM page colours",dest:"skins"},{title:"Music",sub:"Music previews and Moola tracks",dest:"music"},{title:"Games",sub:"Snake, Tetris and Memory Match",dest:"games"},{title:"Competitions",sub:"Enter demo Moola and airtime contests",dest:"competitions"},{title:"Tradepost",sub:"Buy and sell with $IM members",dest:"tradepost"},{title:"My Profile",sub:"Display name, avatar and status",dest:"profile"},{title:"Settings",sub:"Chat beep and vibration",dest:"settings"}].map(x=><div key={x.dest} onClick={()=>{if(x.dest==="joe")openJoe();else setPage(x.dest);}} style={{...panel,borderTop:0,display:"flex",alignItems:"center",padding:12,cursor:"pointer"}}><div style={{flex:1,minWidth:0}}><b>{x.title}</b><div style={{fontSize:11,color:"#777",marginTop:3}}>{x.sub}</div></div><span style={{fontSize:20,color:"#336699"}}>›</span></div>)}
-        </div>}
-        {page==="skins" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>$IM Skins Shop</div>{MXIT_SKINS.map(skin=><div key={skin.id} style={{...panel,marginBottom:7,display:"flex",alignItems:"center",gap:8}}><div style={{width:42,height:42,background:skin.background,border:"2px solid "+skin.header,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:skin.text,fontWeight:900}}>M</div><div style={{flex:1,minWidth:0}}><b>{skin.name}</b><div style={{fontSize:11,color:"#777"}}>{skin.price===0?"FREE":""+skin.price+" Moola"}</div></div><button onClick={()=>void activateSkin(skin)} style={blueButton}>{ownedSkins.includes(skin.id)?(mxitSkin===skin.id?"IN USE":"USE"):("BUY "+skin.price+" Moola")}</button></div>)}</div>}
-        {page==="music" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>$IM Music</div>{MXIT_SONGS.map(song=><div key={song} style={{...panel,marginBottom:7,display:"flex",alignItems:"center",gap:6}}><div style={{fontSize:22}}>♫</div><div style={{flex:1,minWidth:0}}><b>{song}</b><div style={{fontSize:10,color:"#777"}}>30-second demo preview</div></div><div style={{display:"flex",flexDirection:"column",gap:4}}><button onClick={()=>{try{musicAudioRef.current?.pause();const a=new Audio("/sounds/notif.mp3");musicAudioRef.current=a;a.volume=.4;void a.play().catch(()=>{});window.setTimeout(()=>{try{a.pause();a.currentTime=0;}catch{}},30000);setNotice("Demo preview playing for up to 30 seconds bro");}catch{setNotice("Demo sound is unavailable on this device");}}} style={{...greyButton,padding:"5px 7px"}}>Play 30s</button><button disabled={ownedSongs.includes(song)} onClick={async()=>{const ok=await spendMoola(20,"Music: "+song);if(ok){const next=[...ownedSongs,song];setOwnedSongs(next);saveOwned("mxit_owned_songs",next);setNotice(song+" added to your music bro");}}} style={{...blueButton,padding:"5px 7px"}}>{ownedSongs.includes(song)?"Owned ✓":"Buy 20 Moola"}</button></div></div>)}</div>}
-        {page==="games" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>$IM Games</div>{[{id:"Snake",price:10,sub:"Classic Snake mini-game"},{id:"Tetris",price:10,sub:"Falling blocks mini-game"},{id:"Memory Match",price:0,sub:"Flip cards and find all 4 pairs"}].map(g=><div key={g.id} style={{...panel,marginBottom:7,display:"flex",alignItems:"center",gap:8}}><div style={{fontSize:24}}>{g.id==="Snake"?"🐍":g.id==="Tetris"?"🧱":"🃏"}</div><div style={{flex:1,minWidth:0}}><b>{g.id}</b><div style={{fontSize:10,color:"#777"}}>{g.sub}</div><div style={{fontSize:10,color:"#336699"}}>{g.price===0?"FREE":""+g.price+" Moola"}</div></div><button onClick={async()=>{if(!ownedGames.includes(g.id.toLowerCase().replace(/ /g,""))&&g.price>0){if(!window.confirm(`Buy ${g.id} for ${g.price} Moola?`))return;const ok=await spendMoola(g.price,"Game unlock: "+g.id);if(!ok)return;const next=[...ownedGames,g.id.toLowerCase().replace(/ /g,"")];setOwnedGames(next);saveOwned("mxit_owned_games",next);}openMiniGame(g.id);}} style={blueButton}>{ownedGames.includes(g.id.toLowerCase().replace(/ /g,""))||g.price===0?"PLAY":("UNLOCK "+g.price)}</button></div>)}</div>}
-        {page==="game" && <div style={{padding:10}}><button onClick={()=>{setPage("games");setGameName("");}} style={greyButton}>← Games</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>{gameName}</div>
-          {gameName==="Snake" && <div style={{...panel,textAlign:"center"}}><div style={{fontWeight:800,marginBottom:5}}>Score: {snakeScore} {snakeOver?"• Game Over":""}</div><canvas ref={snakeCanvasRef} width={300} height={300} style={{display:"block",width:"min(100%,280px)",height:"auto",aspectRatio:"1 / 1",margin:"0 auto",border:"2px solid #555",background:"#edf5e8"}}/><div style={{display:"grid",gridTemplateColumns:"repeat(3,52px)",justifyContent:"center",gap:5,marginTop:10}}><span/><button onClick={()=>setSnakeDirection("up")} style={blueButton}>↑</button><span/><button onClick={()=>setSnakeDirection("left")} style={blueButton}>←</button><button onClick={()=>setSnakeDirection("down")} style={blueButton}>↓</button><button onClick={()=>setSnakeDirection("right")} style={blueButton}>→</button></div><button onClick={()=>openMiniGame("Snake")} style={{...greyButton,marginTop:9}}>Restart</button></div>}
-          {gameName==="Tetris" && <div style={{...panel,textAlign:"center"}}><div style={{fontWeight:800,marginBottom:5}}>Lines: {tetrisScore}</div><div style={{width:"min(100%,240px)",height:300,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(8,1fr)",gridTemplateRows:"repeat(12,1fr)",border:"2px solid #555",background:"#e8edf5"}}>{Array.from({length:96},(_,i)=>{const x=i%8,y=Math.floor(i/8);const on=(y===tetrisY||y===tetrisY+1)&&(x===tetrisX||x===tetrisX+1);return <div key={i} style={{background:on?"#336699":"transparent",border:"1px solid rgba(0,0,0,.08)"}}/>;})}</div><div style={{display:"flex",justifyContent:"center",gap:7,marginTop:10}}><button onClick={()=>setTetrisX(v=>Math.max(0,v-1))} style={blueButton}>←</button><button onClick={()=>setTetrisY(v=>Math.min(10,v+1))} style={blueButton}>↓</button><button onClick={()=>setTetrisX(v=>Math.min(6,v+1))} style={blueButton}>→</button></div><div style={{fontSize:10,color:"#777",marginTop:6}}>Mini falling-block demo</div></div>}
-          {gameName==="Memory Match" && <div style={{...panel,textAlign:"center"}}><div style={{fontWeight:800,marginBottom:8}}>Matched: {memoryMatched.length/2} / 4</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:7,maxWidth:300,margin:"0 auto"}}>{memoryCards.map((card,i)=><button key={i} onClick={()=>{if(memoryFlipped.includes(i)||memoryMatched.includes(i)||memoryFlipped.length>=2)return;const next=[...memoryFlipped,i];setMemoryFlipped(next);if(next.length===2){if(memoryCards[next[0]]===memoryCards[next[1]]){setMemoryMatched(prev=>[...prev,...next]);window.setTimeout(()=>setMemoryFlipped([]),450);}else window.setTimeout(()=>setMemoryFlipped([]),700);}}} style={{height:62,fontSize:23,background:memoryMatched.includes(i)?"#d9f0d9":memoryFlipped.includes(i)?"#d6eaf8":"#336699",color:memoryFlipped.includes(i)||memoryMatched.includes(i)?"#111":"#fff",border:"1px solid #244b72"}}>{memoryFlipped.includes(i)||memoryMatched.includes(i)?card:"?"}</button>)}</div><button onClick={()=>openMiniGame("Memory Match")} style={{...greyButton,marginTop:10}}>Restart</button></div>}
-        </div>}
-        {page==="competitions" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{fontWeight:900,color:mxitTheme.text,margin:"9px 0"}}>$IM Competitions</div><div style={{...panel,marginBottom:8}}><b>Win 500 Moola</b><div style={{fontSize:12,margin:"5px 0"}}>Who can save most this week?</div><button onClick={async()=>{const ok=await spendMoola(10,"Competition entry: save most this week");if(ok)setNotice("Entered bro! Winner announced Friday in MXit News bro");}} style={blueButton}>Enter 10 Moola</button></div><div style={panel}><b>Win Airtime R20</b><div style={{fontSize:12,margin:"5px 0"}}>Best Joe Banker tip</div><button onClick={()=>setNotice("Entered bro! Winner announced Friday in MXit News bro")} style={blueButton}>Enter FREE</button></div><div style={{fontSize:10,color:"#777",marginTop:8}}>Demo competitions only. TODO: connect real contest entry, validation and winner selection backend.</div></div>}
-        {page==="profile" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>My $IM Profile</b><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:10}}>$IM Handle</label><div style={{padding:"9px 0",fontSize:13,color:"#555"}}>@{me.handle}</div><label style={{display:"block",fontSize:12,fontWeight:700}}>Display Name</label><input style={{...inputStyle,marginTop:5}} value={profileName} onChange={e=>setProfileName(e.target.value)}/><div style={{fontSize:12,fontWeight:700,marginTop:12}}>Avatar</div><div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginTop:6}}>{MXIT_AVATARS.map(a=><button key={a} onClick={()=>setProfileAvatar(a)} style={{height:45,fontSize:23,background:profileAvatar===a?"#d6e7f5":"#f3f3f3",border:profileAvatar===a?"2px solid #003366":"1px solid #bbb"}}>{a}</button>)}</div><label style={{display:"block",fontSize:12,fontWeight:700,marginTop:12}}>Status</label><select value={profileStatus} onChange={e=>setProfileStatus(e.target.value)} style={{...inputStyle,marginTop:5}}><option>Online</option><option>Busy</option><option>Away</option><option>Offline</option></select><button onClick={()=>void saveProfile()} style={{...blueButton,width:"100%",marginTop:12}}>SAVE PROFILE</button></div></div>}
-        {page==="settings" && <div style={{padding:10}}><button onClick={()=>setPage("more")} style={greyButton}>← More</button><div style={{...panel,marginTop:8}}><b style={{color:"#003366"}}>$IM Settings</b><label style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"13px 0",borderBottom:"1px solid #ddd",fontSize:13}}>Sound / chat beep <input type="checkbox" checked={mxitSound} onChange={e=>{setMxitSound(e.target.checked);localStorage.setItem("mxit_sound",e.target.checked?"1":"0");}}/></label><label style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"13px 0",fontSize:13}}>Vibrate on new message <input type="checkbox" checked={mxitVibrate} onChange={e=>{setMxitVibrate(e.target.checked);localStorage.setItem("mxit_vibrate",e.target.checked?"1":"0");}}/></label><div style={{fontSize:10,color:"#777",marginTop:8}}>The chat beep plays only for new Realtime messages, not when loading old chat history.</div></div></div>}
-      </div>
-
-      {showMoolaShop&&<div style={{position:"absolute",inset:0,zIndex:100,background:"rgba(0,0,0,.62)",display:"flex",alignItems:"center",justifyContent:"center",padding:14}}><div style={{width:"100%",maxWidth:340,background:"#fff",border:"2px solid #003366",padding:13,color:"#111",boxShadow:"0 5px 24px rgba(0,0,0,.35)"}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:7}}><b style={{fontSize:16,color:"#003366"}}>Moola Shop</b><button onClick={()=>setShowMoolaShop(false)} style={greyButton}>✕</button></div><div style={{fontSize:12,color:"#555",marginBottom:9}}>Your balance: <b>{moolaBalance} Moola</b> • Demo top-ups</div>{[{rand:"R5",moola:50},{rand:"R10",moola:100},{rand:"R20",moola:250,bonus:true},{rand:"R50",moola:700,bonus:true}].map(o=><div key={o.rand} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:7,padding:"8px 0",borderTop:"1px solid #ddd"}}><div><b>{o.rand}</b><div style={{fontSize:11,color:"#666"}}>{o.moola} Moola {o.bonus?"• Bonus":""}</div></div><button onClick={()=>void buyDemoMoola(o.moola)} style={blueButton}>Buy {o.rand}</button></div>)}<div style={{fontSize:10,color:"#777",marginTop:8}}>Demo only. Peach payment coming soon.</div></div></div>}
-  </div>;
-}
-// ===== END $IM CHAT ENGINE =====
-
-
 export default function FullApp(){
 const [showSplash, setShowSplash] = useState(true);
 const [authReady, setAuthReady] = useState(false);
@@ -1523,6 +451,7 @@ const [kickPinInput, setKickPinInput] = useState("");
 const [idNumberInput, setIdNumberInput] = useState("");
 
 // ===== HOUSE LOCKS - FULL SET =====
+const [phoneNumberInput, setPhoneNumberInput] = useState("");
 const [lockSim, setLockSim] = useState(() => { try { return localStorage.getItem("sim_lock_sim") !== "0"; } catch { return true; } });
 const [lockWorth, setLockWorth] = useState(() => { try { return localStorage.getItem("sim_lock_worth") === "1"; } catch { return false; } });
 const [lockShop, setLockShop] = useState(() => { try { return localStorage.getItem("sim_lock_shop") === "1"; } catch { return false; } });
@@ -1616,7 +545,7 @@ const [showResetPassword, setShowResetPassword] = useState(false);
 const [, setResetMode] = useState<"password" | "pin" | "both">("both");  
 const [newPassword, setNewPassword] = useState("");
 const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
-// BRO — WORTH PIN RECOVERY TOO
+// BRO — FORGOT PIN TOO
 const [showForgotPin, setShowForgotPin] = useState(false);
 const [forgotPinEmail, setForgotPinEmail] = useState("");
 const [forgotPinSent, setForgotPinSent] = useState(false);
@@ -2439,7 +1368,7 @@ const saveRecentToSaved = async (item:any) => {
     alert("Saved to Addresses ✓");
   }catch(e:any){ alert("Save failed: "+(e?.message||e)); }
 };
-const [showIdPrivacy, setShowIdPrivacy] = useState(false);
+const [showIdPhone, setShowIdPhone] = useState(false);
 const [showImageModal, setShowImageModal] = useState(false);
 const [showCommentsFull, setShowCommentsFull] = useState(false);
 const [showCalculator, setShowCalculator] = useState(false);
@@ -3044,7 +1973,7 @@ const loadMyData = async (em:string)=>{
   const { data: prof } = await supabase.from("profiles").select("*").eq("handle", handle).maybeSingle();
   if(prof?.created_at) setAuthCreatedAt(prof.created_at);
   else { const { data: authData } = await supabase.auth.getUser(); if(authData.user?.created_at) setAuthCreatedAt(authData.user.created_at); }
-    if(prof){ if(prof.avatar_url) setAvatarPreview(prof.avatar_url); if(prof.bio) setBio(prof.bio); if(prof.about) setAbout(prof.about); if(prof.skills){ setSkillsInput(prof.skills); setSkills(prof.skills.split(",").map((s:string)=>s.trim()).filter(Boolean)); } if(prof.pay_method) setPayMethod(prof.pay_method); if(prof.pay_handle) setPayHandle(prof.pay_handle); if(prof.pay_link) setPayLink(prof.pay_link); if(prof.location) { setUserLocation(prof.location); const parts = prof.location.split(','); if(parts.length >= 2){ setStreetAddress(parts[0].trim()); setSuburb(parts[1].trim()); if(parts[2]) setCity(parts[2].trim()); } } if(prof.latitude) setUserLat(prof.latitude.toString()); if(prof.longitude) setUserLng(prof.longitude.toString()); if(prof.id_number) setIdNumberInput(prof.id_number); if(prof.profile_status) setProfileStatus(prof.profile_status); }
+    if(prof){ if(prof.avatar_url) setAvatarPreview(prof.avatar_url); if(prof.bio) setBio(prof.bio); if(prof.about) setAbout(prof.about); if(prof.skills){ setSkillsInput(prof.skills); setSkills(prof.skills.split(",").map((s:string)=>s.trim()).filter(Boolean)); } if(prof.pay_method) setPayMethod(prof.pay_method); if(prof.pay_handle) setPayHandle(prof.pay_handle); if(prof.pay_link) setPayLink(prof.pay_link); if(prof.location) { setUserLocation(prof.location); const parts = prof.location.split(','); if(parts.length >= 2){ setStreetAddress(parts[0].trim()); setSuburb(parts[1].trim()); if(parts[2]) setCity(parts[2].trim()); } } if(prof.latitude) setUserLat(prof.latitude.toString()); if(prof.longitude) setUserLng(prof.longitude.toString()); if(prof.id_number) setIdNumberInput(prof.id_number); if(prof.phone_number) setPhoneNumberInput(prof.phone_number); if(prof.profile_status) setProfileStatus(prof.profile_status); }
 };
 
 const loadPublicUser = async (user:any)=>{
@@ -3230,7 +2159,7 @@ console.log("[SIM-WORTH-ERROR]", e);
   }
 };
 
-// BRO — WORTH PIN RESET: no old PIN needed, email link proves you own email
+// BRO — FORGOT PIN: no old PIN needed, email link proves you own email
 const doForgotPin = async ()=>{
   setErr("");
   if(!forgotPinEmail.includes("@")){ setErr("Enter valid email"); return; }
@@ -3709,11 +2638,14 @@ const [circleTab, setCircleTab] = useState<"hub"|"games"|"leaders"|"leading"|"fr
   const [gameInviteHandles, setGameInviteHandles] = useState<string[]>([]);
   const [gameSelectedPiece, setGameSelectedPiece] = useState<number|null>(null);
   const [pokerDiscard, setPokerDiscard] = useState<number[]>([]);
+  const [pokerDrawnCards, setPokerDrawnCards] = useState<number[]>([]);
   const [dominoSelected, setDominoSelected] = useState<number|null>(null);
+  const [dominoDrawnTileKey, setDominoDrawnTileKey] = useState("");
   const [gameLastSeen, setGameLastSeen] = useState<any>({});
   const [gameSettleVotes, setGameSettleVotes] = useState<string[]>([]);
   useEffect(()=>{try{setGameOfflineQueue(JSON.parse(localStorage.getItem("game_offline_queue")||"[]"));}catch{}},[]);
   const [gameChannel, setGameChannel] = useState<any>(null);
+  const gameIntegrityErrorRef = useRef<string>("");
 
   const [quadCovers, setQuadCovers] = useState<any>(() => {
   try { return JSON.parse(localStorage.getItem("sim_quad_covers") || "{}"); }
@@ -3899,16 +2831,65 @@ const makeGameBoard = (type:string)=> {
   if(type==="dominoes") return {kind:"dominoes",hands:{},boneyard:[],chain:[],leftEnd:null,rightEnd:null,passes:0,starter:null,firstMove:true,lastMove:"",status:{},winner:null};
   return {squares:Array.from({length:8},(_,r)=>Array.from({length:8},(_,c)=>r<3 && (r+c)%2===1 ? "b" : r>4 && (r+c)%2===1 ? "r" : "")),turn:"r",selected:null,legal:[],winner:null};
 };
-const cryptoShuffle=(arr:any[])=>{const a=arr.slice();for(let i=a.length-1;i>0;i--){const v=new Uint32Array(1);if(typeof crypto!=="undefined"&&crypto.getRandomValues)crypto.getRandomValues(v);else v[0]=Math.floor(Math.random()*0xffffffff);const j=v[0]%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
+// Cryptographically secure Fisher-Yates. No Math.random fallback and no predictable seed.
+const cryptoRandomInt=(maxExclusive:number)=>{
+  if(!Number.isInteger(maxExclusive)||maxExclusive<1) throw new Error("Invalid secure random range");
+  if(typeof crypto==="undefined"||typeof crypto.getRandomValues!=="function") throw new Error("Secure crypto.getRandomValues is unavailable; game deal blocked.");
+  const range=0x100000000,limit=range-(range%maxExclusive),v=new Uint32Array(1);
+  do{crypto.getRandomValues(v);}while(v[0]>=limit);
+  return v[0]%maxExclusive;
+};
+const cryptoShuffle=(arr:any[])=>{const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=cryptoRandomInt(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
 const pokerDeck=()=>cryptoShuffle(["♠","♥","♦","♣"].flatMap(s=>Array.from({length:13},(_,i)=>({r:i+2,s}))));
+const pokerCardKey=(c:any)=>`${c?.s}:${c?.r}`;
+const validatePokerBoard=(board:any,players:string[])=>{
+  const suits=["♠","♥","♦","♣"],expected=new Set(suits.flatMap(s=>Array.from({length:13},(_,i)=>`${s}:${i+2}`))),seen=new Set<string>(),zones:any[]=[];
+  if(!board||!board.hands||!Array.isArray(board.deck)||!Array.isArray(board.discards))return {ok:false,message:"Poker integrity: missing hands/deck/discards."};
+  for(const h of players){if(!Array.isArray(board.hands[h])||board.hands[h].length!==5)return {ok:false,message:`Poker integrity: ${h} must hold exactly 5 cards.`};}
+  Object.values(board.hands).forEach((hand:any)=>{if(Array.isArray(hand))zones.push(...hand);});
+  zones.push(...board.deck,...board.discards);
+  for(const c of zones){if(!c||!suits.includes(c.s)||!Number.isInteger(c.r)||c.r<2||c.r>14)return {ok:false,message:"Poker integrity: invalid card found."};const key=pokerCardKey(c);if(seen.has(key))return {ok:false,message:`Poker integrity: duplicate card ${key}.`};seen.add(key);}
+  if(zones.length!==52||seen.size!==52||[...expected].some(k=>!seen.has(k)))return {ok:false,message:`Poker integrity failed: ${zones.length}/52 cards accounted for.`};
+  return {ok:true,message:""};
+};
+const dominoTileKey=(t:any)=>{const a=Number(t?.a),b=Number(t?.b);return `${Math.min(a,b)}|${Math.max(a,b)}`;};
+const validateDominoBoard=(board:any,players:string[])=>{
+  if(!board||!board.hands||!Array.isArray(board.boneyard)||!Array.isArray(board.chain))return {ok:false,message:"Domino integrity: missing hands/boneyard/chain."};
+  for(const h of players)if(!Array.isArray(board.hands[h]))return {ok:false,message:`Domino integrity: missing hand for ${h}.`};
+  const expected=new Set<string>();for(let a=0;a<=6;a++)for(let b=a;b<=6;b++)expected.add(`${a}|${b}`);
+  const zones:any[]=[];Object.values(board.hands).forEach((hand:any)=>{if(Array.isArray(hand))zones.push(...hand);});zones.push(...board.chain,...board.boneyard);
+  const seen=new Set<string>();for(const t of zones){if(!t||!Number.isInteger(Number(t.a))||!Number.isInteger(Number(t.b))||t.a<0||t.a>6||t.b<0||t.b>6)return {ok:false,message:"Domino integrity: invalid tile found."};const key=dominoTileKey(t);if(seen.has(key))return {ok:false,message:`Domino integrity: duplicate tile [${key}].`};seen.add(key);}
+  if(zones.length!==28||seen.size!==28||[...expected].some(k=>!seen.has(k)))return {ok:false,message:`Domino integrity failed: ${zones.length}/28 tiles accounted for.`};
+  return {ok:true,message:""};
+};
+const validateCardGameBoard=(type:string,board:any,players:string[])=>type==="poker"?validatePokerBoard(board,players):type==="dominoes"?validateDominoBoard(board,players):{ok:true,message:""};
 const pokerCardLabel=(r:number)=>({14:"A",13:"K",12:"Q",11:"J",10:"10"} as any)[r]||String(r);
 const pokerRankName=(r:number)=>({14:"Ace",13:"King",12:"Queen",11:"Jack",10:"Ten",9:"9",8:"8",7:"7",6:"6",5:"5",4:"4",3:"3",2:"2"} as any)[r]||String(r);
 const evaluatePokerHand=(cards:any[])=>{const rs=cards.map(c=>c.r).sort((a,b)=>b-a),counts:any={};rs.forEach(r=>counts[r]=(counts[r]||0)+1);const groups=Object.keys(counts).map(Number).sort((a,b)=>counts[b]-counts[a]||b-a);const flush=cards.every(c=>c.s===cards[0].s);const unique=[...new Set(rs)].sort((a,b)=>b-a);let straightHigh=0; if(unique.length===5){if(unique[0]-unique[4]===4)straightHigh=unique[0];else if(unique.join(",")==="14,5,4,3,2")straightHigh=5;}const royal=flush&&straightHigh===14&&unique[0]===14&&unique[4]===10;let rank=0,tiebreak:number[]=[...rs],name="High Card",description=`${pokerRankName(rs[0])} high`;if(royal){rank=9;name="Royal Flush";tiebreak=[14];description="Ace-high royal flush";}else if(flush&&straightHigh){rank=8;name="Straight Flush";tiebreak=[straightHigh];description=`${pokerRankName(straightHigh)}-high straight flush`;}else if(counts[groups[0]]===4){rank=7;name="Four of a Kind";tiebreak=[groups[0],groups[1]];description=`Four ${pokerRankName(groups[0])}s`;}else if(counts[groups[0]]===3&&counts[groups[1]]===2){rank=6;name="Full House";tiebreak=[groups[0],groups[1]];description=`${pokerRankName(groups[0])}s full of ${pokerRankName(groups[1])}s`;}else if(flush){rank=5;name="Flush";tiebreak=rs;description=`${pokerRankName(rs[0])}-high flush`;}else if(straightHigh){rank=4;name="Straight";tiebreak=[straightHigh];description=`${pokerRankName(straightHigh)}-high straight`;}else if(counts[groups[0]]===3){rank=3;name="Three of a Kind";tiebreak=[groups[0],...groups.slice(1).sort((a,b)=>b-a)];description=`Three ${pokerRankName(groups[0])}s`;}else if(counts[groups[0]]===2&&counts[groups[1]]===2){rank=2;const pairs=groups.slice(0,2).sort((a,b)=>b-a);tiebreak=[...pairs,groups[2]];description=`Two pair, ${pokerRankName(pairs[0])}s and ${pokerRankName(pairs[1])}s`;}else if(counts[groups[0]]===2){rank=1;tiebreak=[groups[0],...groups.slice(1).sort((a,b)=>b-a)];description=`Pair of ${pokerRankName(groups[0])}s`;}return {rank,name,tiebreak,description};};
 const compareHands=(a:any,b:any)=>{if(a.rank!==b.rank)return a.rank-b.rank;for(let i=0;i<Math.max(a.tiebreak.length,b.tiebreak.length);i++){const d=(a.tiebreak[i]||0)-(b.tiebreak[i]||0);if(d)return d;}return 0;};
-const makePokerDeal=(players:string[])=>{const deck=pokerDeck(),hands:any={};players.forEach(h=>hands[h]=deck.splice(0,5));return {kind:"poker",phase:"bet1",deck,discards:[],hands,folded:[],currentBet:0,contrib:Object.fromEntries(players.map(h=>[h,0])),roundContrib:Object.fromEntries(players.map(h=>[h,0])),acted:[],drawn:[],status:Object.fromEntries(players.map(h=>[h,"Betting"])),winner:null,results:[]};};
-const makeDominoDeal=(players:string[])=>{const tiles=cryptoShuffle(Array.from({length:7},(_,a)=>Array.from({length:7-a},(_,b)=>({a,b}))).flat());const hands:any={};players.forEach(h=>hands[h]=tiles.splice(0,7));const highest=[6,5,4,3,2,1,0].map(n=>hands[players[0]].find((t:any)=>t.a===n&&t.b===n));let starter=players[0],startTile:any=null;for(const n of [6,5,4,3,2,1,0]){for(const h of players){const t=hands[h].find((x:any)=>x.a===n&&x.b===n);if(t){starter=h;startTile=t;break;}}if(startTile)break;}if(!startTile){let best=-1;for(const h of players)for(const t of hands[h])if(t.a+t.b>best){best=t.a+t.b;starter=h;startTile=t;}}return {kind:"dominoes",hands,boneyard:tiles,chain:[],leftEnd:null,rightEnd:null,passes:0,starter,firstMove:true,lastMove:"",status:Object.fromEntries(players.map(h=>[h,"Playing"])),winner:null,openingTile:startTile};};
+const makePokerDeal=(players:string[])=>{const deck=pokerDeck(),hands:any={};players.forEach(h=>hands[h]=deck.splice(0,5));const board={kind:"poker",phase:"bet1",deck,discards:[],hands,folded:[],currentBet:0,contrib:Object.fromEntries(players.map(h=>[h,0])),roundContrib:Object.fromEntries(players.map(h=>[h,0])),acted:[],drawn:[],status:Object.fromEntries(players.map(h=>[h,"Betting"])),winner:null,results:[]};const check=validatePokerBoard(board,players);if(!check.ok)throw new Error(check.message);return board;};
+const makeDominoDeal=(players:string[])=>{
+  // Complete double-six set: 0|0 through 6|6, exactly 28 unique tiles.
+  const tiles=cryptoShuffle(Array.from({length:7},(_,a)=>Array.from({length:7-a},(_,i)=>({a,b:a+i}))).flat());
+  const hands:any={};players.forEach(h=>hands[h]=tiles.splice(0,7));
+  // Guarantee the opening double-six is in a dealt hand without changing any hand/boneyard counts.
+  const sixIndex=tiles.findIndex((t:any)=>t.a===6&&t.b===6);
+  if(sixIndex>=0){const seat=cryptoRandomInt(players.length),handIndex=cryptoRandomInt(7),replacement=hands[players[seat]][handIndex];hands[players[seat]][handIndex]={a:6,b:6};tiles[sixIndex]=replacement;}
+  let starter=players[0],startTile:any=null;
+  for(const n of [6,5,4,3,2,1,0]){for(const h of players){const t=hands[h].find((x:any)=>x.a===n&&x.b===n);if(t){starter=h;startTile=t;break;}}if(startTile)break;}
+  if(!startTile){let best=-1;for(const h of players)for(const t of hands[h])if(t.a+t.b>best){best=t.a+t.b;starter=h;startTile=t;}}
+  const board={kind:"dominoes",hands,boneyard:tiles,chain:[],leftEnd:null,rightEnd:null,passes:0,starter,firstMove:true,drawnThisTurn:false,lastMove:"",status:Object.fromEntries(players.map(h=>[h,"Playing"])),winner:null,openingTile:{a:6,b:6}};
+  const check=validateDominoBoard(board,players);if(!check.ok)throw new Error(check.message);return board;
+};
 const pokerNext=(players:string[],from:string,eligible:string[])=>{const i=players.indexOf(from);for(let n=1;n<=players.length;n++){const h=players[(i+n)%players.length];if(eligible.includes(h))return h;}return eligible[0]||from;};
 const addGameLog = (message:string)=>setGameLog((prev:any)=>[...prev.slice(-39), message]);
+const currentCardGameCheck=activeGame?.type==="poker"||activeGame?.type==="dominoes"?validateCardGameBoard(activeGame.type,gameBoard,activeGame.players||[]):{ok:true,message:""};
+useEffect(()=>{
+  if(activeGame&&["poker","dominoes"].includes(activeGame.type)&&!currentCardGameCheck.ok){
+    const key=`${activeGame.id}:${currentCardGameCheck.message}`;
+    if(gameIntegrityErrorRef.current!==key){gameIntegrityErrorRef.current=key;console.error("[GAME CARD INTEGRITY BLOCKED]",currentCardGameCheck.message);setGameLog((prev:any)=>[...prev.slice(-39),currentCardGameCheck.message]);}
+  }else gameIntegrityErrorRef.current="";
+},[activeGame?.id,activeGame?.type,currentCardGameCheck.ok,currentCardGameCheck.message]);
 const gameSendOffline = async (payload:any)=>{
   const packet = JSON.stringify(payload);
   if(payload.type!=="GAME_PING"){
@@ -4003,20 +2984,23 @@ const startGame = async ()=>{
   if(gameInvites.some((x:any)=>x.from_handle===myHandle && x.status==="pending")) return alert("Wait for every invited player to Accept or Decline bro");
   const id="game_"+Date.now()+"_"+myHandle.replace(/[^a-z0-9]/gi,"");
   const pot=bet*players.length;
-  const initialBoard=gameTab==="poker"?makePokerDeal(players):gameTab==="dominoes"?makeDominoDeal(players):makeGameBoard(gameTab);
+  let initialBoard:any;
+  try{initialBoard=gameTab==="poker"?makePokerDeal(players):gameTab==="dominoes"?makeDominoDeal(players):makeGameBoard(gameTab);}catch(e:any){console.error("Secure game deal failed",e);return alert(e?.message||"Secure shuffle unavailable bro — game deal blocked.");}
+  const initialCheck=validateCardGameBoard(gameTab,initialBoard,players);if(!initialCheck.ok){console.error(initialCheck.message);return alert(initialCheck.message);}
   let game:any={id,type:gameTab,game_mode:gameMode,players,player_colors:Object.fromEntries(players.map((h:string,i:number)=>[h,["red","green","yellow","blue"][i]])),bets:players.map((handle:string)=>({handle,amount:bet,locked:gameMode==="offline"})),pot,turn_handle:gameTab==="dominoes"?initialBoard.starter:players[0],board_state:initialBoard,status:"playing",host_handle:myHandle,winner_handle:null,created_at:new Date().toISOString()};
   if(gameMode==="online"){
     // Atomic server function must validate balances, lock every stake, and create game.
     const {data,error}=await supabase.rpc("game_create_and_lock_bets",{p_game_id:id,p_game_type:gameTab,p_players:players,p_bet:bet,p_game_mode:"online",p_initial_board:game.board_state});
     if(error || !data) return alert("ONLINE START BLOCKED: install the secure game_create_and_lock_bets Supabase RPC first. No balance was changed.");
     game={...game,...(Array.isArray(data)?data[0]:data),id};
+    const serverBoardCheck=validateCardGameBoard(game.type,game.board_state,game.players||players);if(!serverBoardCheck.ok){console.error("Server returned invalid initial card game board",serverBoardCheck.message);return alert(serverBoardCheck.message+" Game start blocked.");}
   }else{
     const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");
     locks[id]={game_id:id,players,bet,pot,locked:true,confirmed:[myHandle],created_at:game.created_at};
     localStorage.setItem("game_offline_bets",JSON.stringify(locks));
     const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game,from_handle:myHandle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);
   }
-  setPokerDiscard([]);setDominoSelected(null);setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
+  setPokerDiscard([]);setPokerDrawnCards([]);setDominoSelected(null);setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
   if(gameMode==="offline"){
     const NC=getNearby();
     if(NC){try{await NC.start({handle:myHandle});}catch{}}
@@ -4027,21 +3011,141 @@ const startGame = async ()=>{
     }
   }
 };
-const publishGameState = async (next:any, log:string)=>{
-  const updated={...activeGame,...next,board_state:next.board_state||gameBoard,turn_handle:next.turn_handle||gameTurn,updated_at:new Date().toISOString()};
-  setActiveGame(updated); setGameBoard(updated.board_state); setGameTurn(updated.turn_handle); addGameLog(log);
+const publishGameState = async (next:any, log:string):Promise<boolean>=>{
+  const cardGame=!!activeGame&&["poker","dominoes"].includes(activeGame.type);
+  const nextBoard=next.board_state||gameBoard;
+  if(cardGame){
+    const check=validateCardGameBoard(activeGame.type,nextBoard,activeGame.players||[]);
+    if(!check.ok){console.error("[GAME PUBLISH BLOCKED]",check.message);addGameLog(check.message);alert(check.message+" Move blocked.");return false;}
+    const updated={...activeGame,...next,board_state:nextBoard,turn_handle:next.turn_handle||gameTurn,updated_at:new Date().toISOString()};
+    if(gameMode==="online"){
+      const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
+      if(error){console.error("Secure game move rejected",error);alert("Move not accepted by server: "+error.message);return false;}
+      try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
+    }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
+    setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);return true;
+  }
+  // Preserve the existing publish behaviour for Ludo, Chess and Checkers.
+  const updated={...activeGame,...next,board_state:nextBoard,turn_handle:next.turn_handle||gameTurn,updated_at:new Date().toISOString()};
+  setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);
   if(gameMode==="online"){
     const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
-    if(error) return alert("Move not accepted by server: "+error.message);
+    if(error)return alert("Move not accepted by server: "+error.message),false;
     try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
   }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
+  return true;
 };
-const pokerAct=async(action:string)=>{if(!activeGame||gameTurn!==myHandle||activeGame.type!=="poker")return;const b=JSON.parse(JSON.stringify(gameBoard));const players=activeGame.players||[];const live=players.filter((h:string)=>!b.folded.includes(h));const amount=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));if(action==="fold"){b.folded=[...b.folded,myHandle];b.status[myHandle]="Folded";}else if(action==="check"){if((b.currentBet||0)>(b.roundContrib?.[myHandle]||0))return alert("You must call or fold bro");b.status[myHandle]="Checked";}else if(action==="bet"||action==="raise"){const next=(b.contrib[myHandle]||0)+amount;if(next>(Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0))return alert("Your locked bet is used up bro");b.contrib[myHandle]=next;b.roundContrib[myHandle]=(b.roundContrib[myHandle]||0)+amount;b.currentBet=Math.max(b.currentBet||0,b.roundContrib[myHandle]);b.acted=[myHandle];b.status[myHandle]=action.toUpperCase();}else if(action==="call"){const target=b.currentBet||0,due=target-(b.roundContrib?.[myHandle]||0);if(due<0)return;const locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0;if((b.contrib[myHandle]||0)+due>locked)return alert("Your locked bet is used up bro");b.contrib[myHandle]=(b.contrib[myHandle]||0)+due;b.roundContrib[myHandle]=target;b.status[myHandle]="Called";}b.acted=[...new Set([...(b.acted||[]),myHandle])];const still=players.filter((h:string)=>!b.folded.includes(h));if(still.length===1){await publishGameState({board_state:b,last_move:{action}},`${myHandle} folded — ${still[0]} wins`);await finishGame(still[0],"poker-fold");return;}const allActed=still.every((h:string)=>b.acted.includes(h))&&still.every((h:string)=>(b.roundContrib?.[h]||0)===(b.currentBet||0));if(allActed){if(b.phase==="bet1"){b.phase="draw";b.acted=[];b.drawn=[];b.status={...b.status};still.forEach((h:string)=>b.status[h]="Draw");}else if(b.phase==="bet2"){b.phase="showdown";const ranked=still.map((h:string)=>({handle:h,...evaluatePokerHand(b.hands[h])}));ranked.sort((x:any,y:any)=>compareHands(y,x));const top=ranked.filter((x:any)=>compareHands(x,ranked[0])===0);b.results=ranked;if(top.length===1){await publishGameState({board_state:b,last_move:{action:"showdown"}},`Showdown: ${ranked.map((x:any)=>`${x.handle}: ${x.name} — ${x.description}`).join(" | ")}`);await finishGame(top[0].handle,"poker-showdown");return;}await publishGameState({board_state:b,last_move:{action:"split"}},`SPLIT POT: ${top.map((x:any)=>x.handle).join(", ")}`);addGameLog("Exact tie — split pot requires secure split settlement support.");return;}}const next= pokerNext(players,myHandle,still.filter((h:string)=>!b.acted.includes(h)));await publishGameState({board_state:b,turn_handle:next,last_move:{action}},`${myHandle} ${action.toUpperCase()}`);};
-const pokerDraw=async()=>{if(!activeGame||gameTurn!==myHandle||gameBoard.phase!=="draw")return;const b=JSON.parse(JSON.stringify(gameBoard));const picks=pokerDiscard.slice(0,3);if(!picks.length){b.drawn=[...new Set([...(b.drawn||[]),myHandle])];}else{for(const i of picks.sort((a,b)=>b-a)){const old=b.hands[myHandle].splice(i,1)[0];b.discards.push(old);if(b.deck.length)b.hands[myHandle].push(b.deck.pop());} }setPokerDiscard([]);const live=(activeGame.players||[]).filter((h:string)=>!b.folded.includes(h));if(live.every((h:string)=>b.drawn.includes(h))){b.phase="bet2";b.acted=[];b.currentBet=0;b.roundContrib=Object.fromEntries((activeGame.players||[]).map((h:string)=>[h,0]));b.status={...b.status};live.forEach((h:string)=>b.status[h]="Betting");}const next=pokerNext(activeGame.players,myHandle,live.filter((h:string)=>!b.drawn.includes(h)));await publishGameState({board_state:b,turn_handle:next,last_move:{action:"draw",indices:picks}},`${myHandle} drew ${picks.length} card(s)`);};
-const dominoPlayable=(tile:any,side:string,b:any)=>b.firstMove|| (side==="left"?(tile.a===b.leftEnd||tile.b===b.leftEnd):(tile.a===b.rightEnd||tile.b===b.rightEnd));
-const dominoMove=async(side:string)=>{if(!activeGame||gameTurn!==myHandle||dominoSelected===null)return;const b=JSON.parse(JSON.stringify(gameBoard));const hand=b.hands[myHandle]||[],tile=hand[dominoSelected];if(!tile)return;if(b.firstMove&&(tile.a!==b.openingTile?.a||tile.b!==b.openingTile?.b))return alert("Play the highest opening tile bro");if(!dominoPlayable(tile,side,b))return alert("No match bro");hand.splice(dominoSelected,1);if(b.firstMove){b.chain=[{...tile,side:"centre",vertical:tile.a===tile.b}];b.leftEnd=tile.a;b.rightEnd=tile.b;b.firstMove=false;}else if(side==="left"){const match=b.leftEnd,far=tile.a===match?tile.b:tile.a;b.chain.unshift({...tile,side:"left",vertical:tile.a===tile.b,flip:tile.b===match});b.leftEnd=far;}else{const match=b.rightEnd,far=tile.a===match?tile.b:tile.a;b.chain.push({...tile,side:"right",vertical:tile.a===tile.b,flip:tile.a===match});b.rightEnd=far;}b.passes=0;b.status[myHandle]="Playing";b.lastMove=`${myHandle} played [${tile.a}|${tile.b}] on ${side.toUpperCase()} - Left: ${b.leftEnd} Right: ${b.rightEnd}`;setDominoSelected(null);if(hand.length===0){await publishGameState({board_state:b,last_move:{action:"domino-play",tile,side}},b.lastMove);await finishGame(myHandle,"domino-out");return;}const next=pokerNext(activeGame.players,myHandle,activeGame.players);await publishGameState({board_state:b,turn_handle:next,last_move:{action:"domino-play",tile,side}},b.lastMove);};
-const dominoDraw=async()=>{if(!activeGame||gameTurn!==myHandle)return;const b=JSON.parse(JSON.stringify(gameBoard));if(!b.boneyard.length)return alert("Boneyard empty bro — you may PASS");let roll=0;if(gameMode==="online"){const {data,error}=await supabase.rpc("game_roll_dice",{p_game_id:activeGame.id,p_actor:myHandle});if(error||!data)return alert("Draw blocked: secure game_roll_dice RPC is required.");roll=Number(data?.value??data?.dice??data)||1;}else{const v=new Uint32Array(1);crypto.getRandomValues(v);roll=v[0]>>>0;await gameSendOffline({type:"GAME_DICE",gameId:activeGame.id,value:roll,handle:myHandle,purpose:"domino_draw"});}try{await gameChannel?.send({type:"broadcast",event:"game_dice",payload:{gameId:activeGame.id,value:roll,handle:myHandle,purpose:"domino_draw"}});}catch{}const i=roll%b.boneyard.length,tile=b.boneyard.splice(i,1)[0];b.hands[myHandle].push(tile);b.status[myHandle]="Drew";await publishGameState({board_state:b,last_move:{action:"draw-tile",tile,roll}},`${myHandle} drew a tile • Boneyard ${b.boneyard.length}`);};
-const dominoPass=async()=>{if(!activeGame||gameTurn!==myHandle)return;const b=JSON.parse(JSON.stringify(gameBoard));if(b.boneyard.length)return alert("You must draw first bro");const can=(b.hands[myHandle]||[]).some((t:any)=>b.firstMove?false:(t.a===b.leftEnd||t.b===b.leftEnd||t.a===b.rightEnd||t.b===b.rightEnd));if(can)return alert("You still have a playable tile bro");b.passes=(b.passes||0)+1;b.status[myHandle]="Passed";if(b.passes>=activeGame.players.length){const totals=activeGame.players.map((h:string)=>({h,p:(b.hands[h]||[]).reduce((n:number,t:any)=>n+t.a+t.b,0)})).sort((a:any,b:any)=>a.p-b.p);const ties=totals.filter((x:any)=>x.p===totals[0].p);await publishGameState({board_state:b,last_move:{action:"blocked"}},`Blocked game — lowest pips ${totals[0].p}`);if(ties.length===1)await finishGame(ties[0].h,"domino-blocked");else addGameLog("Exact pip tie — split pot requires secure split settlement support.");return;}await publishGameState({board_state:b,turn_handle:pokerNext(activeGame.players,myHandle,activeGame.players),last_move:{action:"pass"}},`${myHandle} passed`);};
+const pokerAct=async(action:string)=>{
+  if(!activeGame||activeGame.type!=="poker"||gameTurn!==myHandle)return;
+  const integrity=validatePokerBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
+  const b=JSON.parse(JSON.stringify(gameBoard)),players=activeGame.players||[],folded=b.folded||[];
+  if(!["bet1","bet2"].includes(b.phase)||folded.includes(myHandle))return;
+  const mine=Number(b.roundContrib?.[myHandle]||0),current=Number(b.currentBet||0),locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0,already=Number(b.contrib?.[myHandle]||0),available=Math.max(0,locked-already),amount=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));
+  if(action==="check"){
+    if(current!==mine)return alert("You have a bet to call bro — CALL or FOLD.");
+    b.status[myHandle]="Checked";
+  }else if(action==="call"){
+    const due=current-mine;if(due<=0)return alert("Nothing to call bro — CHECK or BET.");if(due>available)return alert("Your locked bet is used up bro.");
+    b.contrib[myHandle]=already+due;b.roundContrib[myHandle]=current;b.status[myHandle]="Called";
+  }else if(action==="bet"){
+    if(current!==0)return alert("A bet is already open — RAISE, CALL or FOLD bro.");if(amount>available)return alert("Your locked bet is used up bro.");
+    b.contrib[myHandle]=already+amount;b.roundContrib[myHandle]=amount;b.currentBet=amount;b.status[myHandle]="Bet";b.acted=[myHandle];
+  }else if(action==="raise"){
+    if(current<=0)return alert("No bet to raise — use BET bro.");const target=current+amount,due=target-mine;if(due<=0)return alert("Raise must exceed the current bet bro.");if(due>available)return alert("Your locked bet is used up bro.");
+    b.contrib[myHandle]=already+due;b.roundContrib[myHandle]=target;b.currentBet=target;b.status[myHandle]="Raised";b.acted=[myHandle];
+  }else if(action==="fold"){
+    b.folded=[...new Set([...folded,myHandle])];b.status[myHandle]="Folded";
+  }else return;
+  if(action!=="bet"&&action!=="raise")b.acted=[...new Set([...(b.acted||[]),myHandle])];
+  const live=players.filter((h:string)=>!b.folded.includes(h));
+  if(live.length===1){const ok=await publishGameState({board_state:b,turn_handle:live[0],last_move:{action}},`${myHandle} folded — ${live[0]} wins`);if(ok)await finishGame(live[0],"poker-fold");return;}
+  const allActed=live.every((h:string)=>b.acted.includes(h))&&live.every((h:string)=>Number(b.roundContrib?.[h]||0)===Number(b.currentBet||0));
+  if(allActed){
+    if(b.phase==="bet1"){
+      b.phase="draw";b.acted=[];b.drawn=[];live.forEach((h:string)=>b.status[h]="Draw");
+      const next=pokerNext(players,myHandle,live);await publishGameState({board_state:b,turn_handle:next,last_move:{action,phase:"draw"}},`${myHandle} ${action.toUpperCase()} • Draw phase`);return;
+    }
+    if(b.phase==="bet2"){
+      b.phase="showdown";const ranked=live.map((h:string)=>({handle:h,...evaluatePokerHand(b.hands[h])}));ranked.sort((x:any,y:any)=>compareHands(y,x));b.results=ranked;
+      const top=ranked.filter((x:any)=>compareHands(x,ranked[0])===0);
+      const ok=await publishGameState({board_state:b,turn_handle:gameTurn,last_move:{action:"showdown"}},`Showdown: ${ranked.map((x:any)=>`${x.handle}: ${x.name} — ${x.description}`).join(" | ")}`);
+      if(!ok)return;if(top.length===1)await finishGame(top[0].handle,"poker-showdown");else addGameLog(`Exact poker tie — ${top.map((x:any)=>x.handle).join(", ")}. No single winner selected.`);return;
+    }
+  }
+  const next=pokerNext(players,myHandle,live.filter((h:string)=>!b.acted.includes(h)));
+  await publishGameState({board_state:b,turn_handle:next,last_move:{action}},`${myHandle} ${action.toUpperCase()}`);
+};
+const pokerDraw=async()=>{
+  if(!activeGame||activeGame.type!=="poker"||gameTurn!==myHandle||gameBoard?.phase!=="draw")return;
+  const integrity=validatePokerBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
+  const b=JSON.parse(JSON.stringify(gameBoard));if((b.drawn||[]).includes(myHandle))return alert("You already drew this round bro.");
+  const hand=b.hands[myHandle],picks=Array.from(new Set(pokerDiscard)).sort((a:number,b:number)=>b-a);
+  if(picks.length>5||picks.some((i:number)=>!Number.isInteger(i)||i<0||i>=hand.length))return alert("Invalid card selection bro.");
+  if(b.deck.length<picks.length)return alert("Deck does not have enough cards — draw blocked.");
+  for(const index of picks){const old=hand.splice(index,1)[0];if(!old)return alert("Selected card is missing — draw blocked.");b.discards.push(old);const replacement=b.deck.pop();if(!replacement)return alert("Deck is empty — draw blocked.");hand.push(replacement);}
+  if(hand.length!==5)return alert("Poker hand must remain exactly 5 cards — draw blocked.");
+  const newlyDealtIndices=picks.length?Array.from({length:picks.length},(_,i)=>5-picks.length+i):[];
+  b.drawn=[...new Set([...(b.drawn||[]),myHandle])];const live=(activeGame.players||[]).filter((h:string)=>!(b.folded||[]).includes(h));
+  let next=pokerNext(activeGame.players,myHandle,live.filter((h:string)=>!b.drawn.includes(h)));
+  if(live.every((h:string)=>b.drawn.includes(h))){
+    b.phase="bet2";b.acted=[];b.currentBet=0;b.roundContrib=Object.fromEntries((activeGame.players||[]).map((h:string)=>[h,0]));live.forEach((h:string)=>b.status[h]="Betting");
+    next=live[0]||myHandle; // Second betting round restarts clockwise with first non-folded seat.
+  }
+  setPokerDiscard([]);const published=await publishGameState({board_state:b,turn_handle:next,last_move:{action:"draw",indices:picks}},`${myHandle} drew ${picks.length} card(s) • Deck ${b.deck.length}`);if(published)setPokerDrawnCards(newlyDealtIndices);
+};
+const dominoPlayable=(tile:any,side:string,b:any)=>{
+  if(!tile)return false;if(b.firstMove)return tile.a===6&&tile.b===6;
+  return side==="left"?(tile.a===b.leftEnd||tile.b===b.leftEnd):(tile.a===b.rightEnd||tile.b===b.rightEnd);
+};
+const dominoMove=async(side:string)=>{
+  if(!activeGame||activeGame.type!=="dominoes"||gameTurn!==myHandle||dominoSelected===null)return;
+  const integrity=validateDominoBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
+  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[],tile=hand[dominoSelected];if(!tile)return;
+  if(b.firstMove){if(tile.a!==6||tile.b!==6)return alert("Play the Double Six bro.");}
+  else if(!dominoPlayable(tile,side,b))return alert(`That tile does not match the ${side} end bro.`);
+  hand.splice(dominoSelected,1);
+  if(b.firstMove){b.chain=[{...tile,side:"centre",vertical:true,flip:false}];b.leftEnd=6;b.rightEnd=6;b.firstMove=false;}
+  else if(side==="left"){
+    const match=b.leftEnd,far=tile.a===match?tile.b:tile.a;
+    b.chain.unshift({...tile,side:"left",vertical:tile.a===tile.b,flip:tile.a===match});b.leftEnd=far;
+  }else{
+    const match=b.rightEnd,far=tile.a===match?tile.b:tile.a;
+    b.chain.push({...tile,side:"right",vertical:tile.a===tile.b,flip:tile.b===match});b.rightEnd=far;
+  }
+  const wasFirstMove=b.firstMove;b.passes=0;b.drawnThisTurn=false;b.status[myHandle]="Playing";b.lastMove=`${myHandle} played [${tile.a}|${tile.b}] on ${wasFirstMove?"CENTRE":side.toUpperCase()} • Left ${b.leftEnd} • Right ${b.rightEnd}`;
+  setDominoSelected(null);setDominoDrawnTileKey("");
+  const next=pokerNext(activeGame.players,myHandle,activeGame.players);
+  const ok=await publishGameState({board_state:b,turn_handle:next,last_move:{action:"domino-play",tile,side}},b.lastMove);if(!ok)return;
+  if(hand.length===0)await finishGame(myHandle,"domino-out");
+};
+const dominoDraw=async()=>{
+  if(!activeGame||activeGame.type!=="dominoes"||gameTurn!==myHandle)return;
+  const integrity=validateDominoBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
+  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[];
+  if(b.drawnThisTurn)return alert("One draw per turn bro — PLAY or PASS.");
+  if(!b.boneyard.length)return alert("Boneyard empty — you may PASS.");
+  const playable=hand.some((t:any)=>b.firstMove?(t.a===6&&t.b===6):(t.a===b.leftEnd||t.b===b.leftEnd||t.a===b.rightEnd||t.b===b.rightEnd));
+  if(playable)return alert("You have a playable tile bro — PLAY it.");
+  const tile=b.boneyard.pop();if(!tile)return alert("Boneyard empty — draw blocked.");
+  hand.push(tile);b.drawnThisTurn=true;b.status[myHandle]="Drew";b.lastMove=`${myHandle} drew one tile • Boneyard ${b.boneyard.length}`;
+  setDominoSelected(null);const published=await publishGameState({board_state:b,last_move:{action:"domino-draw",tile}},b.lastMove);if(published)setDominoDrawnTileKey(dominoTileKey(tile)); // Turn intentionally stays with the drawer.
+};
+const dominoPass=async()=>{
+  if(!activeGame||activeGame.type!=="dominoes"||gameTurn!==myHandle)return;
+  const integrity=validateDominoBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
+  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[];
+  const playable=hand.some((t:any)=>b.firstMove?(t.a===6&&t.b===6):(t.a===b.leftEnd||t.b===b.leftEnd||t.a===b.rightEnd||t.b===b.rightEnd));
+  if(playable)return alert("You have a playable tile bro — play it.");
+  if(b.boneyard.length>0&&!b.drawnThisTurn)return alert("You must draw one tile first bro.");
+  b.passes=(b.passes||0)+1;b.status[myHandle]="Passed";b.drawnThisTurn=false;b.lastMove=`${myHandle} passed • ${b.passes} consecutive pass(es)`;
+  if(b.passes>=(activeGame.players||[]).length&&b.boneyard.length===0){
+    const totals=(activeGame.players||[]).map((h:string)=>({h,p:(b.hands[h]||[]).reduce((n:number,t:any)=>n+Number(t.a)+Number(t.b),0)})).sort((a:any,b:any)=>a.p-b.p);
+    const ties=totals.filter((x:any)=>x.p===totals[0].p),ok=await publishGameState({board_state:b,last_move:{action:"domino-blocked"}},`Blocked game • Lowest pips ${totals[0].p}`);if(!ok)return;
+    if(ties.length===1)await finishGame(ties[0].h,"domino-blocked");else addGameLog(`Exact pip tie (${totals[0].p}) between ${ties.map((x:any)=>x.h).join(", ")} — no winner selected.`);return;
+  }
+  setDominoSelected(null);const next=pokerNext(activeGame.players,myHandle,activeGame.players);
+  await publishGameState({board_state:b,turn_handle:next,last_move:{action:"domino-pass"}},b.lastMove);
+};
 const finishGame = async (winner:string,reason:string)=>{
   if(!activeGame || activeGame.status!=="playing") return;
   const pot=Number(activeGame.pot||gamePot||0);
@@ -4263,9 +3367,9 @@ const handleGameIncomingPacket=(payload:any)=>{
   if(!payload)return;
   if(payload.type==="GAME_INVITE"&&payload.invite){setGameInvites((prev:any)=>[payload.invite,...prev.filter((x:any)=>x.id!==payload.invite.id)]);return;}
   if(payload.type==="GAME_INVITE_RESPONSE"&&payload.invite){setGameInvites((prev:any)=>prev.map((x:any)=>x.id===payload.invite.id?payload.invite:x));return;}
-  if(payload.type==="GAME_START"&&payload.game){setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
+  if(payload.type==="GAME_START"&&payload.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error("Rejected invalid incoming game start",check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);setPokerDiscard([]);setDominoSelected(null);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
   if(payload.gameId!==activeGame?.id)return;
-  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
+  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){const incomingCheck=validateCardGameBoard(activeGame?.type,payload.board,activeGame?.players||[]);if(!incomingCheck.ok){console.error("Rejected invalid incoming game board",incomingCheck.message);addGameLog(incomingCheck.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(activeGame?.type==="poker")setPokerDiscard([]);if(activeGame?.type==="dominoes")setDominoSelected(null);if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
   if(payload.type==="GAME_DICE"){const value=Number(payload.value);setGameDice(value);if(activeGame?.type==="ludo"){const updated={...gameBoard,lastRoll:value,lastRollHandle:payload.handle||"Host"};setGameBoard(updated);showLudoDiceAnimation(value,payload.handle||"Host");if(gameTurn===myHandle&&!canAnyChipMove(getMyLudoColor(),value,updated)){addGameLog("Need a 6 to get out bro - turn passes");setTimeout(()=>{if(activeGame?.status==="playing"&&gameTurn===myHandle)void passLudoTurn("No chip can move with "+value+" • turn passed");},800);}}addGameLog(`Host rolled ${payload.value}`);}
   if(payload.type==="GAME_DICE_REQUEST"&&activeGame?.host_handle===myHandle&&gameTurn===payload.handle){
     const limit=Math.floor(0x100000000/6)*6;let n=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);n=bytes[0];}while(n>=limit);
@@ -4293,7 +3397,7 @@ useEffect(()=>{
 },[gameMode,activeGame?.id]);
 useEffect(()=>{
   if(gameMode==="online"&&activeGame?.status==="playing"&&activeGame.game_mode==="online"){
-    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board)setGameBoard(payload.board);}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){setActiveGame(payload.game);setGameBoard(payload.game.board_state);if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);}}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
+    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);if(activeGame.type==="poker")setPokerDiscard([]);if(activeGame.type==="dominoes")setDominoSelected(null);}}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameBoard(payload.game.board_state);setPokerDiscard([]);setDominoSelected(null);if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);}}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="poker")setPokerDiscard([]);if(activeGame.type==="dominoes")setDominoSelected(null);if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
     setGameChannel(ch);
     return ()=>{try{supabase.removeChannel(ch);}catch{}};
   }
@@ -4574,7 +3678,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 <div style={{color:"#D4AF37", fontSize:"32px", fontWeight:"900", letterSpacing:"6px"}}>WORTH</div>
 <div style={{width:"100%", maxWidth:"360px", marginTop:"40px", border:"1px solid #333", borderRadius:"24px", background:"#0a0a0a", padding:"24px"}}>
 {err && <div style={{color:"#f87171", fontSize:"12px", marginBottom:"12px", textAlign:"center"}}>{err}</div>}
-<input type="email" autoComplete="email" placeholder="you@email.com" value={email} onChange={e=>{setEmail(e.target.value); setForgotEmail(e.target.value)}} style={{width:"100%", background:"#141414", border:"1px solid #222", color:"white", padding:"14px", borderRadius:"12px", marginBottom:"12px"}}/>
+<input placeholder="Email" value={email} onChange={e=>{setEmail(e.target.value); setForgotEmail(e.target.value)}} style={{width:"100%", background:"#141414", border:"1px solid #222", color:"white", padding:"14px", borderRadius:"12px", marginBottom:"12px"}}/>
 <input placeholder="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} style={{width:"100%", background:"#141414", border:"1px solid #222", color:"white", padding:"14px", borderRadius:"12px", marginBottom:"12px"}}/>
 {authMode==="signup" && (
   <>
@@ -4620,7 +3724,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 {showResetPin && (
   <div style={{marginTop:"16px", background:"#111", padding:"14px", borderRadius:"12px", border:"2px solid #FFD700"}}>
     <div style={{fontSize:"14px", color:"#FFD700", fontWeight:"900"}}>🔢 Set New WORTH PIN</div>
-    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>{"For"+"got PIN? Set a new 4-digit PIN now — no old PIN needed, email link proved it's you."}</div>
+    <div style={{fontSize:"12px", color:"#aaa", marginTop:"6px"}}>Forgot PIN? Set a new 4-digit PIN now — no old PIN needed, email link proved it's you.</div>
     <input inputMode="numeric" placeholder="New 4-digit PIN e.g. 1994" value={newWorthPin} onChange={e=>setNewWorthPin(e.target.value.replace(/\D/g,"").slice(0,4))} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"10px"}} />
     <input inputMode="numeric" placeholder="Type new PIN again" value={newWorthPinConfirm} onChange={e=>setNewWorthPinConfirm(e.target.value.replace(/\D/g,"").slice(0,4))} style={{width:"100%", background:"#000", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"10px", marginTop:"8px"}} />
     <button onClick={doResetPin} disabled={resetPinLoading} style={{width:"100%", background:"#FFD700", color:"black", padding:"12px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"10px", cursor:"pointer"}}>{resetPinLoading ? "Saving..." : "SAVE NEW WORTH PIN"}</button>
@@ -4655,13 +3759,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 
 return(
 <div style={{minHeight:"100vh", width:"100%", maxWidth:"100%", background: theme.bg, color: theme.text, margin:"0 auto", paddingBottom:"80px", boxSizing:"border-box"}}>
-<style>{`html,body{margin:0 !important;padding:0 !important;width:100% !important;max-width:100% !important;background:#000 !important;overflow-x:hidden !important;}#__next{width:100% !important;max-width:100% !important;}
-.sim-page-mxit,.sim-page-mxit *{font-family:Arial,Verdana,sans-serif!important;letter-spacing:normal!important;text-shadow:none!important;}
-.sim-page-mxit button{font-family:Arial,Verdana,sans-serif!important;font-size:12px!important;letter-spacing:normal!important;box-shadow:none!important;transition:none!important;text-transform:none!important;}
-.sim-page-mxit button:hover{filter:none!important;box-shadow:none!important;}
-.sim-page-mxit input,.sim-page-mxit textarea,.sim-page-mxit select{font-family:Arial,Verdana,sans-serif!important;font-size:13px!important;letter-spacing:normal!important;box-shadow:none!important;}
-.sim-page-mxit input:focus,.sim-page-mxit textarea:focus,.sim-page-mxit select:focus{border-color:#003366!important;box-shadow:none!important;}
-.sim-main-bottom-nav>div{flex:1 1 0!important;min-width:0!important;padding-left:1px!important;padding-right:1px!important;text-align:center!important;font-size:10px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:clip!important;}`}</style>
+<style>{`html,body{margin:0 !important;padding:0 !important;width:100% !important;max-width:100% !important;background:#000 !important;overflow-x:hidden !important;}#__next{width:100% !important;max-width:100% !important;}`}</style>
 <style>{`
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
 
@@ -4748,32 +3846,31 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 
 
 {showChat && chatUser && (
-<div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"#E6E6E6", zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"430px", margin:"0 auto", boxSizing:"border-box",color:"#111",fontFamily:"Arial,Verdana,sans-serif"}}>
-<div style={{padding:"7px", borderBottom:"1px solid #002244", display:"flex", alignItems:"center", gap:"8px", background:"#003366",color:"#fff"}}>
+<div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"100%", margin:"0 auto", boxSizing:"border-box"}}>
+<div style={{padding:"12px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px", background:"#0a0a0a"}}>
 <div onClick={()=>setShowChat(false)} style={{fontSize:"20px", cursor:"pointer"}}>←</div>
-<img src={chatUser.avatar} style={{width:"32px", height:"32px", borderRadius:0,objectFit:"cover"}}/>
-<div style={{flex:1}}><div style={{fontWeight:"900", fontSize:"14px", display:"flex", gap:"6px", alignItems:"center"}}>{chatUser.handle} {isOfflineMode && <span style={{background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 6px", borderRadius:"10px"}}>BT 📡</span>}</div><div style={{fontSize:"11px", color:isOfflineMode?"#ff8c00":"#18c943",display:"flex",alignItems:"center",gap:4}}><span style={{width:7,height:7,borderRadius:"50%",background:isOfflineMode?"#ff8c00":"#18c943",display:"inline-block"}}/>{isOfflineMode?"Bluetooth CHAT - Offline":"Online - Live"}</div></div>
+<img src={chatUser.avatar} style={{width:"36px", height:"36px", borderRadius:"50%"}}/>
+<div style={{flex:1}}><div style={{fontWeight:"900", fontSize:"14px", display:"flex", gap:"6px", alignItems:"center"}}>{chatUser.handle} {isOfflineMode && <span style={{background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 6px", borderRadius:"10px"}}>BT 📡</span>}</div><div style={{fontSize:"11px", color: isOfflineMode ? "#0a84ff" : "#00ff88"}}>{isOfflineMode ? "📡 Bluetooth CHAT - Offline" : "● Online - Live ✓"}</div></div>
 <button onClick={()=> window.open(`https://wa.me/?text=Hi ${chatUser.handle} from $IM Worth!`, '_blank')} style={{background:"#25D366", color:"white", border:"none", padding:"6px 12px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>WhatsApp</button>
 </div>
-<div style={{flex:1, overflowY:"auto", padding:0, display:"flex", flexDirection:"column", gap:0,background:"#E6E6E6"}}>
+<div style={{flex:1, overflowY:"auto", padding:"12px", display:"flex", flexDirection:"column", gap:"8px"}}>
 {offers.filter(o=> (o.from_handle===myHandle && o.to_handle===chatUser.handle) || (o.from_handle===chatUser.handle && o.to_handle===myHandle)).map((o:any)=>(
 <div key={o.id} style={{alignSelf:"center", background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>💰 Offer ${o.amount} from {o.from_handle} → {o.to_handle}</div>
 ))}
 {messages.filter(m=> (m.from_handle===myHandle && m.to_handle===chatUser.handle) || (m.from_handle===chatUser.handle && m.to_handle===myHandle)).map((m:any)=>(
-<div key={m.id} style={{alignSelf:"stretch",width:"100%",background:m.from_handle===myHandle?"#D6EAF8":"#fff",color:"#111",padding:"7px 9px",borderRadius:0,maxWidth:"100%",fontSize:"13px",borderBottom:"1px solid #ddd",boxSizing:"border-box"}}>
-<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",fontSize:"11px",fontWeight:700,color:m.from_handle===myHandle?"#003366":"#222",marginBottom:"3px"}}><span>{m.from_handle===myHandle?"You":chatUser.handle}</span><span style={{fontWeight:400,color:"#777",whiteSpace:"nowrap"}}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div>
-{m.image_url && <img src={m.image_url} style={{width:"100px",height:"100px",objectFit:"cover",borderRadius:0,marginBottom:"5px",display:"block"}}/>}
-{m.voice_url ? <audio controls src={m.voice_url} style={{width:"100%"}} /> : <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.text}</div>}
+<div key={m.id} style={{alignSelf: m.from_handle===myHandle ? "flex-end" : "flex-start", background: m.from_handle===myHandle ? "#D4AF37" : "#222", color: m.from_handle===myHandle ? "black" : "white", padding:"10px 14px", borderRadius: m.from_handle===myHandle ? "18px 18px 4px 18px" : "18px 18px 18px 4px", maxWidth:"75%", fontSize:"13px"}}>
+{m.image_url && <img src={m.image_url} style={{width:"100%", borderRadius:"10px", marginBottom:"6px"}}/>}
+{m.voice_url ? <audio controls src={m.voice_url} style={{width:"100%"}} /> : <div>{m.text}</div>}
 {m.voice_duration_sec ? <div style={{fontSize:"9px", opacity:0.6}}>🎙️ {m.voice_duration_sec}s</div> : null}
-<div style={{fontSize:"9px", opacity:0.6, marginTop:"4px", display:"flex", justifyContent:"flex-end", gap:"8px"}}>{m.from_handle===myHandle && <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("deleteMessage");try{await deleteMessage(m.id);}finally{setBusy(null);}}} style={{background:"transparent", border:"none", color:"#b00020", fontWeight:"900", cursor:"pointer"}}>{busy==="deleteMessage" ? (<DollarLoader />) : "Delete"}</button>}</div>
+<div style={{fontSize:"9px", opacity:0.6, marginTop:"4px", display:"flex", justifyContent:"space-between", gap:"8px"}}><span>{new Date(m.created_at).toLocaleTimeString()}</span>{m.from_handle===myHandle && <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("deleteMessage");try{await deleteMessage(m.id);}finally{setBusy(null);}}} style={{background:"transparent", border:"none", color:"#ff4444", fontWeight:"900", cursor:"pointer"}}>{busy==="deleteMessage" ? (<DollarLoader />) : "🗑️ Delete"}</button>}</div>
 </div>
 ))}
 </div>
-<div style={{padding:"6px", borderTop:"1px solid #999", display:"flex", gap:"5px", background:"#ddd"}}>
+<div style={{padding:"10px", borderTop:"1px solid #222", display:"flex", gap:"8px", background:"#0a0a0a"}}>
 <button onClick={()=>chatImageRef.current?.click()} style={{background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}>📷</button>
-<input value={chatText} onChange={e=>setChatText(e.target.value)} onKeyDown={e=> e.key==="Enter" && sendChatMessage()} placeholder={`Message ${chatUser.handle}...`} style={{flex:1,minWidth:0,background:"#fff",border:"1px solid #999",color:"#111",padding:"9px",borderRadius:0,fontSize:13}}/>
+<input value={chatText} onChange={e=>setChatText(e.target.value)} onKeyDown={e=> e.key==="Enter" && sendChatMessage()} placeholder={`Message ${chatUser.handle}...`} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"24px"}}/>
 <button onClick={toggleVoiceRecord} style={{background: isRecordingVoice ? "#ff4444" : "#222", border:"1px solid #333", color:"white", padding:"10px 14px", borderRadius:"24px", fontWeight:"900"}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
-<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("sendChat");try{await sendChatMessage();}finally{setBusy(null);}}} style={{background:"#003366",color:"white",fontWeight:"900",padding:"9px 14px",borderRadius:0,border:"1px solid #002244"}}>{busy==="sendChat" ? (<DollarLoader />) : "Send"}</button>
+<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("sendChat");try{await sendChatMessage();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 18px", borderRadius:"24px", border:"none"}}>{busy==="sendChat" ? (<DollarLoader />) : "Send"}</button>
 </div>
 <input ref={chatImageRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleChatImage}/>
 </div>
@@ -4875,47 +3972,113 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <input ref={productInputRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleProductImageChange}/>
 
 {view==="offers" && (
-<SimPageChatEngine
-  worthHandle={myHandle}
-  worthEmail={email}
-  worthDisplayName={displayNameOf(myHandle)}
-  worthAvatar={profiles.find((p:any)=>p.handle===myHandle)?.avatar_url || ""}
-  onWorthProfileUpdate={async(name,avatar)=>{
-    const update:any={display_name:name};
-    if(/^https?:\/\//i.test(avatar||""))update.avatar_url=avatar;
-    const {error}=await supabase.from("profiles").update(update).eq("handle",myHandle);
-    if(error)throw new Error(error.message);
-  }}
-  legacyOffersReceived={myOffersReceived}
-  legacyOffersSent={myOffersSent}
-  legacyConversations={conversations}
-  legacyOffers={offers}
-  legacyMessages={messages}
-  legacyProfiles={profiles}
-  onOpenLegacyChat={async(handle)=>{
-    const prof=profiles.find((p:any)=>p.handle===handle);
-    setChatUser(prof || {handle,avatar:"https://i.pravatar.cc/200"});
-    setShowChat(true);
-  }}
-  onDeleteLegacyChat={deleteChat}
-  onDeleteLegacyOffer={deleteOffer}
-  bluetoothEnabled={isBluetoothEnabled}
-  bluetoothScanning={isBluetoothScanning}
-  nearbyUsers={nearbyUsers}
-  offlineQueue={offlineQueue}
-  onBluetoothToggle={handleBluetoothToggle}
-  onBluetoothRescan={handleRealBluetoothScan}
-  onAddManualBTUser={handleAddManualBTUser}
-  onBluetoothPair={handleBluetoothPair}
-  onBluetoothChat={handleBluetoothChat}
-  inviteOpen={showInvite}
-  onInviteToggle={()=>setShowInvite(!showInvite)}
-  inviteSelected={inviteSelected}
-  onInvitePick={toggleInvitePick}
-  onSendInvites={sendWhatsAppInvites}
-  apkDownloadLink={APK_DOWNLOAD_LINK}
-  onRefresh={loadFeed}
-/>
+<div>
+<div style={{padding:"15px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px"}}>
+<div onClick={()=>setView("profile")} style={{cursor:"pointer", fontSize:"20px"}}>←</div>
+<div style={{flex:1}}><h2 style={{color:"#D4AF37", margin:0, fontSize:"18px"}}>Chat offline via ᛒluetooth!</h2><div style={{color:"#888", fontSize:"11px"}}>{conversations.length} chats • {myOffersCount} offers received • Live</div></div>
+<div onClick={loadFeed} style={{background:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", color:"black", fontWeight:"900", cursor:"pointer"}}>↻ Refresh</div>
+</div>
+      {/* ===== No.2 - BT TOGGLE + WHATSAPP INVITE - $IM TAB ONLY, NOT SHOP ===== */}
+      <div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
+        <button onClick={handleBluetoothToggle} style={{flex:1, padding:"12px", borderRadius:"12px", background: isBluetoothEnabled ? "#0a84ff" : "#111", color:"#fff", fontWeight:"900", border: isBluetoothEnabled ? "none" : "1px solid #0a84ff"}}>{isBluetoothEnabled ? "📡 BT ON - Tap OFF" : "📡 BT OFF — Tap ON (Offline Chat)"}</button>
+        <button onClick={()=>setShowInvite(!showInvite)} style={{flex:1, padding:"12px", borderRadius:"12px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none"}}>💚 INVITE {inviteSelected.length>0 ? `(${inviteSelected.length})` : ""}</button>
+      </div>
+      {isBluetoothEnabled && <div style={{padding:"6px 10px 0 10px", color:"#0a84ff", fontSize:"11px", fontWeight:"900"}}>📡 BT is ON — nearby users will show under Chats below 👇 {isBluetoothScanning ? "(Scanning...)" : ""}</div>}
+      {showInvite && (
+        <div style={{margin:"10px", background:"#111", border:"1px solid #25D366", borderRadius:"12px", padding:"12px"}}>
+          <div style={{color:"#25D366", fontWeight:"900", marginBottom:"4px"}}>💚 Invite Friends to $IM Worth</div>
+          <div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>$ent invitations to your What$app Circle.</div>
+          <div style={{color:"#888", fontSize:"11px", marginBottom:"8px", wordBreak:"break-all"}}>APK link: {APK_DOWNLOAD_LINK}</div>
+          {conversations.length===0 && <div style={{color:"#888", fontSize:"12px"}}>No chats yet — $ent invitations to your What$app Circle.</div>}
+          {conversations.map((h:any)=>(
+            <label key={h} style={{display:"flex", gap:"8px", alignItems:"center", padding:"8px", background:"#0a0a0a", borderRadius:"8px", marginBottom:"6px", cursor:"pointer"}}>
+              <input type="checkbox" checked={inviteSelected.includes(h)} onChange={()=>toggleInvitePick(h)} style={{width:"18px", height:"18px"}} />
+              <span style={{color:"#fff", fontWeight:"900", fontSize:"13px"}}>{h}</span>
+            </label>
+          ))}
+          <button onClick={sendWhatsAppInvites} style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none", marginTop:"6px"}}>📤 SEND INVITE ON WHATSAPP {inviteSelected.length>0 ? `TO ${inviteSelected.length} PICKED` : ""}</button>
+          <div style={{color:"#888", fontSize:"10px", marginTop:"6px", textAlign:"center"}}>WhatsApp doesn't let apps auto-send to many numbers — it opens the picker, you tap Send. That's the safe way, no ban.</div>
+        </div>
+      )}
+<div style={{display:"flex", padding:"10px", gap:"8px"}}>
+<button onClick={()=>setOffersTab("received")} style={{flex:1, background: offersTab==="received" ? "#D4AF37" : "#111", color: offersTab==="received" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #D4AF37", fontWeight:"900", fontSize:"12px"}}>Received ({myOffersReceived.length})</button>
+<button onClick={()=>setOffersTab("sent")} style={{flex:1, background: offersTab==="sent" ? "#D4AF37" : "#111", color: offersTab==="sent" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>Sent ({myOffersSent.length})</button>
+<button onClick={()=>setOffersTab("chats")} style={{flex:1, background: offersTab==="chats" ? "#D4AF37" : "#111", color: offersTab==="chats" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>Chats ({conversations.length})</button>
+</div>
+<div style={{padding:"12px"}}>
+{offersTab==="chats" && (
+<div>
+{/* BT CHAT - SHAREit OFFLINE - START */}
+{isBluetoothEnabled && (
+  <div style={{marginBottom:"12px", padding:"12px", background:"linear-gradient(135deg, #0a84ff22, #00ff8822)", border:"1px solid #0a84ff", borderRadius:"16px"}}>
+    <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"8px"}}>
+      <div style={{fontWeight:"900", fontSize:"12px", color:"#0a84ff"}}>📡 BT CHAT - {nearbyUsers.length} Nearby Users {isBluetoothScanning ? "(Scanning...)" : ""}</div>
+      <button onClick={handleRealBluetoothScan} style={{background:"#0a84ff", color:"white", border:"none", padding:"5px 10px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>Rescan</button>
+    </div>
+    {offlineQueue.length>0 && <div style={{background:"#ffaa0022", border:"1px solid #ffaa00", padding:"6px 8px", borderRadius:"8px", fontSize:"10px", color:"#ffaa00", marginBottom:"6px"}}>⏳ {offlineQueue.length} offline msgs will sync when online</div>}
+        <button onClick={handleAddManualBTUser} style={{background:"#00ff88", color:"black", border:"none", padding:"8px 10px", borderRadius:"8px", fontWeight:"900", fontSize:"11px", marginTop:"8px", width:"100%"}}>+ ADD PERSON BY HANDLE — Offline, No Scan Needed</button>
+    {nearbyUsers.map((u:any)=>(
+      <div key={u.handle} style={{background:"black", padding:"8px", borderRadius:"10px", marginTop:"6px", display:"flex", justifyContent:"space-between", alignItems:"center", border: u.paired ? "1px solid #00ff00" : "1px solid #222"}}>
+        <div style={{display:"flex", gap:"8px", alignItems:"center"}}><img src={u.avatar} style={{width:"28px", height:"28px", borderRadius:"50%"}} /><div><div style={{fontSize:"12px", fontWeight:"800"}}>{u.handle} {u.paired && "✅"}</div><div style={{fontSize:"9px", color:"#0f0"}}>{u.paired ? "Paired - LIVE" : "Nearby - Tap Pair"}</div></div></div>
+        <div style={{display:"flex", gap:"4px"}}>{!u.paired && <button onClick={()=>handleBluetoothPair(u)} style={{background:"#00ff00", color:"black", border:"none", padding:"5px 8px", borderRadius:"6px", fontWeight:"900", fontSize:"10px"}}>Pair</button>}<button onClick={()=>handleBluetoothChat(u)} style={{background:"#0a84ff", color:"white", border:"none", padding:"5px 8px", borderRadius:"6px", fontWeight:"900", fontSize:"10px"}}>{u.paired ? "LIVE CHAT" : "BT Chat"}</button></div>
+      </div>
+    ))}
+  </div>
+)}
+{/* BT CHAT - END */}
+{conversations.length===0 && <div style={{textAlign:"center", color:"#666", marginTop:"40px"}}>No chats yet! Make an offer to start 💬</div>}
+{conversations.map((handle:any)=>{
+  const prof = profiles.find(p=> p.handle===handle);
+  const lastMsg = [...messages].reverse().find(m=> (m.from_handle===handle && m.to_handle===myHandle) || (m.from_handle===myHandle && m.to_handle===handle));
+  const lastOffer = [...offers].reverse().find(o=> (o.from_handle===handle && o.to_handle===myHandle) || (o.from_handle===myHandle && o.to_handle===handle));
+  return (
+  <div key={handle} style={{background:"#111", border:"1px solid #2a2a2a", padding:"12px", borderRadius:"12px", marginBottom:"10px", display:"flex", gap:"10px", alignItems:"center", position:"relative"}}>
+    <div onClick={()=>{ setChatUser(prof || {handle: handle, avatar: "https://i.pravatar.cc/200"}); setShowChat(true); }} style={{display:"flex", gap:"10px", alignItems:"center", flex:1, cursor:"pointer"}}>
+      <img src={prof?.avatar || "https://i.pravatar.cc/200"} style={{width:"48px", height:"48px", borderRadius:"50%", border:"1px solid #D4AF37"}}/>
+      <div style={{flex:1}}><div style={{fontWeight:"900", fontSize:"14px"}}>{handle}</div><div style={{fontSize:"12px", color:"#888", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"180px"}}>{lastMsg ? lastMsg.text : lastOffer ? `💰 Offer $${lastOffer.amount}` : "No messages yet"}</div></div>
+      <div style={{color:"#D4AF37", fontSize:"12px"}}>💬 Open</div>
+    </div>
+    <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("deleteChat");try{await deleteChat(handle);}finally{setBusy(null);}}} style={{background:"#222", border:"1px solid #ff4444", color:"#ff4444", padding:"6px 10px", borderRadius:"20px", fontSize:"12px", fontWeight:"900", cursor:"pointer"}}>{busy==="deleteChat" ? (<DollarLoader />) : "🗑️"}</button>
+  </div>
+  );
+})}
+</div>
+)}
+{offersTab==="received" && myOffersReceived.map((o:any)=>{
+  const fromProfile = profiles.find(p=> p.handle===o.from_handle);
+  return (
+  <div key={o.id} style={{background:"#111", border:"1px solid #2a2a2a", borderLeft:"4px solid #D4AF37", padding:"12px", borderRadius:"12px", marginBottom:"10px", position:"relative"}}>
+    <div style={{display:"flex", gap:"10px", alignItems:"center"}}>
+      <img src={fromProfile?.avatar || "https://i.pravatar.cc/200"} style={{width:"48px", height:"48px", borderRadius:"50%"}}/>
+      <div style={{flex:1, paddingRight:"30px"}}><div style={{fontWeight:"900"}}>{o.from_handle} offered <span style={{color:"#D4AF37"}}>${o.amount}</span></div></div>
+      <div style={{color:"#D4AF37", fontWeight:"900"}}>${o.amount}</div>
+    </div>
+    <div style={{display:"flex", gap:"8px", marginTop:"10px"}}>
+      <button onClick={()=>{ setChatUser(fromProfile || {handle: o.from_handle, avatar: "https://i.pravatar.cc/200"}); setShowChat(true); }} style={{flex:1, background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none"}}>💬 Reply</button>
+      <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("deleteOffer");try{await deleteOffer(o.id);}finally{setBusy(null);}}} style={{background:"#222", border:"1px solid #ff4444", color:"#ff4444", fontWeight:"900", padding:"10px 12px", borderRadius:"8px"}}>{busy==="deleteOffer" ? (<DollarLoader />) : "🗑️"}</button>
+    </div>
+  </div>
+  );
+})}
+{offersTab==="sent" && myOffersSent.map((o:any)=>{
+  const toProfile = profiles.find(p=> p.handle===o.to_handle);
+  return (
+  <div key={o.id} style={{background:"#111", border:"1px solid #2a2a2a", borderLeft:"4px solid #00ff88", padding:"12px", borderRadius:"12px", marginBottom:"10px", position:"relative"}}>
+    
+    <div style={{display:"flex", gap:"10px", alignItems:"center"}}>
+      <img src={toProfile?.avatar || "https://i.pravatar.cc/200"} style={{width:"48px", height:"48px", borderRadius:"50%"}}/>
+      <div style={{flex:1, paddingRight:"30px"}}><div style={{fontWeight:"900"}}>You → {o.to_handle} <span style={{color:"#D4AF37"}}>${o.amount}</span></div></div>
+      <div style={{color:"#D4AF37", fontWeight:"900"}}>${o.amount}</div>
+    </div>
+    <div style={{display:"flex", gap:"8px", marginTop:"10px"}}>
+      <button onClick={()=>{ setChatUser(toProfile || {handle: o.to_handle, avatar: "https://i.pravatar.cc/200"}); setShowChat(true); }} style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"#D4AF37", fontWeight:"900", padding:"10px", borderRadius:"8px"}}>💬 Open Chat</button>
+      <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("deleteOffer");try{await deleteOffer(o.id);}finally{setBusy(null);}}} style={{background:"#222", border:"1px solid #ff4444", color:"#ff4444", fontWeight:"900", padding:"10px 12px", borderRadius:"8px"}}>{busy==="deleteOffer" ? (<DollarLoader />) : "🗑️ Delete"}</button>
+    </div>
+  </div>
+  );
+})}
+</div>
+</div>
 )}
 {view==="publicProfile" && selectedUser && (
 <div style={{display:"flex", flexDirection:"column"}}>
@@ -5385,7 +4548,7 @@ if(worthPinInput.length!==4) return alert("PIN must be 4 digits bro");
 if(worthPinInput!==confirmPinInput) return alert("PINs don't match bro");
 const { data: { user } } = await supabase.auth.getUser();
 const {error: saveError} = await supabase.from("worth_pins").upsert({ user_id: user?.id, pin_hash: await hashPin(worthPinInput) });
-const {error: saveInfoError} = await supabase.from("profiles").update({ id_number: idNumberInput }).eq("email", email);
+const {error: saveInfoError} = await supabase.from("profiles").update({ id_number: idNumberInput, phone_number: phoneNumberInput }).eq("email", email);
 if(saveError || saveInfoError) return alert("Save failed. Try again.");
 alert("WORTH PIN locked in! 🔐 House is locked.");
 setWorthPinInput(""); setConfirmPinInput("");
@@ -5456,7 +4619,7 @@ localStorage.setItem(key, nextVal ? "1" : "0");
     <select value={payMethod} onChange={e=>setPayMethod(e.target.value)} style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px", marginBottom:"8px"}}>
       <option value="capitec">Capitec</option><option value="payshap">PayShap</option><option value="bank">EFT</option><option value="fnb">FNB</option><option value="custom">Custom Link</option>
     </select>
-    <input value={payHandle} onChange={e=>setPayHandle(e.target.value)} placeholder="Enter PayShap handle..." style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px", marginBottom:"8px"}}/>
+    <input value={payHandle} onChange={e=>setPayHandle(e.target.value)} placeholder="Enter PayShap 082..." style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px", marginBottom:"8px"}}/>
     <input value={payLink} onChange={e=>setPayLink(e.target.value)} placeholder="Direct link https://..." style={{width:"100%", background:"black", color:"white", border:"1px solid #444", padding:"8px", borderRadius:"8px"}}/>
     <button onClick={saveBio} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px", borderRadius:"8px", border:"none", marginTop:"8px"}}>Save Pay Me ✓</button>
   </div>)}
@@ -5513,28 +4676,37 @@ localStorage.setItem(key, nextVal ? "1" : "0");
   </div>)}
 </div>
 
-<div onClick={()=>setShowIdPrivacy(!showIdPrivacy)} style={{color:"#D4AF37",fontWeight:"900",fontSize:"13px",cursor:"pointer",display:"flex",justifyContent:"space-between"}}>
-<span>🔒 ID Details - Privacy</span><span>{showIdPrivacy?"▲":"▼"}</span>
+<div onClick={()=>setShowIdPhone(!showIdPhone)} style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px", cursor:"pointer", display:"flex", justifyContent:"space-between"}}>
+<span>🔒 ID + Phone - Privacy</span><span>{showIdPhone ? "▲" : "▼"}</span>
 </div>
-{showIdPrivacy&&(<div style={{marginTop:10}}>
-  <div style={{border:"1px solid #333",borderRadius:12,padding:14,marginBottom:12}}>
-    <div style={{color:"white",fontWeight:900,fontSize:13,marginBottom:10}}>🪪 ID NUMBER</div>
-    <input value={idNumberInput} onChange={e=>setIdNumberInput(e.target.value)} placeholder="ID Number (only you see this)" style={{width:"100%",background:"#222",border:"1px solid #333",color:"white",padding:10,borderRadius:8,marginBottom:8}} />
-    <div style={{color:"#888",fontSize:11}}>Used only for account verification. Never shown to other users.</div>
-  </div>
-  <div style={{border:"1px solid #D4AF37",borderRadius:12,padding:14,marginBottom:12}}>
-    <div style={{color:"white",fontWeight:900,fontSize:13,marginBottom:10}}>👤 Display Name</div>
-    <div style={{color:"#888",fontSize:11,marginBottom:8}}>Shows instead of {myHandle}. Handle and email remain your account identity.</div>
-    <input value={realNameInput} onChange={e=>setRealNameInput(e.target.value)} placeholder="e.g. Dré Van Wyk" style={{width:"100%",background:"#222",border:"1px solid #333",color:"white",padding:10,borderRadius:8,marginBottom:8}} />
-    <button onClick={saveRealName} style={{width:"100%",background:"#D4AF37",color:"black",fontWeight:"900",padding:12,borderRadius:8,border:"none"}}>Save Profile Name ✓</button>
-    <div style={{color:"#888",fontSize:10,marginTop:6}}>{realNameHint}</div>
-  </div>
-  <button onClick={async()=>{
-    const {error}=await supabase.from("profiles").update({id_number:idNumberInput}).eq("email",email);
-    if(error)return showSafeError("Save failed. Try again.",error);
-    alert("ID Details Saved ✓");
-  }} style={{width:"100%",background:"#D4AF37",color:"black",fontWeight:"900",padding:12,borderRadius:8,border:"none",marginTop:8}}>Save ID ✓</button>
-</div>)}
+{showIdPhone && (<div style={{marginTop:"10px"}}>
+  
+<div style={{border:"1px solid #333", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+<div style={{color:"white", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🪪 ID NUMBER</div>
+<input value={idNumberInput} onChange={e=>setIdNumberInput(e.target.value)} placeholder="ID Number (only you see this)" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+<div style={{color:"#888", fontSize:"11px"}}>Used only to prove it's you if you get kicked out. Never shown to other users.</div>
+</div>
+
+<div style={{border:"1px solid #333", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+<div style={{color:"white", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>📱 PHONE NUMBER</div>
+<input value={phoneNumberInput} onChange={e=>setPhoneNumberInput(e.target.value)} placeholder="Phone Number (only you see this)" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+<div style={{color:"#888", fontSize:"11px"}}>Used only to kick out thieves from another device. Never shown to other users.</div>
+</div>
+<div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", marginBottom:"12px"}}>
+  <div style={{color:"white", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>👤 Display Name</div>
+<div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>Shows instead of {myHandle}. Any name, Capitals + $ symbols allowed, NO emojis. Once every 7 days. Handle + Email never change — people find you by Email first, then Handle, Name, Display Name.</div>
+  <input value={realNameInput} onChange={e=>setRealNameInput(e.target.value)} placeholder="e.g. Dré Van Wyk" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}} />
+  <button onClick={saveRealName} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px", borderRadius:"8px", border:"none"}}>Save Profile Name ✓</button>
+  <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>{realNameHint}</div>
+</div>
+<button onClick={async()=>{
+  const {error} = await supabase.from("profiles").update({ id_number: idNumberInput, phone_number: phoneNumberInput }).eq("email", email);
+  if(error) return showSafeError("Save failed. Try again.", error);
+  alert("ID + Phone Saved ✓ - For WORTH PIN recovery only");
+}} style={{width:"100%", background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px", borderRadius:"8px", border:"none", marginTop:"8px"}}>
+  Save ID + Phone ✓
+</button>
+</div>)}  
 <div style={{border:"2px solid #ff4444", borderRadius:"12px", padding:"14px", background:"#1a0a0a"}}>
 <div style={{color:"#ff4444", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🚨 KICK OUT ALL DEVICES</div>
 <div style={{color:"#888", fontSize:"11px", marginBottom:"10px"}}>Lost your phone? From another phone, enter your WORTH PIN to lock everyone out.</div>
@@ -6189,48 +5361,80 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"5px",background:"linear-gradient(135deg,#fff,#c0c0c0,#777)",border:"1px solid #888",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#222",fontSize:"10px"}}>SILVER HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toLowerCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("p")}</span>)}</div></div>}
     </div>) : null}
     </div>
-    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",minHeight:"calc(100vh - 120px)",margin:"0 auto",padding:"10px",boxSizing:"border-box",display:"flex",flexDirection:"column",borderRadius:"18px",background:"radial-gradient(circle at 50% 30%, #2E7D32, #1B5E20 60%, #0D3B1A)",border:"3px solid #D4AF37",color:"white",overflowX:"hidden"}}>
-      <div style={{display:"grid",gridTemplateColumns:"max-content minmax(0,1fr) auto",alignItems:"center",gap:5,color:"#ffe08a",fontWeight:900}}>
-        <span style={{fontSize:10,whiteSpace:"nowrap"}}>♠️ POKER • POT ${Number(activeGame.pot||gamePot).toFixed(2)}</span>
-        <span style={{fontSize:10,textAlign:"center",minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{gameTurn===myHandle?"Your turn bro ✓":`Turn: ${gameTurn||"—"}`} • Phase: {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"Betting"}</span>
+    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:8,boxSizing:"border-box",display:"flex",flexDirection:"column",gap:6,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
+      <style>{`@keyframes pokerFromDeck{from{transform:translateY(-32px) scale(.72);opacity:.25}to{transform:translateY(0) scale(1);opacity:1}} @keyframes dominoFromYard{from{transform:translateY(-30px) scale(.75);opacity:.2}to{transform:translateY(0) scale(1);opacity:1}}`}</style>
+      <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",alignItems:"center",gap:6,color:"#FFD700",fontWeight:900,flex:"0 0 auto"}}>
+        <div style={{minWidth:0,fontSize:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>♠️ 5-CARD POKER • POT ${Number(activeGame.pot||gamePot).toFixed(2)}</div>
         <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"6px 10px",borderRadius:8,fontWeight:900,fontSize:12,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
-      <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",marginTop:6,fontSize:10,color:"#FFD700",lineHeight:1.3}}>
-        <span style={{background:"#0D3B1A",border:"1px solid #FFD700",borderRadius:5,padding:"2px 5px",fontWeight:900}}>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
-        {activeGame.game_mode==="offline"&&<span>OFFLINE IOU — Bets locked locally; settle when all players are online.</span>}
+      <div style={{flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",gap:7,background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:9,padding:8,overflowY:"auto",overflowX:"hidden"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,fontSize:11,color:"#fff",flexWrap:"wrap"}}>
+          <b>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</b>
+          <span>Phase: {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"—"}</span>
+          <span style={{background:activeGame.game_mode==="offline"?"#333":"#165b2a",padding:"2px 6px",borderRadius:4,fontWeight:900}}>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,textAlign:"center"}}>
+          <div style={{background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"7px 3px"}}><div style={{fontSize:9,color:"#c5e7ca"}}>POT</div><b style={{fontSize:16}}>${Number(activeGame.pot||gamePot).toFixed(2)}</b></div>
+          <div style={{background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"7px 3px"}}><div style={{fontSize:9,color:"#c5e7ca"}}>CURRENT BET</div><b style={{fontSize:16}}>${Number(gameBoard?.currentBet||0).toFixed(2)}</b></div>
+          <div style={{background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"7px 3px"}}><div style={{fontSize:9,color:"#c5e7ca"}}>DECK</div><b style={{fontSize:16}}>{gameBoard?.deck?.length??0}</b></div>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:8,alignItems:"center"}}>
+          <div style={{display:"flex",alignItems:"center",gap:7,minWidth:0}}>
+            <div style={{position:"relative",width:42,height:55,flex:"0 0 42px"}}><div style={{position:"absolute",left:5,top:0,width:33,height:47,background:"#13365e",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/><div style={{position:"absolute",left:8,top:3,width:33,height:47,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:22,color:"#fff"}}>♠</div></div>
+            <div style={{fontSize:10,lineHeight:1.3}}><b>DRAW DECK</b><div>{gameBoard?.deck?.length??0} cards face down</div></div>
+          </div>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:6,minWidth:0}}>
+            <div style={{display:"flex",gap:2}}>{(gameBoard?.discards||[]).slice(-3).map((c:any,i:number)=><div key={i} style={{width:22,height:32,background:"#fff",border:"1px solid #222",borderRadius:3,color:c.s==="♥"||c.s==="♦"?"#c00":"#111",display:"grid",placeItems:"center",fontSize:9,fontWeight:900}}>{pokerCardLabel(c.r)}{c.s}</div>)}</div>
+            <div style={{fontSize:10,lineHeight:1.3,textAlign:"right"}}><b>DISCARDS</b><div>{gameBoard?.discards?.length||0} cards</div></div>
+          </div>
+        </div>
+        <div style={{fontSize:10,color:"#d7f0dc",fontWeight:900}}>PLAYERS • CLOCKWISE</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>
+          {(activeGame.players||[]).map((h:string,i:number)=>{const folded=(gameBoard?.folded||[]).includes(h);return <div key={h} style={{minWidth:0,background:folded?"#333":"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:6,padding:"6px",opacity:folded?0.65:1}}><div style={{fontSize:11,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div><div style={{display:"flex",justifyContent:"space-between",gap:3,fontSize:9,color:"#e2f3e5",marginTop:3}}><span>{folded?"FOLDED":`${(gameBoard?.hands?.[h]||[]).length} cards`}</span><span>{gameBoard?.status?.[h]||"Betting"}</span></div></div>;})}
+        </div>
+        {gameBoard?.phase==="showdown"&&<div style={{fontSize:10,background:"#0a2d14",padding:6,borderRadius:5}}>{(gameBoard.results||[]).map((x:any)=><div key={x.handle}>{x.handle}: {x.name} — {x.description} {x.handle!==myHandle?(gameBoard.hands[x.handle]||[]).map((c:any,i:number)=><span key={i}>{pokerCardLabel(c.r)}{c.s} </span>):""}</div>)}</div>}
+        {activeGame.game_mode==="offline"&&<div style={{fontSize:9,color:"#FFD700"}}>OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
+        <div style={{fontSize:9,color:"#d7e7d9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{gameLog[gameLog.length-1]||"5-card draw • Select up to five cards during the draw phase."}</div>
       </div>
-      {(activeGame.players||[]).filter((h:string)=>h!==myHandle).map((h:string)=><div key={h} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:4,padding:"5px 0",borderBottom:"1px solid #ffffff33",fontSize:12}}><b>{h}</b><span>🂠 🂠 🂠 🂠 🂠</span><span>{gameBoard?.status?.[h]||"Betting"}</span></div>)}
-      <div style={{textAlign:"center",margin:"12px 0",fontSize:12,color:"#ffe08a"}}>COMMUNITY POT • ${Number(activeGame.pot||gamePot).toFixed(2)}</div>
-      <div style={{display:"flex",justifyContent:"center",gap:5,flexWrap:"nowrap",margin:"12px 0"}}>{(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=><button key={i} onClick={()=>setPokerDiscard(v=>v.includes(i)?v.filter(x=>x!==i):[...v,i])} style={{flex:"1 1 0",minWidth:0,maxWidth:64,aspectRatio:".68",border:pokerDiscard.includes(i)?"3px solid #D4AF37":"1px solid #ddd",borderRadius:8,background:"#fff",color:card.s==="♥"||card.s==="♦"?"#d11":"#111",fontSize:"clamp(17px,5vw,28px)",fontWeight:900,transform:pokerDiscard.includes(i)?"translateY(-8px)":"none",boxShadow:"0 2px 5px #0008"}}>{pokerDiscard.includes(i)?"✓ ":""}{pokerCardLabel(card.r)}<br/>{card.s}</button>)}</div>
-      <div style={{display:"flex",gap:5,flexWrap:"wrap",justifyContent:"center"}}>{gameBoard?.phase==="draw"?<button onClick={pokerDraw} disabled={gameTurn!==myHandle} style={gameActionStyle}>DISCARD SELECTED + DRAW</button>:<>{["check","bet","call","raise","fold"].map(a=><button key={a} onClick={()=>pokerAct(a)} disabled={gameTurn!==myHandle||gameBoard?.phase==="showdown"} style={gameActionStyle}>{a.toUpperCase()}{["bet","call","raise"].includes(a)?` $${Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1))}`:""}</button>)}</>}</div>
-      {gameBoard?.results?.length>0&&<div style={{marginTop:10,fontSize:12}}>{gameBoard.results.map((x:any)=><div key={x.handle} style={{padding:"4px 0",borderBottom:"1px solid #ffffff33"}}>{x.handle}: {x.name} — {x.description} {x.handle!==myHandle?(gameBoard.hands[x.handle]||[]).map((c:any,i:number)=><span key={i}>{pokerCardLabel(c.r)}{c.s} </span>):""}</div>)}</div>}
-      <div style={{marginTop:"auto",paddingTop:8,borderTop:"1px solid #ffffff33",fontSize:10,color:"#ddd"}}>
-        <b style={{color:"#FFD700"}}>GAME LOG</b>
-        <div style={{width:"100%",maxHeight:"75px",overflowY:"auto",overflowX:"hidden",fontSize:10,color:"#ddd",marginTop:5,boxSizing:"border-box"}}>{gameLog.slice().reverse().map((entry:string,i:number)=><div key={i} style={{padding:"3px 0",borderBottom:"1px solid #ffffff22"}}>{entry}</div>)}</div>
+      <div style={{flex:"0 0 auto",display:"flex",gap:3,justifyContent:"space-between",alignItems:"stretch"}}>
+        {(()=>{const myContrib=Number(gameBoard?.roundContrib?.[myHandle]||0),current=Number(gameBoard?.currentBet||0),locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0,available=locked-Number(gameBoard?.contrib?.[myHandle]||0),turn=gameTurn===myHandle&&currentCardGameCheck.ok,betValue=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));const states:any={check:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===myContrib,bet:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===0&&available>=betValue,call:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>myContrib&&current-myContrib<=available,raise:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>0&&current+betValue-myContrib>0&&current+betValue-myContrib<=available,fold:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown",draw:turn&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&pokerDiscard.length<=5&&Number(gameBoard?.deck?.length||0)>=pokerDiscard.length};return <>{[["check","CHECK"],["bet","BET"],["call","CALL"],["raise","RAISE"],["fold","FOLD"],["draw","DRAW"]].map(([a,label]:any)=><button key={a} disabled={!states[a]} onClick={()=>a==="draw"?pokerDraw():pokerAct(a)} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:states[a]?"#D4AF37":"#777",color:states[a]?"#111":"#ccc",opacity:states[a]?1:.55,cursor:states[a]?"pointer":"not-allowed"}}>{label}</button>)}</>;})()}
+      </div>
+      <div style={{flex:"0 0 auto",paddingTop:2}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:10,color:"#ffe08a",marginBottom:4}}><b>YOUR 5 CARDS</b><span>{gameBoard?.phase==="draw"?`${pokerDiscard.length} selected / max 5`:gameBoard?.phase?.toUpperCase()}</span></div>
+        <div style={{display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%"}}>
+          {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSelect=gameTurn===myHandle&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSelect} onClick={()=>setPokerDiscard(v=>v.includes(i)?v.filter(x=>x!==i):v.length<5?[...v,i]:v)} style={{flex:"1 1 0",minWidth:0,maxWidth:64,aspectRatio:".68",border:pokerDiscard.includes(i)?"3px solid #FFD700":"1px solid #ddd",borderRadius:6,background:"#fff",color:card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(16px,5vw,25px)",fontWeight:900,transform:pokerDiscard.includes(i)?"translateY(-5px)":"none",boxShadow:"0 2px 4px #0008",opacity:canSelect?1:.9,cursor:canSelect?"pointer":"default",animation:pokerDrawnCards.includes(i)?"pokerFromDeck .42s ease-out":"none"}}>{pokerDiscard.includes(i)?"✓ ":""}{pokerCardLabel(card.r)}<br/>{card.s}</button>;})}
+        </div>
       </div>
     </div>}
-    {activeGame.type==="dominoes" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",minHeight:"calc(100vh - 120px)",margin:"0 auto",padding:10,boxSizing:"border-box",display:"flex",flexDirection:"column",background:"linear-gradient(#2E7D32, #1B5E20)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflowX:"hidden"}}>
-      <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr) auto",alignItems:"center",gap:5,color:"#D4AF37",fontWeight:900}}>
-        <span style={{fontSize:10,whiteSpace:"nowrap"}}>🁢 DOMINOES • POT ${Number(activeGame.pot||gamePot).toFixed(2)}</span>
-        <span style={{fontSize:10,textAlign:"center",minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{gameTurn===myHandle?"Your turn bro ✓":`Turn: ${gameTurn||"—"}`}</span>
+    {activeGame.type==="dominoes" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:8,boxSizing:"border-box",display:"flex",flexDirection:"column",gap:6,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
+      <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",alignItems:"center",gap:6,color:"#FFD700",fontWeight:900,flex:"0 0 auto"}}>
+        <div style={{fontSize:12,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>🁢 DOMINOES • POT ${Number(activeGame.pot||gamePot).toFixed(2)}</div>
         <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"6px 10px",borderRadius:8,fontWeight:900,fontSize:12,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
-      <div style={{fontSize:10,color:"#FFD700",marginTop:5,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",lineHeight:1.3}}>
-        <span style={{background:"#0D3B1A",border:"1px solid #FFD700",borderRadius:5,padding:"2px 5px",fontWeight:900}}>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
-        <span>Boneyard: {gameBoard?.boneyard?.length||0} left • Left End: {gameBoard?.leftEnd??"—"} • Right End: {gameBoard?.rightEnd??"—"}</span>
-        {activeGame.game_mode==="offline"&&<span>OFFLINE IOU — Bets locked locally; settle when all players are online.</span>}
+      <div style={{flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",gap:7,background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:9,padding:8,overflowY:"auto",overflowX:"hidden"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,flexWrap:"wrap",fontSize:11}}><b>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</b><span>{gameBoard?.firstMove?`Starter: ${gameBoard?.starter} • Play Double Six`:"Chain ends"}</span></div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+          <div style={{background:"#145323",border:"1px solid #8bcf96",borderRadius:6,padding:7,textAlign:"center"}}><div style={{fontSize:9,color:"#c5e7ca"}}>LEFT END</div><b style={{fontSize:25}}>{gameBoard?.leftEnd??"—"}</b></div>
+          <div style={{background:"#145323",border:"1px solid #8bcf96",borderRadius:6,padding:7,textAlign:"center"}}><div style={{fontSize:9,color:"#c5e7ca"}}>RIGHT END</div><b style={{fontSize:25}}>{gameBoard?.rightEnd??"—"}</b></div>
+        </div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+          <div style={{display:"flex",alignItems:"center",gap:7}}><div style={{position:"relative",width:40,height:50,flex:"0 0 40px"}}><div style={{position:"absolute",left:2,top:3,width:32,height:43,background:"#e8e8e8",border:"2px solid #222",borderRadius:4,transform:"rotate(-8deg)"}}/><div style={{position:"absolute",left:7,top:0,width:32,height:43,background:"#173e73",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:19}}>▦</div></div><div style={{fontSize:10}}><b>BONEYARD</b><div>{gameBoard?.boneyard?.length||0} tiles face down</div></div></div>
+          <div style={{fontSize:10,textAlign:"right"}}><b>CHAIN</b><div>{gameBoard?.chain?.length||0} tiles • {gameBoard?.passes||0} passes</div></div>
+        </div>
+        <div style={{background:"#145323",border:"1px solid #71ae79",borderRadius:7,padding:6,minHeight:105,display:"flex",alignContent:"center",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:3,overflowY:"auto"}}>
+          {(()=>{const tiles=gameBoard?.chain||[];if(!tiles.length)return <span style={{fontSize:11,color:"#d7f0dc"}}>Double Six starts the chain</span>;const rows:any[]=[];for(let i=0;i<tiles.length;i+=5)rows.push(tiles.slice(i,i+5));return rows.map((row:any[],ri:number)=>(<div key={`chain-row-${ri}`} style={{width:"100%",display:"flex",flexDirection:ri%2===0?"row":"row-reverse",justifyContent:"center",alignItems:"center",gap:3}}>{row.map((t:any,i:number)=>{const isDouble=t.a===t.b;return (<div key={`${dominoTileKey(t)}-${ri}-${i}`} style={{flex:"0 0 auto",width:isDouble?25:48,height:isDouble?48:27,display:"flex",flexDirection:isDouble?"column":"row",background:"#fff",border:"2px solid #111",borderRadius:3,overflow:"hidden",boxShadow:"0 1px 3px #0008"}}>{dominoHalf(t.flip?t.b:t.a,true)}<div style={{width:isDouble?"100%":2,height:isDouble?2:"100%",flex:"0 0 2px",background:"#111"}}/>{dominoHalf(t.flip?t.a:t.b,true)}</div>);})}</div>));})()}
+        </div>
+        <div style={{fontSize:10,color:"#d7f0dc",fontWeight:900}}>PLAYERS • CLOCKWISE</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>{(activeGame.players||[]).map((h:string,i:number)=><div key={h} style={{minWidth:0,background:gameBoard?.status?.[h]==="Passed"?"#333":"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:6,padding:6}}><div style={{fontSize:10,fontWeight:900,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div><div style={{fontSize:9,color:"#e2f3e5",marginTop:2}}>{(gameBoard?.hands?.[h]||[]).length} tiles • {gameBoard?.status?.[h]||"Playing"}</div></div>)}</div>
+        <div style={{fontSize:9,color:"#d7e7d9"}}>{activeGame.game_mode==="offline"?"OFFLINE IOU — Bets locked locally; settle when all players are online.":"ONLINE • Shared domino chain and boneyard."}</div>
+        <div style={{fontSize:9,color:"#d7e7d9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{gameBoard?.lastMove||"Double Six starts the chain."}</div>
       </div>
-      {(activeGame.players||[]).filter((h:string)=>h!==myHandle).map((h:string)=><div key={h} style={{display:"flex",justifyContent:"space-between",gap:5,padding:"5px 0",fontSize:11,borderBottom:"1px solid #333"}}><b>{h}</b><span style={{display:"flex",gap:2,alignItems:"center",flexWrap:"wrap",justifyContent:"flex-end"}}>{Array.from({length:Math.min(7,gameBoard?.hands?.[h]?.length||0)},(_,i)=><span key={i} style={{width:12,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",background:"#0D3B1A",border:"1px solid #D4AF37",borderRadius:3,color:"#D4AF37",fontSize:11,fontWeight:900}}>$</span>)}</span><span>{gameBoard?.status?.[h]||"Playing"}</span></div>)}
-      <div style={{display:"flex",gap:5,overflowX:"auto",padding:"14px 4px",minHeight:92,alignItems:"center",background:"#0D3B1A",borderRadius:10,marginTop:8}}>{(gameBoard?.chain||[]).length?(gameBoard.chain.map((t:any,i:number)=><div key={i} style={{flex:"0 0 auto",width:"clamp(24px,7vw,34px)",height:"clamp(48px,14vw,68px)",display:"flex",flexDirection:"column",background:"#FFFFFF",border:"2px solid #000000",borderRadius:5,boxShadow:"0 2px 4px rgba(0,0,0,.5)",overflow:"hidden",transform:t.a===t.b?"rotate(90deg)":"none"}}>{dominoHalf(t.flip?t.b:t.a,true)}<div style={{height:2,flex:"0 0 2px",width:"100%",background:"#000000"}}/>{dominoHalf(t.flip?t.a:t.b,true)}</div>)):<span style={{margin:"auto",color:"#b9e4c8",fontSize:12}}>First tile will be placed here</span>}</div>
-      <div style={{fontSize:12,color:"#D4AF37",marginTop:8}}>YOUR HAND • {(gameBoard?.hands?.[myHandle]||[]).length} tiles</div>
-      <div style={{display:"flex",gap:7,overflowX:"auto",padding:"10px 2px",alignItems:"center"}}>{(gameBoard?.hands?.[myHandle]||[]).map((t:any,i:number)=>{const ok=gameBoard?.firstMove?myHandle===gameBoard?.starter:(t.a===gameBoard?.leftEnd||t.b===gameBoard?.leftEnd||t.a===gameBoard?.rightEnd||t.b===gameBoard?.rightEnd);return <button key={i} onClick={()=>{setDominoSelected(i);if(!ok)alert("No match bro");}} style={{flex:"0 0 auto",width:"clamp(30px,9vw,44px)",height:"clamp(60px,18vw,88px)",display:"flex",flexDirection:"column",justifyContent:"center",padding:0,background:"#FFFFFF",color:"#000000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #000000",borderRadius:6,boxShadow:"0 2px 4px rgba(0,0,0,.5)",opacity:ok?1:.55,filter:ok?"none":"grayscale(1)",transform:dominoSelected===i?"translateY(-4px) scale(1.08)":"none",overflow:"hidden"}}>{dominoHalf(t.a)}<div style={{height:2,flex:"0 0 2px",width:"100%",background:"#000000"}}/>{dominoHalf(t.b)}</button>})}</div>
-      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button style={gameActionStyle} disabled={dominoSelected===null||gameTurn!==myHandle||!(gameBoard?.firstMove?myHandle===gameBoard?.starter:((gameBoard?.hands?.[myHandle]?.[dominoSelected]?.a===gameBoard?.leftEnd)||(gameBoard?.hands?.[myHandle]?.[dominoSelected]?.b===gameBoard?.leftEnd)))} onClick={()=>dominoMove("left")}>PLAY LEFT</button><button style={gameActionStyle} disabled={dominoSelected===null||gameTurn!==myHandle||!(gameBoard?.firstMove?myHandle===gameBoard?.starter:((gameBoard?.hands?.[myHandle]?.[dominoSelected]?.a===gameBoard?.rightEnd)||(gameBoard?.hands?.[myHandle]?.[dominoSelected]?.b===gameBoard?.rightEnd)))} onClick={()=>dominoMove("right")}>PLAY RIGHT</button><button style={gameActionStyle} onClick={dominoDraw} disabled={gameTurn!==myHandle||!(gameBoard?.boneyard?.length)}>DRAW FROM BONEYARD</button><button style={gameActionStyle} onClick={dominoPass} disabled={gameTurn!==myHandle}>PASS</button></div>
-      <div style={{fontSize:11,color:"#ddd",marginTop:8}}>{gameBoard?.lastMove||"Match either open end to play."}</div>
-      <div style={{fontSize:11,color:"#aaa",marginTop:5}}>Pips remaining: {(activeGame.players||[]).map((h:string)=>`${h}: ${(gameBoard?.hands?.[h]||[]).reduce((n:number,t:any)=>n+t.a+t.b,0)}`).join(" • ")}</div>
-      <div style={{marginTop:"auto",paddingTop:8,borderTop:"1px solid #ffffff33",fontSize:10,color:"#ddd"}}>
-        <b style={{color:"#FFD700"}}>GAME LOG</b>
-        <div style={{width:"100%",maxHeight:"75px",overflowY:"auto",overflowX:"hidden",fontSize:10,color:"#ddd",marginTop:5,boxSizing:"border-box"}}>{gameLog.slice().reverse().map((entry:string,i:number)=><div key={i} style={{padding:"3px 0",borderBottom:"1px solid #ffffff22"}}>{entry}</div>)}</div>
-      </div>
+      {(()=>{const hand=gameBoard?.hands?.[myHandle]||[],turn=gameTurn===myHandle&&currentCardGameCheck.ok,canPlay=(t:any)=>gameBoard?.firstMove?(t?.a===6&&t?.b===6):(t?.a===gameBoard?.leftEnd||t?.b===gameBoard?.leftEnd||t?.a===gameBoard?.rightEnd||t?.b===gameBoard?.rightEnd),hasPlayable=hand.some((t:any)=>canPlay(t)),selected=dominoSelected===null?null:hand[dominoSelected],firstValid=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6,leftValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.leftEnd||selected.b===gameBoard?.leftEnd))),rightValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.rightEnd||selected.b===gameBoard?.rightEnd))),drawEnabled=turn&&!gameBoard?.drawnThisTurn&&(gameBoard?.boneyard?.length||0)>0&&!hasPlayable,passEnabled=turn&&!hasPlayable&&(!(gameBoard?.boneyard?.length||0)||!!gameBoard?.drawnThisTurn);const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"9px 3px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;return <>
+        <div style={{flex:"0 0 auto",display:"flex",gap:4}}>{btn("PLAY LEFT",leftValid&&turn,()=>dominoMove("left"))}{btn("PLAY RIGHT",rightValid&&turn,()=>dominoMove("right"))}{btn("DRAW",drawEnabled,dominoDraw)}{btn("PASS",passEnabled,dominoPass)}</div>
+        <div style={{flex:"0 0 auto",paddingTop:2}}><div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"#ffe08a",marginBottom:4}}><b>YOUR HAND • {hand.length} TILES</b><span>{hasPlayable?"Playable tile in hand":(gameBoard?.boneyard?.length||0)===0?"Boneyard empty":"Draw one tile first"}</span></div>
+          <div style={{display:"flex",gap:5,overflowX:"auto",padding:"3px 2px 7px",alignItems:"center"}}>{hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&currentCardGameCheck.ok;return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{flex:"0 0 auto",width:54,height:32,display:"flex",flexDirection:"row",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",animation:dominoDrawnTileKey===dominoTileKey(t)?"dominoFromYard .42s ease-out":"none"}}>{dominoHalf(t.a,true)}<div style={{width:2,flex:"0 0 2px",height:"100%",background:"#111"}}/>{dominoHalf(t.b,true)}</button>;})}</div>
+        </div>
+      </>;})()}
     </div>}
     {activeGame.type==="ludo" && <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"10px auto 0",boxSizing:"border-box"}}>
       <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} aria-label="Roll dice" style={{width:64,height:64,flex:"0 0 64px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===myHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,fontWeight:900,cursor:gameTurn===myHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===myHandle&&gameDice===null?1:.65,animation:gameTurn===myHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}>{gameDiceRolling?"🎲":ludoDiceGlyph(gameDice??gameBoard?.lastRoll??diceFace)}</button></div>
@@ -6767,13 +5971,12 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>)}
 
 
-<div className="sim-main-bottom-nav" style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: view==="offers" ? "#003366" : theme.navBg, borderTop:view==="offers"?"2px solid #001a33":"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"7px 5px", gap:"2px", zIndex:5000, boxSizing:"border-box"}}>
-<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#fff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? "#336699" : "transparent", padding:"6px 6px", borderRadius:view==="offers"?0:"20px", border: "none"}}>$IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
-<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color:view==="offers"?"#fff":view==="feed"?"#0a84ff":"#888",cursor:"pointer",fontWeight:view==="feed"?"900":"400",background:view==="feed"?(isLightMode?"#e3f2fd":"#0a1a2a"):"transparent",padding:"6px 12px",borderRadius:view==="offers"?0:"20px",border:view==="feed"?"1px solid #0a84ff":"none"}}>Worth {lockWorth ? "🔒" : ""}</div>
-<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color:view==="offers"?"#fff":view==="accounts"?"#0a84ff":"#888",cursor:"pointer",fontWeight:view==="accounts"?"900":"400",background:view==="accounts"?(isLightMode?"#e3f2fd":"#0a1a2a"):"transparent",padding:"6px 12px",borderRadius:view==="offers"?0:"20px",border:view==="accounts"?"1px solid #0a84ff":"none"}}>Store {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
-    <div onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color:view==="offers"?"#fff":view==="circle"?"#0a84ff":"#888",cursor:"pointer",fontWeight:view==="circle"?"900":"400",background:view==="circle"?(isLightMode?"#e3f2fd":"#0a1a2a"):"transparent",padding:"6px 12px",borderRadius:view==="offers"?0:"20px",border:view==="circle"?"1px solid #0a84ff":"none"}}>Circle</div>
-<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color:view==="offers"?"#fff":view==="profile"?"#0a84ff":"#888",cursor:"pointer",fontWeight:view==="profile"?"900":"400",background:view==="profile"?(isLightMode?"#e3f2fd":"#0a1a2a"):"transparent",padding:"6px 12px",borderRadius:view==="offers"?0:"20px",border:view==="profile"?"1px solid #0a84ff":"none"}}>Banc {lockBanc ? "🔒" : ""}</div>
-
+<div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
+<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
+<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
+<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
+    <div onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
+<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
 </div>
 {adPopupId && (
 <div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
