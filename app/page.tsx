@@ -2983,6 +2983,43 @@ const respondGameInvite = async (inv:any,status:string)=>{
   if(status==="accepted") addGameLog(`${inv.from_handle} accepted the ${String(inv.game_type).toUpperCase()} invite ✓`);
 };
 const getGameInviteText = (inv:any)=>`${inv.from_handle} wants you to join ${String(inv.game_type).toUpperCase()} with them — Accept / Decline`;
+const clearConsumedGameInvites = async (players:string[], gameType:string, bet:number)=>{
+  const participantHandles=Array.from(new Set((players||[]).filter(Boolean)));
+  try{
+    if(participantHandles.length>1){
+      const {error}=await supabase.from("game_invites").delete()
+        .in("from_handle",participantHandles).in("to_handle",participantHandles)
+        .eq("game_type",gameType).eq("bet",bet).in("status",["pending","accepted"]);
+      if(error) console.error("[GAME INVITE CLEANUP]",error);
+    }
+  }catch(e){console.error("[GAME INVITE CLEANUP]",e);}
+  try{
+    const local=JSON.parse(localStorage.getItem("game_invites_offline")||"[]");
+    const remaining=local.filter((inv:any)=>!(
+      participantHandles.includes(inv.from_handle)&&participantHandles.includes(inv.to_handle)&&
+      inv.game_type===gameType&&Number(inv.bet||0)===Number(bet)&&["pending","accepted"].includes(inv.status)
+    ));
+    localStorage.setItem("game_invites_offline",JSON.stringify(remaining));
+  }catch(e){console.log("Offline game invite cleanup failed",e);}
+  setGameInvites([]);
+};
+const cancelGameInvite = async (inv:any)=>{
+  try{
+    if(inv.game_mode==="online" && !String(inv.id).startsWith("gi_")){
+      const {error}=await supabase.from("game_invites").delete().eq("id",inv.id);
+      if(error) return alert("Cancel invite failed: "+error.message);
+    }else{
+      const local=JSON.parse(localStorage.getItem("game_invites_offline")||"[]");
+      localStorage.setItem("game_invites_offline",JSON.stringify(local.filter((x:any)=>x.id!==inv.id)));
+    }
+    setGameInvites((prev:any)=>prev.filter((x:any)=>x.id!==inv.id));
+  }catch(e:any){alert("Cancel invite failed: "+(e?.message||String(e)));}
+};
+const clearAllOutgoingGameInvites = async ()=>{
+  const outgoing=gameInvites.filter((x:any)=>x.from_handle===myHandle);
+  for(const inv of outgoing) await cancelGameInvite(inv);
+  setGameInvites((prev:any)=>prev.filter((x:any)=>x.from_handle!==myHandle));
+};
 const startGame = async ()=>{
   if(activeGame && activeGame.status==="playing") return alert("Game already running bro");
   const bet=Number(gameBet);
@@ -3011,6 +3048,7 @@ const startGame = async ()=>{
     localStorage.setItem("game_offline_bets",JSON.stringify(locks));
     const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game,from_handle:myHandle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);
   }
+  await clearConsumedGameInvites(players,gameTab,bet);
   setPokerDiscard([]);setPokerDrawnCards([]);setDominoSelected(null);setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
   if(gameMode==="offline"){
     const NC=getNearby();
@@ -3170,6 +3208,7 @@ const finishGame = async (winner:string,reason:string,boardOverride?:any)=>{
     const NC=getNearby();const packet=JSON.stringify({type:"GAME_SETTLEMENT_PENDING",gameId:activeGame.id,winner,pot,players:activeGame.players,reason});
     for(const player of (activeGame.players||[]).filter((h:string)=>h!==myHandle)){const peer=nearbyUsers.find((u:any)=>u.handle===player&&u.paired&&u.deviceId&&!String(u.deviceId).startsWith("manual-"));if(NC&&peer?.deviceId){try{await NC.send({endpointId:peer.deviceId,text:packet});}catch{}}}
   }
+  await clearConsumedGameInvites(activeGame.players||[],activeGame.type||activeGame.game_type,Number(activeGame.bets?.[0]?.amount??gameBet));
   const ended={...activeGame,...(boardOverride?{board_state:boardOverride}:{}),status:"finished",winner_handle:winner,finish_reason:reason};
   setActiveGame(ended); addGameLog(`🏆 ${winner} WINS $${pot.toFixed(2)} • ${gameMode==="online"?"Paid to $IM Worth ✓":"📡 IOU — pending confirmation"}`);
   if(gameMode==="online") try{await gameChannel?.send({type:"broadcast",event:"game_state",payload:{game:ended}});}catch{}
@@ -3288,6 +3327,18 @@ const quitGame = async (gameOverride:any=null)=>{
     }
   }catch(e){console.log("GAME_QUIT broadcast failed",e);}
   try{await gameSendOffline(quitPacket,players);}catch(e){console.log("GAME_QUIT offline send failed",e);}
+  // Remove all pending/accepted invitations involving the quitter, even when the RPC was force-quit locally.
+  try{
+    const {error}=await supabase.from("game_invites").delete()
+      .or(`from_handle.eq.${myHandle},to_handle.eq.${myHandle}`)
+      .in("status",["pending","accepted"]);
+    if(error) console.error("[GAME QUIT INVITE CLEANUP]",error);
+  }catch(e){console.error("[GAME QUIT INVITE CLEANUP]",e);}
+  try{
+    const local=JSON.parse(localStorage.getItem("game_invites_offline")||"[]");
+    localStorage.setItem("game_invites_offline",JSON.stringify(local.filter((inv:any)=>inv.from_handle!==myHandle&&inv.to_handle!==myHandle)));
+  }catch(e){console.log("Offline quit invite cleanup failed",e);}
+  setGameInvites([]);
   // Online forfeit RPC settles the pot. Never call finishGame here.
   setActiveGame(null);
   setGameBoard(null);
@@ -5695,7 +5746,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       <div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"6px"}}>{Array.from(new Set([...circleFriendsAccepted,...circleFamilyAccepted])).map((h:string)=><button key={h} onClick={()=>sendGameInvite(h)} style={{background:"#222",color:"#D4AF37",border:"1px solid #665522",borderRadius:"20px",padding:"6px 10px",fontSize:"10px"}}>+ {h}</button>)}</div>
       <button onClick={()=>{const h=prompt("Type @handle to invite");if(h)sendGameInvite(h);}} style={{width:"100%",background:"#222",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"10px",marginTop:"8px",fontWeight:"900"}}>+ TYPE @HANDLE</button>
       <div style={{marginTop:"10px",fontSize:"11px",color:"#aaa"}}>Invites:</div>
-      {gameInvites.filter((x:any)=>x.from_handle===myHandle).map((inv:any)=><div key={inv.id} style={{display:"flex",justifyContent:"space-between",padding:"7px",background:"#090909",borderRadius:"8px",marginTop:"5px",fontSize:"11px"}}><span>{inv.to_handle}</span><b style={{color:inv.status==="accepted"?"#00ff88":inv.status==="declined"?"#ff5555":"#ffcc55"}}>{inv.status==="accepted"?"✓ Accepted":inv.status==="declined"?"✕ Declined":"⏳ Waiting"}</b></div>)}
+      {gameInvites.filter((x:any)=>x.from_handle===myHandle).map((inv:any)=><div key={inv.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px",background:"#090909",borderRadius:"8px",marginTop:"5px",fontSize:"11px"}}><span>{inv.to_handle}</span><b style={{color:inv.status==="accepted"?"#00ff88":inv.status==="declined"?"#ff5555":"#ffcc55"}}>{inv.status==="accepted"?"✓ Accepted":inv.status==="declined"?"✕ Declined":"⏳ Waiting"}</b><button onClick={()=>cancelGameInvite(inv)} style={{background:"#441111",color:"#ff7777",border:"1px solid #773333",borderRadius:"8px",padding:"5px 8px",fontWeight:"900"}}>✕ Cancel</button></div>)} 
+      {gameInvites.some((x:any)=>x.from_handle===myHandle) && <button onClick={clearAllOutgoingGameInvites} style={{width:"100%",marginTop:"7px",background:"#222",color:"#ff9999",border:"1px solid #773333",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>Clear All</button>}
       {gameInvites.filter((x:any)=>x.to_handle===myHandle&&x.status==="pending").map((inv:any)=><div key={inv.id} style={{padding:"9px",background:"#101010",border:"1px solid #665522",borderRadius:"8px",marginTop:"7px",fontSize:"11px"}}><div>{getGameInviteText(inv)}</div><div style={{display:"flex",gap:"8px",marginTop:"7px"}}><button onClick={()=>respondGameInvite(inv,"accepted")} style={{flex:1,background:"#00aa55",color:"white",border:"none",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✓ Accept</button><button onClick={()=>respondGameInvite(inv,"declined")} style={{flex:1,background:"#333",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✕ Decline</button></div></div>)}
       <button onClick={startGame} disabled={gameInvitesAccepted.length<1||Number(gameBet)<0||Number(gameBet)>gameBalance||gameInvites.some((x:any)=>x.from_handle===myHandle&&x.status==="pending")} style={{width:"100%",background:"#D4AF37",color:"black",border:"none",borderRadius:"12px",padding:"13px",marginTop:"12px",fontWeight:"900",opacity:gameInvitesAccepted.length<1||Number(gameBet)>gameBalance?0.45:1}}>▶ START GAME — LOCK BETS</button>
     </div>
