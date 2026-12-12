@@ -5361,81 +5361,114 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       {activeGame.type==="chess"&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"6px",flexWrap:"wrap",marginTop:"5px",background:"linear-gradient(135deg,#fff,#c0c0c0,#777)",border:"1px solid #888",borderRadius:"8px",padding:"5px 8px",boxSizing:"border-box"}}><b style={{color:"#222",fontSize:"10px"}}>SILVER HOME</b><div style={{display:"flex",flexWrap:"wrap",gap:"2px"}}>{Array.from({length:Math.max(0,16-(gameBoard?.squares||[]).flat().filter((p:string)=>p&&p===p.toLowerCase()).length)}).map((_,i)=><span key={i} style={{display:"inline-flex",width:"clamp(12px,4vw,18px)",height:"clamp(12px,4vw,18px)"}}>{renderChessMetalPiece("p")}</span>)}</div></div>}
     </div>) : null}
     </div>
-    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:8,boxSizing:"border-box",display:"flex",flexDirection:"column",gap:6,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
+    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
       <style>{`@keyframes pokerFromDeck{from{transform:translateY(-32px) scale(.72);opacity:.25}to{transform:translateY(0) scale(1);opacity:1}} @keyframes dominoFromYard{from{transform:translateY(-30px) scale(.75);opacity:.2}to{transform:translateY(0) scale(1);opacity:1}}`}</style>
-      <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",alignItems:"center",gap:6,color:"#FFD700",fontWeight:900,flex:"0 0 auto"}}>
-        <div style={{minWidth:0,fontSize:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>♠️ 5-CARD POKER • POT ${Number(activeGame.pot||gamePot).toFixed(2)}</div>
-        <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"6px 10px",borderRadius:8,fontWeight:900,fontSize:12,whiteSpace:"nowrap"}}>Quit ✕</button>
+      {/* Poker header: one pot display and the existing quit action. */}
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,flex:"0 0 auto"}}>
+        <div style={{display:"flex",alignItems:"baseline",gap:6,background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"4px 9px",minWidth:92}}><span style={{fontSize:9,color:"#c5e7ca",fontWeight:900}}>POT</span><b style={{fontSize:16,color:"#fff"}}>${Number(activeGame.pot||gamePot).toFixed(2)}</b></div>
+        <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 10px",borderRadius:7,fontWeight:900,fontSize:12,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
-      <div style={{flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",gap:7,background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:9,padding:8,overflowY:"auto",overflowX:"hidden"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,fontSize:11,color:"#fff",flexWrap:"wrap"}}>
-          <b>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</b>
-          <span>Phase: {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"—"}</span>
-          <span style={{background:activeGame.game_mode==="offline"?"#333":"#165b2a",padding:"2px 6px",borderRadius:4,fontWeight:900}}>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
-        </div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,textAlign:"center"}}>
-          <div style={{background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"7px 3px"}}><div style={{fontSize:9,color:"#c5e7ca"}}>POT</div><b style={{fontSize:16}}>${Number(activeGame.pot||gamePot).toFixed(2)}</b></div>
-          <div style={{background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"7px 3px"}}><div style={{fontSize:9,color:"#c5e7ca"}}>CURRENT BET</div><b style={{fontSize:16}}>${Number(gameBoard?.currentBet||0).toFixed(2)}</b></div>
-          <div style={{background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"7px 3px"}}><div style={{fontSize:9,color:"#c5e7ca"}}>DECK</div><b style={{fontSize:16}}>{gameBoard?.deck?.length??0}</b></div>
-        </div>
-        <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:8,alignItems:"center"}}>
-          <div style={{display:"flex",alignItems:"center",gap:7,minWidth:0}}>
-            <div style={{position:"relative",width:42,height:55,flex:"0 0 42px"}}><div style={{position:"absolute",left:5,top:0,width:33,height:47,background:"#13365e",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/><div style={{position:"absolute",left:8,top:3,width:33,height:47,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:22,color:"#fff"}}>♠</div></div>
-            <div style={{fontSize:10,lineHeight:1.3}}><b>DRAW DECK</b><div>{gameBoard?.deck?.length??0} cards face down</div></div>
-          </div>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:6,minWidth:0}}>
-            <div style={{display:"flex",gap:2}}>{(gameBoard?.discards||[]).slice(-3).map((c:any,i:number)=><div key={i} style={{width:22,height:32,background:"#fff",border:"1px solid #222",borderRadius:3,color:c.s==="♥"||c.s==="♦"?"#c00":"#111",display:"grid",placeItems:"center",fontSize:9,fontWeight:900}}>{pokerCardLabel(c.r)}{c.s}</div>)}</div>
-            <div style={{fontSize:10,lineHeight:1.3,textAlign:"right"}}><b>DISCARDS</b><div>{gameBoard?.discards?.length||0} cards</div></div>
-          </div>
-        </div>
-        <div style={{fontSize:10,color:"#d7f0dc",fontWeight:900}}>PLAYERS • CLOCKWISE</div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>
-          {(activeGame.players||[]).map((h:string,i:number)=>{const folded=(gameBoard?.folded||[]).includes(h);return <div key={h} style={{minWidth:0,background:folded?"#333":"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:6,padding:"6px",opacity:folded?0.65:1}}><div style={{fontSize:11,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div><div style={{display:"flex",justifyContent:"space-between",gap:3,fontSize:9,color:"#e2f3e5",marginTop:3}}><span>{folded?"FOLDED":`${(gameBoard?.hands?.[h]||[]).length} cards`}</span><span>{gameBoard?.status?.[h]||"Betting"}</span></div></div>;})}
-        </div>
-        {gameBoard?.phase==="showdown"&&<div style={{fontSize:10,background:"#0a2d14",padding:6,borderRadius:5}}>{(gameBoard.results||[]).map((x:any)=><div key={x.handle}>{x.handle}: {x.name} — {x.description} {x.handle!==myHandle?(gameBoard.hands[x.handle]||[]).map((c:any,i:number)=><span key={i}>{pokerCardLabel(c.r)}{c.s} </span>):""}</div>)}</div>}
-        {activeGame.game_mode==="offline"&&<div style={{fontSize:9,color:"#FFD700"}}>OFFLINE IOU — Bets locked locally; settle when all players are online.</div>}
-        <div style={{fontSize:9,color:"#d7e7d9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{gameLog[gameLog.length-1]||"5-card draw • Select up to five cards during the draw phase."}</div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,flex:"0 0 auto",fontSize:10,lineHeight:1.2,color:"#fff",minWidth:0}}>
+        <b style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</b>
+        <span style={{whiteSpace:"nowrap"}}>Phase: {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"—"}</span>
+        <span style={{background:activeGame.game_mode==="offline"?"#333":"#165b2a",padding:"2px 5px",borderRadius:4,fontWeight:900,whiteSpace:"nowrap"}}>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
       </div>
+      {/* Compact player strip: all players are always visible. */}
+      <div style={{display:"grid",gridTemplateColumns:(activeGame.players||[]).length===4?"repeat(2,minmax(0,1fr))":`repeat(${Math.max(2,(activeGame.players||[]).length)},minmax(0,1fr))`,gap:4,flex:"0 0 auto",minWidth:0}}>
+        {(activeGame.players||[]).map((h:string,i:number)=>{const folded=(gameBoard?.folded||[]).includes(h);return <div key={h} style={{minWidth:0,background:folded?"#333":"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:5,padding:"4px 5px",opacity:folded?.72:1}}>
+          <div style={{fontSize:10,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div>
+          <div style={{fontSize:9,color:"#e2f3e5",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{folded?"FOLDED":`${(gameBoard?.hands?.[h]||[]).length} cards`} • {gameBoard?.status?.[h]||"Betting"}</div>
+        </div>;})}
+      </div>
+      {/* Main green table: only the deck and (when present) the discard pile. */}
+      <div style={{flex:"1 1 auto",minHeight:70,position:"relative",display:"grid",placeItems:"center",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,padding:8}}>
+          <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+            <div style={{position:"relative",width:48,height:68}}>
+              <div style={{position:"absolute",left:0,top:6,width:43,height:59,background:"#102b4d",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/>
+              <div style={{position:"absolute",left:3,top:3,width:43,height:59,background:"#173e68",border:"2px solid #fff",borderRadius:4,transform:"rotate(-3deg)"}}/>
+              <div style={{position:"absolute",left:6,top:0,width:43,height:59,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:23,color:"#fff",boxShadow:"0 3px 7px #0009"}}>♠</div>
+            </div>
+            <b style={{fontSize:10,letterSpacing:.4}}>DRAW DECK</b>
+            <span style={{fontSize:10,color:"#d7f0dc"}}>{gameBoard?.deck?.length??0} cards</span>
+          </div>
+          {(gameBoard?.discards||[]).length>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+            <div style={{position:"relative",width:50,height:62}}>{(gameBoard?.discards||[]).slice(-3).map((c:any,i:number)=> <div key={`${c.s}-${c.r}-${i}`} style={{position:"absolute",left:6+i*3,top:2+(i%2)*2,width:40,height:56,background:"#fff",border:"1px solid #222",borderRadius:4,color:c.s==="♥"||c.s==="♦"?"#c00":"#111",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:900,transform:`rotate(${(i-1)*5}deg)`}}>{pokerCardLabel(c.r)}{c.s}</div>)}</div>
+            <b style={{fontSize:9}}>DISCARDS • {gameBoard.discards.length}</b>
+          </div>}
+        </div>
+      </div>
+      {/* Poker actions remain unchanged and sit immediately above the hand. */}
       <div style={{flex:"0 0 auto",display:"flex",gap:3,justifyContent:"space-between",alignItems:"stretch"}}>
-        {(()=>{const myContrib=Number(gameBoard?.roundContrib?.[myHandle]||0),current=Number(gameBoard?.currentBet||0),locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0,available=locked-Number(gameBoard?.contrib?.[myHandle]||0),turn=gameTurn===myHandle&&currentCardGameCheck.ok,betValue=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));const states:any={check:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===myContrib,bet:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===0&&available>=betValue,call:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>myContrib&&current-myContrib<=available,raise:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>0&&current+betValue-myContrib>0&&current+betValue-myContrib<=available,fold:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown",draw:turn&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&pokerDiscard.length<=5&&Number(gameBoard?.deck?.length||0)>=pokerDiscard.length};return <>{[["check","CHECK"],["bet","BET"],["call","CALL"],["raise","RAISE"],["fold","FOLD"],["draw","DRAW"]].map(([a,label]:any)=><button key={a} disabled={!states[a]} onClick={()=>a==="draw"?pokerDraw():pokerAct(a)} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:states[a]?"#D4AF37":"#777",color:states[a]?"#111":"#ccc",opacity:states[a]?1:.55,cursor:states[a]?"pointer":"not-allowed"}}>{label}</button>)}</>;})()}
+        {(()=>{const myContrib=Number(gameBoard?.roundContrib?.[myHandle]||0),current=Number(gameBoard?.currentBet||0),locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0,available=locked-Number(gameBoard?.contrib?.[myHandle]||0),turn=gameTurn===myHandle&&currentCardGameCheck.ok,betValue=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));const states:any={check:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===myContrib,bet:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===0&&available>=betValue,call:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>myContrib&&current-myContrib<=available,raise:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>0&&current+betValue-myContrib>0&&current+betValue-myContrib<=available,fold:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown",draw:turn&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&pokerDiscard.length<=5&&Number(gameBoard?.deck?.length||0)>=pokerDiscard.length};return <>{[["check","CHECK"],["bet","BET"],["call","CALL"],["raise","RAISE"],["fold","FOLD"],["draw","DRAW"]].map(([a,label]:any)=><button key={a} disabled={!states[a]} onClick={()=>a==="draw"?pokerDraw():pokerAct(a)} style={{flex:"1 1 0",minWidth:0,padding:"8px 1px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:states[a]?"#D4AF37":"#777",color:states[a]?"#111":"#ccc",opacity:states[a]?1:.55,cursor:states[a]?"pointer":"not-allowed"}}>{label}</button>)}</>;})()}
       </div>
-      <div style={{flex:"0 0 auto",paddingTop:2}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:10,color:"#ffe08a",marginBottom:4}}><b>YOUR 5 CARDS</b><span>{gameBoard?.phase==="draw"?`${pokerDiscard.length} selected / max 5`:gameBoard?.phase?.toUpperCase()}</span></div>
-        <div style={{display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%"}}>
-          {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSelect=gameTurn===myHandle&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSelect} onClick={()=>setPokerDiscard(v=>v.includes(i)?v.filter(x=>x!==i):v.length<5?[...v,i]:v)} style={{flex:"1 1 0",minWidth:0,maxWidth:64,aspectRatio:".68",border:pokerDiscard.includes(i)?"3px solid #FFD700":"1px solid #ddd",borderRadius:6,background:"#fff",color:card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(16px,5vw,25px)",fontWeight:900,transform:pokerDiscard.includes(i)?"translateY(-5px)":"none",boxShadow:"0 2px 4px #0008",opacity:canSelect?1:.9,cursor:canSelect?"pointer":"default",animation:pokerDrawnCards.includes(i)?"pokerFromDeck .42s ease-out":"none"}}>{pokerDiscard.includes(i)?"✓ ":""}{pokerCardLabel(card.r)}<br/>{card.s}</button>;})}
-        </div>
+      {/* Five large cards sit at the very bottom; no heading row. */}
+      <div style={{flex:"0 0 auto",display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%",alignItems:"flex-end",paddingBottom:0}}>
+        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSelect=gameTurn===myHandle&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSelect} onClick={()=>setPokerDiscard(v=>v.includes(i)?v.filter(x=>x!==i):v.length<5?[...v,i]:v)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:pokerDiscard.includes(i)?"3px solid #FFD700":"1px solid #ddd",borderRadius:6,background:"#fff",color:card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,transform:pokerDiscard.includes(i)?"translateY(-5px)":"none",boxShadow:"0 2px 4px #0008",opacity:canSelect?1:.92,cursor:canSelect?"pointer":"default",animation:pokerDrawnCards.includes(i)?"pokerFromDeck .42s ease-out":"none"}}>{pokerDiscard.includes(i)?"✓ ":""}{pokerCardLabel(card.r)}<br/>{card.s}</button>;})}
       </div>
     </div>}
-    {activeGame.type==="dominoes" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:8,boxSizing:"border-box",display:"flex",flexDirection:"column",gap:6,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
-      <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",alignItems:"center",gap:6,color:"#FFD700",fontWeight:900,flex:"0 0 auto"}}>
-        <div style={{fontSize:12,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>🁢 DOMINOES • POT ${Number(activeGame.pot||gamePot).toFixed(2)}</div>
-        <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"6px 10px",borderRadius:8,fontWeight:900,fontSize:12,whiteSpace:"nowrap"}}>Quit ✕</button>
-      </div>
-      <div style={{flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",gap:7,background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:9,padding:8,overflowY:"auto",overflowX:"hidden"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:5,flexWrap:"wrap",fontSize:11}}><b>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</b><span>{gameBoard?.firstMove?`Starter: ${gameBoard?.starter} • Play Double Six`:"Chain ends"}</span></div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
-          <div style={{background:"#145323",border:"1px solid #8bcf96",borderRadius:6,padding:7,textAlign:"center"}}><div style={{fontSize:9,color:"#c5e7ca"}}>LEFT END</div><b style={{fontSize:25}}>{gameBoard?.leftEnd??"—"}</b></div>
-          <div style={{background:"#145323",border:"1px solid #8bcf96",borderRadius:6,padding:7,textAlign:"center"}}><div style={{fontSize:9,color:"#c5e7ca"}}>RIGHT END</div><b style={{fontSize:25}}>{gameBoard?.rightEnd??"—"}</b></div>
+    {activeGame.type==="dominoes" && (()=>{
+      const hand=gameBoard?.hands?.[myHandle]||[];
+      const turn=gameTurn===myHandle&&currentCardGameCheck.ok;
+      const canPlay=(t:any)=>gameBoard?.firstMove?(t?.a===6&&t?.b===6):(t?.a===gameBoard?.leftEnd||t?.b===gameBoard?.leftEnd||t?.a===gameBoard?.rightEnd||t?.b===gameBoard?.rightEnd);
+      const hasPlayable=hand.some((t:any)=>canPlay(t));
+      const selected=dominoSelected===null?null:hand[dominoSelected];
+      const firstValid=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6;
+      const leftValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.leftEnd||selected.b===gameBoard?.leftEnd)));
+      const rightValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.rightEnd||selected.b===gameBoard?.rightEnd)));
+      const drawEnabled=turn&&!gameBoard?.drawnThisTurn&&(gameBoard?.boneyard?.length||0)>0&&!hasPlayable;
+      const passEnabled=turn&&!hasPlayable&&(!(gameBoard?.boneyard?.length||0)||!!gameBoard?.drawnThisTurn);
+      const tiles=gameBoard?.chain||[];
+      const chainColumns:any[][]=[];
+      for(let i=0;i<tiles.length;i+=7)chainColumns.push(tiles.slice(i,i+7));
+      const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"8px 2px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;
+      return <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
+        {/* One compact status line only. */}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:5,flex:"0 0 auto",minWidth:0}}>
+          <b style={{fontSize:10,whiteSpace:"nowrap",background:"#145323",border:"1px solid #71ae79",borderRadius:5,padding:"5px 7px"}}>POT ${Number(activeGame.pot||gamePot).toFixed(2)}</b>
+          <span style={{fontSize:10,fontWeight:900,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",textAlign:"center",flex:1}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</span>
+          <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 9px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
         </div>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
-          <div style={{display:"flex",alignItems:"center",gap:7}}><div style={{position:"relative",width:40,height:50,flex:"0 0 40px"}}><div style={{position:"absolute",left:2,top:3,width:32,height:43,background:"#e8e8e8",border:"2px solid #222",borderRadius:4,transform:"rotate(-8deg)"}}/><div style={{position:"absolute",left:7,top:0,width:32,height:43,background:"#173e73",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:19}}>▦</div></div><div style={{fontSize:10}}><b>BONEYARD</b><div>{gameBoard?.boneyard?.length||0} tiles face down</div></div></div>
-          <div style={{fontSize:10,textAlign:"right"}}><b>CHAIN</b><div>{gameBoard?.chain?.length||0} tiles • {gameBoard?.passes||0} passes</div></div>
+        {/* The only large green play area. The chain snakes down the columns. */}
+        <div style={{flex:"1 1 auto",minHeight:0,position:"relative",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflowY:"auto",overflowX:"hidden"}}>
+          <div style={{minHeight:"100%",width:"100%",boxSizing:"border-box",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"19px 7px 58px"}}>
+            {!tiles.length?<span style={{fontSize:11,color:"#8dbd94",opacity:.75,alignSelf:"center"}}>Double Six starts</span>:
+              <div style={{display:"flex",flexDirection:"row",alignItems:"flex-start",justifyContent:"center",flexWrap:"wrap",gap:7,maxWidth:"100%"}}>
+                {chainColumns.map((col:any[],ci:number)=> <div key={`domino-col-${ci}`} style={{display:"flex",flexDirection:ci%2===0?"column":"column-reverse",alignItems:"center",gap:4,padding:"2px 1px"}}>
+                  {col.map((t:any,ti:number)=>{
+                    const globalIndex=ci*7+ti;
+                    const first=globalIndex===0,last=globalIndex===tiles.length-1;
+                    return <div key={`${dominoTileKey(t)}-${globalIndex}`} style={{position:"relative",width:39,height:58,flex:"0 0 58px",display:"flex",flexDirection:"column",background:"#fff",border:"2px solid #111",borderRadius:3,overflow:"visible",boxShadow:"0 1px 3px #0008"}}>
+                      {first&&<span style={{position:"absolute",left:"50%",top:ci%2===0?-15:undefined,bottom:ci%2===0?undefined:-15,transform:"translateX(-50%)",fontSize:9,fontWeight:900,color:"#ffe08a",whiteSpace:"nowrap",textShadow:"0 1px 2px #000"}}>L:{gameBoard?.leftEnd??"—"}</span>}
+                      {dominoHalf(t.flip?t.b:t.a,true)}
+                      <div style={{height:2,width:"100%",flex:"0 0 2px",background:"#111"}}/>
+                      {dominoHalf(t.flip?t.a:t.b,true)}
+                      {last&&<span style={{position:"absolute",left:"50%",top:ci%2===1?-15:undefined,bottom:ci%2===1?undefined:-15,transform:"translateX(-50%)",fontSize:9,fontWeight:900,color:"#ffe08a",whiteSpace:"nowrap",textShadow:"0 1px 2px #000"}}>R:{gameBoard?.rightEnd??"—"}</span>}
+                    </div>;
+                  })}
+                </div>)}
+              </div>}
+          </div>
+          {/* Boneyard pile floats on the lower-left edge and uses the existing one-tile draw action. */}
+          {(gameBoard?.boneyard?.length||0)>0&&<button disabled={!drawEnabled} onClick={dominoDraw} aria-label={`Draw from boneyard, ${gameBoard.boneyard.length} tiles left`} style={{position:"absolute",left:7,bottom:6,zIndex:5,width:34,padding:0,display:"flex",flexDirection:"column",alignItems:"center",gap:2,background:"transparent",border:0,opacity:drawEnabled?1:.38,filter:drawEnabled?"none":"grayscale(1)",cursor:drawEnabled?"pointer":"not-allowed"}}>
+            <span style={{width:25,height:35,display:"grid",placeItems:"center",background:"#173e73",color:"#fff",border:"2px solid #fff",borderRadius:3,boxShadow:"0 2px 5px #0009",fontSize:15}}>▦</span>
+            <b style={{fontSize:10,color:"#fff",textShadow:"0 1px 2px #000"}}>{gameBoard.boneyard.length}</b>
+          </button>}
         </div>
-        <div style={{background:"#145323",border:"1px solid #71ae79",borderRadius:7,padding:6,minHeight:105,display:"flex",alignContent:"center",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:3,overflowY:"auto"}}>
-          {(()=>{const tiles=gameBoard?.chain||[];if(!tiles.length)return <span style={{fontSize:11,color:"#d7f0dc"}}>Double Six starts the chain</span>;const rows:any[]=[];for(let i=0;i<tiles.length;i+=5)rows.push(tiles.slice(i,i+5));return rows.map((row:any[],ri:number)=>(<div key={`chain-row-${ri}`} style={{width:"100%",display:"flex",flexDirection:ri%2===0?"row":"row-reverse",justifyContent:"center",alignItems:"center",gap:3}}>{row.map((t:any,i:number)=>{const isDouble=t.a===t.b;return (<div key={`${dominoTileKey(t)}-${ri}-${i}`} style={{flex:"0 0 auto",width:isDouble?25:48,height:isDouble?48:27,display:"flex",flexDirection:isDouble?"column":"row",background:"#fff",border:"2px solid #111",borderRadius:3,overflow:"hidden",boxShadow:"0 1px 3px #0008"}}>{dominoHalf(t.flip?t.b:t.a,true)}<div style={{width:isDouble?"100%":2,height:isDouble?2:"100%",flex:"0 0 2px",background:"#111"}}/>{dominoHalf(t.flip?t.a:t.b,true)}</div>);})}</div>));})()}
+        {/* Actions remain immediately above the vertical seven-tile hand. */}
+        <div style={{flex:"0 0 auto",display:"flex",gap:4}}>
+          {btn("PLAY LEFT",leftValid&&turn,()=>dominoMove("left"))}
+          {btn("PLAY RIGHT",rightValid&&turn,()=>dominoMove("right"))}
+          {btn("DRAW",drawEnabled,dominoDraw)}
+          {btn("PASS",passEnabled,dominoPass)}
         </div>
-        <div style={{fontSize:10,color:"#d7f0dc",fontWeight:900}}>PLAYERS • CLOCKWISE</div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>{(activeGame.players||[]).map((h:string,i:number)=><div key={h} style={{minWidth:0,background:gameBoard?.status?.[h]==="Passed"?"#333":"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:6,padding:6}}><div style={{fontSize:10,fontWeight:900,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div><div style={{fontSize:9,color:"#e2f3e5",marginTop:2}}>{(gameBoard?.hands?.[h]||[]).length} tiles • {gameBoard?.status?.[h]||"Playing"}</div></div>)}</div>
-        <div style={{fontSize:9,color:"#d7e7d9"}}>{activeGame.game_mode==="offline"?"OFFLINE IOU — Bets locked locally; settle when all players are online.":"ONLINE • Shared domino chain and boneyard."}</div>
-        <div style={{fontSize:9,color:"#d7e7d9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{gameBoard?.lastMove||"Double Six starts the chain."}</div>
-      </div>
-      {(()=>{const hand=gameBoard?.hands?.[myHandle]||[],turn=gameTurn===myHandle&&currentCardGameCheck.ok,canPlay=(t:any)=>gameBoard?.firstMove?(t?.a===6&&t?.b===6):(t?.a===gameBoard?.leftEnd||t?.b===gameBoard?.leftEnd||t?.a===gameBoard?.rightEnd||t?.b===gameBoard?.rightEnd),hasPlayable=hand.some((t:any)=>canPlay(t)),selected=dominoSelected===null?null:hand[dominoSelected],firstValid=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6,leftValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.leftEnd||selected.b===gameBoard?.leftEnd))),rightValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.rightEnd||selected.b===gameBoard?.rightEnd))),drawEnabled=turn&&!gameBoard?.drawnThisTurn&&(gameBoard?.boneyard?.length||0)>0&&!hasPlayable,passEnabled=turn&&!hasPlayable&&(!(gameBoard?.boneyard?.length||0)||!!gameBoard?.drawnThisTurn);const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"9px 3px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;return <>
-        <div style={{flex:"0 0 auto",display:"flex",gap:4}}>{btn("PLAY LEFT",leftValid&&turn,()=>dominoMove("left"))}{btn("PLAY RIGHT",rightValid&&turn,()=>dominoMove("right"))}{btn("DRAW",drawEnabled,dominoDraw)}{btn("PASS",passEnabled,dominoPass)}</div>
-        <div style={{flex:"0 0 auto",paddingTop:2}}><div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"#ffe08a",marginBottom:4}}><b>YOUR HAND • {hand.length} TILES</b><span>{hasPlayable?"Playable tile in hand":(gameBoard?.boneyard?.length||0)===0?"Boneyard empty":"Draw one tile first"}</span></div>
-          <div style={{display:"flex",gap:5,overflowX:"auto",padding:"3px 2px 7px",alignItems:"center"}}>{hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&currentCardGameCheck.ok;return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{flex:"0 0 auto",width:54,height:32,display:"flex",flexDirection:"row",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",animation:dominoDrawnTileKey===dominoTileKey(t)?"dominoFromYard .42s ease-out":"none"}}>{dominoHalf(t.a,true)}<div style={{width:2,flex:"0 0 2px",height:"100%",background:"#111"}}/>{dominoHalf(t.b,true)}</button>;})}</div>
+        <div style={{flex:"0 0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:3,alignItems:"end",paddingBottom:0}}>
+          {hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&currentCardGameCheck.ok;return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{width:"100%",maxWidth:44,height:"clamp(55px,9vh,68px)",minWidth:0,justifySelf:"center",display:"flex",flexDirection:"column",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",transform:dominoSelected===i?"translateY(-5px)":"none",animation:dominoDrawnTileKey===dominoTileKey(t)?"dominoFromYard .42s ease-out":"none"}}>
+            {dominoHalf(t.a,true)}<div style={{height:2,width:"100%",background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.b,true)}
+          </button>;})}
         </div>
-      </>;})()}
-    </div>}
+      </div>;
+    })()}
     {activeGame.type==="ludo" && <div style={{width:"min(92vw, 400px, calc(100vh - 280px))",maxWidth:"100%",margin:"10px auto 0",boxSizing:"border-box"}}>
       <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} aria-label="Roll dice" style={{width:64,height:64,flex:"0 0 64px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===myHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,fontWeight:900,cursor:gameTurn===myHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===myHandle&&gameDice===null?1:.65,animation:gameTurn===myHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}>{gameDiceRolling?"🎲":ludoDiceGlyph(gameDice??gameBoard?.lastRoll??diceFace)}</button></div>
       <div style={{fontSize:10,color:"#999",textAlign:"center",marginTop:5,whiteSpace:"nowrap"}}>Tap dice → Tap your chip → Tap again to MOVE</div>
