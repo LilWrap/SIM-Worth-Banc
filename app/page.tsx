@@ -3144,8 +3144,20 @@ const publishGameState = async (next:any, log:string):Promise<boolean>=>{
     }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
     setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);return true;
   }
-  // Preserve the existing publish behaviour for Ludo, Chess and Checkers.
+  // Chess must be accepted by the server before changing local board/turn state.
   const updated={...activeGame,...next,board_state:nextBoard,turn_handle:next.turn_handle||gameTurn,updated_at:new Date().toISOString()};
+  if(activeGame?.type==="chess"){
+    if(gameMode==="online"){
+      const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
+      if(error){console.error("Secure chess move rejected",error);alert("Move not accepted by server: "+error.message);return false;}
+      try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
+    }else{
+      await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
+    }
+    setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);
+    return true;
+  }
+  // Keep the existing publish behaviour for Ludo and Checkers unchanged.
   setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);
   if(gameMode==="online"){
     const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
@@ -5718,17 +5730,17 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
              const legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===displayR&&m[1]===displayC);
              const checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
              const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===displayR&&last.from?.[1]===displayC)||(last.to?.[0]===displayR&&last.to?.[1]===displayC));
-             const realR=isFlipped?7-r:r,realC=isFlipped?7-c:c;
+             const realR=displayR,realC=displayC;
              const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
              const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
              const handleSquareTap=()=>activeGame.type==="chess"?chessTapSquare(realR,realC):checkersTapSquare(realR,realC);
              return <React.Fragment key={idx}>
                {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
                {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
-               {piece&&<button disabled={gameTurn!==myHandle} onClick={handleSquareTap} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
+               {piece&&<button onClick={handleSquareTap} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
                  {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
                </button>}
-               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} disabled={gameTurn!==myHandle} onClick={handleSquareTap} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
+               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} onClick={handleSquareTap} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
              </React.Fragment>;
            })}
          </div>
