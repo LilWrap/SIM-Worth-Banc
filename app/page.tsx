@@ -3144,17 +3144,17 @@ const publishGameState = async (next:any, log:string):Promise<boolean>=>{
     }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
     setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);return true;
   }
-  // Chess must be accepted by the server before changing local board/turn state.
+  // Chess updates locally first, then confirms the move with the server.
   const updated={...activeGame,...next,board_state:nextBoard,turn_handle:next.turn_handle||gameTurn,updated_at:new Date().toISOString()};
   if(activeGame?.type==="chess"){
+    setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);
     if(gameMode==="online"){
       const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
-      if(error){console.error("Secure chess move rejected",error);alert("Move not accepted by server: "+error.message);return false;}
+      if(error){console.error("Secure chess move rejected",error);alert("Move not accepted by server: "+error.message);setGameBoard(gameBoard);return false;}
       try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
     }else{
       await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
     }
-    setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);
     return true;
   }
   // Keep the existing publish behaviour for Ludo and Checkers unchanged.
@@ -3596,7 +3596,14 @@ const chessAttacked=(board:any,r:number,c:number,by:string)=>{
   const sign=by==="w"?1:-1;
   for(const [dr,dc] of [[sign,1],[sign,-1]]){const rr=r+dr,cc=c+dc;if(rr>=0&&rr<8&&cc>=0&&cc<8&&board[rr][cc]===(by==="w"?"P":"p"))return true;}
   for(const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const rr=r+dr,cc=c+dc;if(rr>=0&&rr<8&&cc>=0&&cc<8&&board[rr][cc]===(by==="w"?"N":"n"))return true;}
-  for(const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]){for(let k=1;k<8;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=8||cc<0||cc>=8)break;const p=board[rr][cc];if(p){const bishop="bqBQ".includes(p),rook="rqRQ".includes(p),queen="qQ".includes(p);if((k===1&&p===(by==="w"?"K":"k"))||(bishop&&dr!==0&&dc!==0)||(rook&&(dr===0||dc===0))||queen)return true;break;}}}
+  for(const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]){for(let k=1;k<8;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=8||cc<0||cc>=8)break;const p=board[rr][cc];if(p){
+    const isAttacker = (by==="w" ? p===p.toUpperCase() : p===p.toLowerCase());
+    if(!isAttacker) break;
+    const lower=p.toLowerCase();
+    const isBishop = lower==="b", isRook = lower==="r", isQueen = lower==="q";
+    const isKing = lower==="k";
+    if((k===1&&isKing)||(isBishop&&dr!==0&&dc!==0)||(isRook&&(dr===0||dc===0))||(isQueen)) return true;
+    break;}}}
   return false;
 };
 const chessInCheck=(board:any,color:string)=>{const k=chessFindKing(board,color);return !!k&&chessAttacked(board,k[0],k[1],color==="w"?"b":"w");};
