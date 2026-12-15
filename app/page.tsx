@@ -2650,8 +2650,12 @@ const [circleTab, setCircleTab] = useState<"hub"|"games"|"leaders"|"leading"|"fr
   const [gameOfflineQueue, setGameOfflineQueue] = useState<any[]>([]);
   const [gameInviteHandles, setGameInviteHandles] = useState<string[]>([]);
   const [gameSelectedPiece, setGameSelectedPiece] = useState<number|null>(null);
-  const [pokerDiscard, setPokerDiscard] = useState<number[]>([]);
-  const [pokerDrawnCards, setPokerDrawnCards] = useState<number[]>([]);
+  const [pokerPending, setPokerPending] = useState<any|null>(null);
+  const [pokerPendingSource, setPokerPendingSource] = useState<"deck"|"faceup"|null>(null);
+  const [pokerReplaceMode, setPokerReplaceMode] = useState(false);
+  const [pokerFlipped, setPokerFlipped] = useState(false);
+  const [pokerDeckLocal, setPokerDeckLocal] = useState<any[]|null>(null);
+  const [pokerDiscardsLocal, setPokerDiscardsLocal] = useState<any[]|null>(null);
   const [dominoSelected, setDominoSelected] = useState<number|null>(null);
   const [dominoDrawnTileKey, setDominoDrawnTileKey] = useState("");
   const [gameLastSeen, setGameLastSeen] = useState<any>({});
@@ -2846,7 +2850,7 @@ const gameName = ({ludo:"LUDO",chess:"CHESS",checkers:"CHECKERS",poker:"5-CARD P
 const makeGameBoard = (type:string)=> {
   if(type==="ludo") return {pieces:{red:[-1,-1,-1,-1],green:[-1,-1,-1,-1],yellow:[-1,-1,-1,-1],blue:[-1,-1,-1,-1]}, turnIndex:0, colors:["red","green","yellow","blue"], winner:null};
   if(type==="chess") return {squares:[["r","n","b","q","k","b","n","r"],Array(8).fill("p"),...Array.from({length:4},()=>Array(8).fill("")),Array(8).fill("P"),["R","N","B","Q","K","B","N","R"]],turn:"w",castling:{K:true,Q:true,k:true,q:true},enPassant:null,winner:null,selected:null,legal:[]};
-  if(type==="poker") return {kind:"poker",phase:"bet1",deck:[],discards:[],hands:{},folded:[],currentBet:0,contrib:{},acted:[],drawn:[],status:{},winner:null,results:[]};
+  if(type==="poker") return {kind:"poker",phase:"draw",deck:[],discards:[],hands:{},turn:null,status:{}};
   if(type==="dominoes") return {kind:"dominoes",hands:{},boneyard:[],chain:[],leftEnd:null,rightEnd:null,passes:0,starter:null,firstMove:true,lastMove:"",status:{},winner:null};
   if(type==="morris") return {kind:"morris",squares:Array(9).fill(null),phase:"place",placed:{p1:0,p2:0},selected:null,markerPos:3,roundNumber:1,roundWinner:null,roundStarter:null,winner:null};
   return {squares:Array.from({length:8},(_,r)=>Array.from({length:8},(_,c)=>r<3 && (r+c)%2===1 ? "b" : r>4 && (r+c)%2===1 ? "r" : "")),turn:"r",selected:null,legal:[],winner:null};
@@ -2865,6 +2869,7 @@ const pokerCardKey=(c:any)=>`${c?.s}:${c?.r}`;
 const validatePokerBoard=(board:any,players:string[])=>{
   const suits=["♠","♥","♦","♣"],expected=new Set(suits.flatMap(s=>Array.from({length:13},(_,i)=>`${s}:${i+2}`))),seen=new Set<string>(),zones:any[]=[];
   if(!board||!board.hands||!Array.isArray(board.deck)||!Array.isArray(board.discards))return {ok:false,message:"Poker integrity: missing hands/deck/discards."};
+  if(board.phase!=="draw"&&board.phase!=="showdown")return {ok:false,message:"Poker integrity: phase must remain draw or showdown."};
   for(const h of players){if(!Array.isArray(board.hands[h])||board.hands[h].length!==5)return {ok:false,message:`Poker integrity: ${h} must hold exactly 5 cards.`};}
   Object.values(board.hands).forEach((hand:any)=>{if(Array.isArray(hand))zones.push(...hand);});
   zones.push(...board.deck,...board.discards);
@@ -2884,10 +2889,35 @@ const validateDominoBoard=(board:any,players:string[])=>{
 };
 const validateCardGameBoard=(type:string,board:any,players:string[])=>type==="poker"?validatePokerBoard(board,players):type==="dominoes"?validateDominoBoard(board,players):{ok:true,message:""};
 const pokerCardLabel=(r:number)=>({14:"A",13:"K",12:"Q",11:"J",10:"10"} as any)[r]||String(r);
-const pokerRankName=(r:number)=>({14:"Ace",13:"King",12:"Queen",11:"Jack",10:"Ten",9:"9",8:"8",7:"7",6:"6",5:"5",4:"4",3:"3",2:"2"} as any)[r]||String(r);
-const evaluatePokerHand=(cards:any[])=>{const rs=cards.map(c=>c.r).sort((a,b)=>b-a),counts:any={};rs.forEach(r=>counts[r]=(counts[r]||0)+1);const groups=Object.keys(counts).map(Number).sort((a,b)=>counts[b]-counts[a]||b-a);const flush=cards.every(c=>c.s===cards[0].s);const unique=[...new Set(rs)].sort((a,b)=>b-a);let straightHigh=0; if(unique.length===5){if(unique[0]-unique[4]===4)straightHigh=unique[0];else if(unique.join(",")==="14,5,4,3,2")straightHigh=5;}const royal=flush&&straightHigh===14&&unique[0]===14&&unique[4]===10;let rank=0,tiebreak:number[]=[...rs],name="High Card",description=`${pokerRankName(rs[0])} high`;if(royal){rank=9;name="Royal Flush";tiebreak=[14];description="Ace-high royal flush";}else if(flush&&straightHigh){rank=8;name="Straight Flush";tiebreak=[straightHigh];description=`${pokerRankName(straightHigh)}-high straight flush`;}else if(counts[groups[0]]===4){rank=7;name="Four of a Kind";tiebreak=[groups[0],groups[1]];description=`Four ${pokerRankName(groups[0])}s`;}else if(counts[groups[0]]===3&&counts[groups[1]]===2){rank=6;name="Full House";tiebreak=[groups[0],groups[1]];description=`${pokerRankName(groups[0])}s full of ${pokerRankName(groups[1])}s`;}else if(flush){rank=5;name="Flush";tiebreak=rs;description=`${pokerRankName(rs[0])}-high flush`;}else if(straightHigh){rank=4;name="Straight";tiebreak=[straightHigh];description=`${pokerRankName(straightHigh)}-high straight`;}else if(counts[groups[0]]===3){rank=3;name="Three of a Kind";tiebreak=[groups[0],...groups.slice(1).sort((a,b)=>b-a)];description=`Three ${pokerRankName(groups[0])}s`;}else if(counts[groups[0]]===2&&counts[groups[1]]===2){rank=2;const pairs=groups.slice(0,2).sort((a,b)=>b-a);tiebreak=[...pairs,groups[2]];description=`Two pair, ${pokerRankName(pairs[0])}s and ${pokerRankName(pairs[1])}s`;}else if(counts[groups[0]]===2){rank=1;tiebreak=[groups[0],...groups.slice(1).sort((a,b)=>b-a)];description=`Pair of ${pokerRankName(groups[0])}s`;}return {rank,name,tiebreak,description};};
-const compareHands=(a:any,b:any)=>{if(a.rank!==b.rank)return a.rank-b.rank;for(let i=0;i<Math.max(a.tiebreak.length,b.tiebreak.length);i++){const d=(a.tiebreak[i]||0)-(b.tiebreak[i]||0);if(d)return d;}return 0;};
-const makePokerDeal=(players:string[])=>{const deck=pokerDeck(),hands:any={};players.forEach(h=>hands[h]=deck.splice(0,5));const board={kind:"poker",phase:"bet1",deck,discards:[],hands,folded:[],currentBet:0,contrib:Object.fromEntries(players.map(h=>[h,0])),roundContrib:Object.fromEntries(players.map(h=>[h,0])),acted:[],drawn:[],status:Object.fromEntries(players.map(h=>[h,"Betting"])),winner:null,results:[]};const check=validatePokerBoard(board,players);if(!check.ok)throw new Error(check.message);return board;};
+const evaluatePokerHand=(hand:any[])=>{
+  const cards=(hand||[]).slice().sort((a:any,b:any)=>b.r-a.r),ranks=cards.map((c:any)=>Number(c.r));
+  const counts:any={};ranks.forEach((r:number)=>counts[r]=(counts[r]||0)+1);
+  const groups=Object.keys(counts).map(Number).sort((a,b)=>counts[b]-counts[a]||b-a);
+  const flush=cards.every((c:any)=>c.s===cards[0]?.s);
+  const unique=[...new Set(ranks)].sort((a:number,b:number)=>b-a);
+  let straightHigh=0;
+  if(unique.length===5&&unique[0]-unique[4]===4)straightHigh=unique[0];
+  else if(unique.join(",")==="14,5,4,3,2")straightHigh=5;
+  let category=0,values:number[]=[],name="High Card";
+  if(flush&&straightHigh){category=8;values=[straightHigh];name="Straight Flush";}
+  else if(counts[groups[0]]===4){category=7;values=[groups[0],groups[1]];name="Four of a Kind";}
+  else if(counts[groups[0]]===3&&counts[groups[1]]===2){category=6;values=[groups[0],groups[1]];name="Full House";}
+  else if(flush){category=5;values=ranks;name="Flush";}
+  else if(straightHigh){category=4;values=[straightHigh];name="Straight";}
+  else if(counts[groups[0]]===3){category=3;values=[groups[0],...groups.slice(1).sort((a,b)=>b-a)];name="Three of a Kind";}
+  else if(counts[groups[0]]===2&&counts[groups[1]]===2){category=2;values=[Math.max(groups[0],groups[1]),Math.min(groups[0],groups[1]),groups.find((r:number)=>counts[r]===1)||0];name="Two Pair";}
+  else if(counts[groups[0]]===2){category=1;values=[groups[0],...groups.filter((r:number)=>r!==groups[0]).sort((a,b)=>b-a)];name="One Pair";}
+  else values=ranks;
+  return {category,values,name};
+};
+const compareHands=(a:any,b:any)=>{
+  const ar=Number(a?.category)||0,br=Number(b?.category)||0;
+  if(ar!==br)return ar-br;
+  const av=a?.values||[],bv=b?.values||[];
+  for(let i=0;i<Math.max(av.length,bv.length);i++){const d=Number(av[i]||0)-Number(bv[i]||0);if(d)return d;}
+  return 0;
+};
+const makePokerDeal=(players:string[])=>{const deck=pokerDeck(),hands:any={};players.forEach(h=>hands[h]=deck.splice(0,5));const board={kind:"poker",phase:"draw",deck,discards:[],hands,turn:players[0],status:Object.fromEntries(players.map(h=>[h,"Draw"]))};const check=validatePokerBoard(board,players);if(!check.ok)throw new Error(check.message);return board;};
 const makeDominoDeal=(players:string[])=>{
   // Complete double-six set: 0|0 through 6|6, exactly 28 unique tiles.
   const tiles=cryptoShuffle(Array.from({length:7},(_,a)=>Array.from({length:7-a},(_,i)=>({a,b:a+i}))).flat());
@@ -3119,7 +3149,7 @@ const startGame = async ()=>{
     const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game,from_handle:myHandle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);
   }
   await clearConsumedGameInvites(players,gameTab,bet);
-  setPokerDiscard([]);setPokerDrawnCards([]);setDominoSelected(null);setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
+  clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
   if(gameMode==="offline"){
     const NC=getNearby();
     if(NC){try{await NC.start({handle:myHandle});}catch{}}
@@ -3140,8 +3170,8 @@ const publishGameState = async (next:any, log:string):Promise<boolean>=>{
     if(gameMode==="online"){
       const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
       if(error){console.error("Secure game move rejected",error);alert("Move not accepted by server: "+error.message);return false;}
-      try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
-    }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
+      try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log,handle:myHandle}});}catch{}
+    }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log,handle:myHandle});
     setActiveGame(updated);setGameBoard(updated.board_state);setGameTurn(updated.turn_handle);addGameLog(log);return true;
   }
   // Chess updates locally first, then confirms the move with the server.
@@ -3151,9 +3181,9 @@ const publishGameState = async (next:any, log:string):Promise<boolean>=>{
     if(gameMode==="online"){
       const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
       if(error){console.error("Secure chess move rejected",error);alert("Move not accepted by server: "+error.message);setGameBoard(gameBoard);return false;}
-      try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
+      try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log,handle:myHandle}});}catch{}
     }else{
-      await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
+      await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log,handle:myHandle});
     }
     return true;
   }
@@ -3162,67 +3192,86 @@ const publishGameState = async (next:any, log:string):Promise<boolean>=>{
   if(gameMode==="online"){
     const {error}=await supabase.rpc("game_apply_move",{p_game_id:updated.id,p_actor:myHandle,p_board_state:updated.board_state,p_turn_handle:updated.turn_handle,p_move:next.last_move||{}});
     if(error)return alert("Move not accepted by server: "+error.message),false;
-    try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log}});}catch{}
-  }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log});
+    try{await gameChannel?.send({type:"broadcast",event:"game_move",payload:{board:updated.board_state,turn_handle:updated.turn_handle,log,handle:myHandle}});}catch{}
+  }else await gameSendOffline({type:"GAME_MOVE",gameId:updated.id,board:updated.board_state,turn_handle:updated.turn_handle,log,handle:myHandle});
   return true;
 };
-const pokerAct=async(action:string)=>{
-  if(!activeGame||activeGame.type!=="poker"||gameTurn!==myHandle)return;
-  const integrity=validatePokerBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
-  const b=JSON.parse(JSON.stringify(gameBoard)),players=activeGame.players||[],folded=b.folded||[];
-  if(!["bet1","bet2"].includes(b.phase)||folded.includes(myHandle))return;
-  const mine=Number(b.roundContrib?.[myHandle]||0),current=Number(b.currentBet||0),locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0,already=Number(b.contrib?.[myHandle]||0),available=Math.max(0,locked-already),amount=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));
-  if(action==="check"){
-    if(current!==mine)return alert("You have a bet to call bro — CALL or FOLD.");
-    b.status[myHandle]="Checked";
-  }else if(action==="call"){
-    const due=current-mine;if(due<=0)return alert("Nothing to call bro — CHECK or BET.");if(due>available)return alert("Your locked bet is used up bro.");
-    b.contrib[myHandle]=already+due;b.roundContrib[myHandle]=current;b.status[myHandle]="Called";
-  }else if(action==="bet"){
-    if(current!==0)return alert("A bet is already open — RAISE, CALL or FOLD bro.");if(amount>available)return alert("Your locked bet is used up bro.");
-    b.contrib[myHandle]=already+amount;b.roundContrib[myHandle]=amount;b.currentBet=amount;b.status[myHandle]="Bet";b.acted=[myHandle];
-  }else if(action==="raise"){
-    if(current<=0)return alert("No bet to raise — use BET bro.");const target=current+amount,due=target-mine;if(due<=0)return alert("Raise must exceed the current bet bro.");if(due>available)return alert("Your locked bet is used up bro.");
-    b.contrib[myHandle]=already+due;b.roundContrib[myHandle]=target;b.currentBet=target;b.status[myHandle]="Raised";b.acted=[myHandle];
-  }else if(action==="fold"){
-    b.folded=[...new Set([...folded,myHandle])];b.status[myHandle]="Folded";
-  }else return;
-  if(action!=="bet"&&action!=="raise")b.acted=[...new Set([...(b.acted||[]),myHandle])];
-  const live=players.filter((h:string)=>!b.folded.includes(h));
-  if(live.length===1){const ok=await publishGameState({board_state:b,turn_handle:live[0],last_move:{action}},`${myHandle} folded — ${live[0]} wins`);if(ok)await finishGame(live[0],"poker-fold");return;}
-  const allActed=live.every((h:string)=>b.acted.includes(h))&&live.every((h:string)=>Number(b.roundContrib?.[h]||0)===Number(b.currentBet||0));
-  if(allActed){
-    if(b.phase==="bet1"){
-      b.phase="draw";b.acted=[];b.drawn=[];live.forEach((h:string)=>b.status[h]="Draw");
-      const next=pokerNext(players,myHandle,live);await publishGameState({board_state:b,turn_handle:next,last_move:{action,phase:"draw"}},`${myHandle} ${action.toUpperCase()} • Draw phase`);return;
-    }
-    if(b.phase==="bet2"){
-      b.phase="showdown";const ranked=live.map((h:string)=>({handle:h,...evaluatePokerHand(b.hands[h])}));ranked.sort((x:any,y:any)=>compareHands(y,x));b.results=ranked;
-      const top=ranked.filter((x:any)=>compareHands(x,ranked[0])===0);
-      const ok=await publishGameState({board_state:b,turn_handle:gameTurn,last_move:{action:"showdown"}},`Showdown: ${ranked.map((x:any)=>`${x.handle}: ${x.name} — ${x.description}`).join(" | ")}`);
-      if(!ok)return;if(top.length===1)await finishGame(top[0].handle,"poker-showdown");else addGameLog(`Exact poker tie — ${top.map((x:any)=>x.handle).join(", ")}. No single winner selected.`);return;
-    }
-  }
-  const next=pokerNext(players,myHandle,live.filter((h:string)=>!b.acted.includes(h)));
-  await publishGameState({board_state:b,turn_handle:next,last_move:{action}},`${myHandle} ${action.toUpperCase()}`);
+const clearPokerPending=()=>{
+  setPokerPending(null);setPokerPendingSource(null);setPokerReplaceMode(false);setPokerDeckLocal(null);setPokerDiscardsLocal(null);
 };
-const pokerDraw=async()=>{
-  if(!activeGame||activeGame.type!=="poker"||gameTurn!==myHandle||gameBoard?.phase!=="draw")return;
-  const integrity=validatePokerBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
-  const b=JSON.parse(JSON.stringify(gameBoard));if((b.drawn||[]).includes(myHandle))return alert("You already drew this round bro.");
-  const hand=b.hands[myHandle],picks=Array.from(new Set(pokerDiscard)).sort((a:number,b:number)=>b-a);
-  if(picks.length>5||picks.some((i:number)=>!Number.isInteger(i)||i<0||i>=hand.length))return alert("Invalid card selection bro.");
-  if(b.deck.length<picks.length)return alert("Deck does not have enough cards — draw blocked.");
-  for(const index of picks){const old=hand.splice(index,1)[0];if(!old)return alert("Selected card is missing — draw blocked.");b.discards.push(old);const replacement=b.deck.pop();if(!replacement)return alert("Deck is empty — draw blocked.");hand.push(replacement);}
-  if(hand.length!==5)return alert("Poker hand must remain exactly 5 cards — draw blocked.");
-  const newlyDealtIndices=picks.length?Array.from({length:picks.length},(_,i)=>5-picks.length+i):[];
-  b.drawn=[...new Set([...(b.drawn||[]),myHandle])];const live=(activeGame.players||[]).filter((h:string)=>!(b.folded||[]).includes(h));
-  let next=pokerNext(activeGame.players,myHandle,live.filter((h:string)=>!b.drawn.includes(h)));
-  if(live.every((h:string)=>b.drawn.includes(h))){
-    b.phase="bet2";b.acted=[];b.currentBet=0;b.roundContrib=Object.fromEntries((activeGame.players||[]).map((h:string)=>[h,0]));live.forEach((h:string)=>b.status[h]="Betting");
-    next=live[0]||myHandle; // Second betting round restarts clockwise with first non-folded seat.
+const pokerTakeDeck=()=>{
+  if(pokerPending!==null)return alert("Decide on this card first bro - PA$$ or DRAW");
+  if(gameTurn!==myHandle)return alert("Wait for your turn bro");
+  const deck=Array.isArray(gameBoard?.deck)?gameBoard.deck.slice():[];
+  if(!deck.length)return alert("The face-down deck is empty bro");
+  const card=deck.pop();setPokerDeckLocal(deck);setPokerPending(card);setPokerPendingSource("deck");
+};
+const pokerTakeFaceup=()=>{
+  if(pokerPending!==null)return alert("Decide first bro - PA$$ or DRAW");
+  if(gameTurn!==myHandle)return alert("Wait for your turn bro");
+  const discards=Array.isArray(gameBoard?.discards)?gameBoard.discards.slice():[];
+  if(!discards.length)return alert("No face-up card bro");
+  const card=discards.pop();setPokerDiscardsLocal(discards);setPokerPending(card);setPokerPendingSource("faceup");
+};
+const pokerPass=async()=>{
+  if(gameTurn!==myHandle||!activeGame||activeGame.type!=="poker")return;
+  const hadPending=pokerPending!==null;
+  const players=activeGame.players||[],next=pokerNext(players,myHandle,players);
+  const b=JSON.parse(JSON.stringify(gameBoard));
+  if(hadPending){
+    if(pokerPendingSource==="deck")b.deck=(pokerDeckLocal||[]).slice();
+    if(pokerPendingSource==="faceup")b.discards=(pokerDiscardsLocal||[]).slice();
+    b.discards.push(pokerPending);
   }
-  setPokerDiscard([]);const published=await publishGameState({board_state:b,turn_handle:next,last_move:{action:"draw",indices:picks}},`${myHandle} drew ${picks.length} card(s) • Deck ${b.deck.length}`);if(published)setPokerDrawnCards(newlyDealtIndices);
+  b.phase="draw";b.turn=next;
+  const integrity=validatePokerBoard(b,players);if(!integrity.ok)return alert(integrity.message);
+  const ok=await publishGameState({board_state:b,turn_handle:next,last_move:{action:"pass",revealed:hadPending}},hadPending?`${myHandle} passed a card face-up`:`${myHandle} passed`);
+  if(!ok)return;
+  clearPokerPending();
+  if(b.deck.length===0){
+    b.phase="showdown";
+    const live=(activeGame.players||[]).filter((h:string)=>!(b.folded||[]).includes(h));
+    const ranked=live.map((h:string)=>({handle:h,...evaluatePokerHand(b.hands[h])}));
+    ranked.sort((x:any,y:any)=>compareHands(y,x));
+    if(!ranked.length){addGameLog("Poker showdown: no live players.");return;}
+    b.results=ranked;
+    const top=ranked.filter((x:any)=>compareHands(x,ranked[0])===0);
+    const showdownOk=await publishGameState({board_state:b,turn_handle:gameTurn,last_move:{action:"showdown"}},`Showdown: ${ranked.map((x:any)=>`${x.handle}: ${x.name}`).join(" | ")}`);
+    if(!showdownOk)return;
+    if(top.length===1)await finishGame(top[0].handle,"poker-showdown",b);
+    else if(top.length>1)addGameLog(`Exact poker tie - ${top.map((x:any)=>x.handle).join(", ")}`);
+  }
+};
+const pokerDraw=()=>{
+  if(gameTurn!==myHandle)return;
+  if(pokerPending===null)return alert("Tap the face-down pile or face-up pile first bro");
+  setPokerReplaceMode(true);
+};
+const pokerSwapCard=async(index:number)=>{
+  if(!pokerReplaceMode||pokerPending===null||gameTurn!==myHandle||!activeGame||activeGame.type!=="poker")return;
+  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands?.[myHandle]||[];
+  if(index<0||index>=hand.length||hand.length!==5)return;
+  if(pokerPendingSource==="deck")b.deck=(pokerDeckLocal||[]).slice();
+  if(pokerPendingSource==="faceup")b.discards=(pokerDiscardsLocal||[]).slice();
+  const old=hand[index];hand[index]=pokerPending;b.discards.push(old);b.phase="draw";
+  const next=pokerNext(activeGame.players||[],myHandle,activeGame.players||[]);b.turn=next;
+  const integrity=validatePokerBoard(b,activeGame.players||[]);if(!integrity.ok)return alert(integrity.message);
+  const ok=await publishGameState({board_state:b,turn_handle:next,last_move:{action:"draw_swap",index}},`${myHandle} replaced card ${index+1} • turn passed`);
+  if(!ok)return;
+  clearPokerPending();
+  if(b.deck.length===0){
+    b.phase="showdown";
+    const live=(activeGame.players||[]).filter((h:string)=>!(b.folded||[]).includes(h));
+    const ranked=live.map((h:string)=>({handle:h,...evaluatePokerHand(b.hands[h])}));
+    ranked.sort((x:any,y:any)=>compareHands(y,x));
+    if(!ranked.length){addGameLog("Poker showdown: no live players.");return;}
+    b.results=ranked;
+    const top=ranked.filter((x:any)=>compareHands(x,ranked[0])===0);
+    const showdownOk=await publishGameState({board_state:b,turn_handle:gameTurn,last_move:{action:"showdown"}},`Showdown: ${ranked.map((x:any)=>`${x.handle}: ${x.name}`).join(" | ")}`);
+    if(!showdownOk)return;
+    if(top.length===1)await finishGame(top[0].handle,"poker-showdown",b);
+    else if(top.length>1)addGameLog(`Exact poker tie - ${top.map((x:any)=>x.handle).join(", ")}`);
+  }
 };
 const dominoPlayable=(tile:any,side:string,b:any)=>{
   if(!tile)return false;if(b.firstMove)return tile.a===6&&tile.b===6;
@@ -3318,7 +3367,7 @@ const startRematchGame = async (players:string[],bet:number)=>{
     const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[id]={game_id:id,players,bet,pot,locked:true,confirmed:[myHandle],created_at:game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));
   }
   setGameResult(null);setRematchVotes({});setShowRematchBet(false);setOpponentLeft(false);
-  setActiveGame(game);setGameBoard(game.board_state);setGamePlayers(players);setGamePot(pot);setGameTurn(game.turn_handle);setGameTab(type);setGameMode(game.game_mode);setGameDice(null);setPokerDiscard([]);setPokerDrawnCards([]);setDominoSelected(null);setDominoDrawnTileKey("");setShowGameLobby(false);
+  setActiveGame(game);setGameBoard(game.board_state);setGamePlayers(players);setGamePot(pot);setGameTurn(game.turn_handle);setGameTab(type);setGameMode(game.game_mode);setGameDice(null);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setDominoDrawnTileKey("");setShowGameLobby(false);
   if(game.game_mode==="offline")await gameSendOffline({type:"GAME_START",game},players);
   else try{await gameChannel?.send({type:"broadcast",event:"game_state",payload:{game}});}catch{}
 };
@@ -3348,7 +3397,7 @@ const leaveFinishedGame = async ()=>{
   const packet={type:"GAME_RESULT_LEFT",gameId:activeGame.id,handle:myHandle};
   if((activeGame.game_mode||gameMode)==="online")try{await gameChannel?.send({type:"broadcast",event:"game_result_left",payload:packet});}catch{}
   else await gameSendOffline(packet,activeGame.players||[]);
-  setGameResult(null);setActiveGame(null);setGameBoard(null);setGameTurn("");setGamePlayers([]);setShowGameLobby(true);setGameDice(null);setGameSelectedPiece(null);setPokerDiscard([]);setDominoSelected(null);setGameLog([]);setRematchVotes({});setOpponentLeft(false);setGameInvites(prev=>prev.filter((inv:any)=>inv.game_id!==activeGame.id));
+  setGameResult(null);setActiveGame(null);setGameBoard(null);setGameTurn("");setGamePlayers([]);setShowGameLobby(true);setGameDice(null);setGameSelectedPiece(null);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setGameLog([]);setRematchVotes({});setOpponentLeft(false);setGameInvites(prev=>prev.filter((inv:any)=>inv.game_id!==activeGame.id));
 };
 // ===== THREE MEN'S MORRIS — three pieces per player, line-only sliding =====
 const MORRIS_LINES:number[][]=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
@@ -3486,7 +3535,7 @@ const quitGame = async (gameOverride:any=null)=>{
   setGameLog(["You quit - bet lost"]);
   setGameDice(null);
   setGameSelectedPiece(null);
-  setPokerDiscard([]);
+  clearPokerPending();
   setDominoSelected(null);
   setPendingLobbyGame(null);
 };
@@ -3692,9 +3741,9 @@ const handleGameIncomingPacket=(payload:any)=>{
   if(payload.type==="GAME_FINISHED"&&payload.game){setActiveGame(payload.game);setGameBoard(payload.game.board_state);setGameTurn(payload.game.turn_handle||"");setGamePlayers(payload.game.players||[]);setGamePot(Number(payload.game.pot)||0);setGameResult(payload.result||{winner:payload.game.winner_handle,pot:payload.game.pot,reason:payload.game.finish_reason,gameType:payload.game.type,bet:Number(payload.game.bets?.[0]?.amount)||0,players:payload.game.players,gameId:payload.game.id});setRematchVotes({});setOpponentLeft(false);return;}
   if(payload.type==="GAME_REMATCH_VOTE"){void receiveRematchVote(payload);return;}
   if(payload.type==="GAME_RESULT_LEFT"&&payload.gameId===activeGame?.id){setOpponentLeft(true);addGameLog(`${payload.handle} left the finished game`);return;}
-  if(payload.type==="GAME_START"&&payload.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error("Rejected invalid incoming game start",check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);setPokerDiscard([]);setDominoSelected(null);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
+  if(payload.type==="GAME_START"&&payload.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error("Rejected invalid incoming game start",check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
   if(payload.gameId!==activeGame?.id)return;
-  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){const incomingCheck=validateCardGameBoard(activeGame?.type,payload.board,activeGame?.players||[]);if(!incomingCheck.ok){console.error("Rejected invalid incoming game board",incomingCheck.message);addGameLog(incomingCheck.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(activeGame?.type==="poker")setPokerDiscard([]);if(activeGame?.type==="dominoes")setDominoSelected(null);if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
+  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){const incomingCheck=validateCardGameBoard(activeGame?.type,payload.board,activeGame?.players||[]);if(!incomingCheck.ok){console.error("Rejected invalid incoming game board",incomingCheck.message);addGameLog(incomingCheck.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE"&&activeGame?.type==="poker"&&payload.handle!==myHandle)clearPokerPending();if(activeGame?.type==="dominoes")setDominoSelected(null);if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
   if(payload.type==="GAME_DICE"){const value=Number(payload.value);setGameDice(value);if(activeGame?.type==="ludo"){const updated={...gameBoard,lastRoll:value,lastRollHandle:payload.handle||"Host"};setGameBoard(updated);showLudoDiceAnimation(value,payload.handle||"Host");if(gameTurn===myHandle&&!canAnyChipMove(getMyLudoColor(),value,updated)){addGameLog("Need a 6 to get out bro - turn passes");setTimeout(()=>{if(activeGame?.status==="playing"&&gameTurn===myHandle)void passLudoTurn("No chip can move with "+value+" • turn passed");},800);}}addGameLog(`Host rolled ${payload.value}`);}
   if(payload.type==="GAME_DICE_REQUEST"&&activeGame?.host_handle===myHandle&&gameTurn===payload.handle){
     const limit=Math.floor(0x100000000/6)*6;let n=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);n=bytes[0];}while(n>=limit);
@@ -3730,7 +3779,7 @@ useEffect(()=>{
 },[gameMode,activeGame?.id]);
 useEffect(()=>{
   if(gameMode==="online"&&(activeGame?.status==="playing"||activeGame?.status==="finished")&&activeGame.game_mode==="online"){
-    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);if(activeGame.type==="poker")setPokerDiscard([]);if(activeGame.type==="dominoes")setDominoSelected(null);}}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameBoard(payload.game.board_state);setPokerDiscard([]);setDominoSelected(null);if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);if(payload.game.status==="finished"){setGameResult(payload.result||{winner:payload.game.winner_handle,pot:payload.game.pot,reason:payload.game.finish_reason,gameType:payload.game.type,bet:Number(payload.game.bets?.[0]?.amount)||0,players:payload.game.players,gameId:payload.game.id});setRematchVotes({});setOpponentLeft(false);}}}).on("broadcast",{event:"game_rematch_vote"},({payload}:any)=>{void receiveRematchVote(payload);}).on("broadcast",{event:"game_result_left"},({payload}:any)=>{if(payload?.gameId===activeGame.id){setOpponentLeft(true);addGameLog(`${payload.handle} left the finished game`);}}).on("broadcast",{event:"game_quit"},({payload}:any)=>{if(payload?.gameId===activeGame.id)handleGameIncomingPacket({...payload,type:"GAME_QUIT"});}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="poker")setPokerDiscard([]);if(activeGame.type==="dominoes")setDominoSelected(null);if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
+    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);if(activeGame.type==="dominoes")setDominoSelected(null);}}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameBoard(payload.game.board_state);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);if(payload.game.status==="finished"){setGameResult(payload.result||{winner:payload.game.winner_handle,pot:payload.game.pot,reason:payload.game.finish_reason,gameType:payload.game.type,bet:Number(payload.game.bets?.[0]?.amount)||0,players:payload.game.players,gameId:payload.game.id});setRematchVotes({});setOpponentLeft(false);}}}).on("broadcast",{event:"game_rematch_vote"},({payload}:any)=>{void receiveRematchVote(payload);}).on("broadcast",{event:"game_result_left"},({payload}:any)=>{if(payload?.gameId===activeGame.id){setOpponentLeft(true);addGameLog(`${payload.handle} left the finished game`);}}).on("broadcast",{event:"game_quit"},({payload}:any)=>{if(payload?.gameId===activeGame.id)handleGameIncomingPacket({...payload,type:"GAME_QUIT"});}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="poker"&&payload.handle!==myHandle)clearPokerPending();if(activeGame.type==="dominoes")setDominoSelected(null);if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
     setGameChannel(ch);
     return ()=>{try{supabase.removeChannel(ch);}catch{}};
   }
@@ -5811,46 +5860,42 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
      })() : null}
     </div>
     {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
-      <style>{`@keyframes pokerFromDeck{from{transform:translateY(-32px) scale(.72);opacity:.25}to{transform:translateY(0) scale(1);opacity:1}} @keyframes dominoFromYard{from{transform:translateY(-30px) scale(.75);opacity:.2}to{transform:translateY(0) scale(1);opacity:1}}`}</style>
-      {/* Single Poker status row: pot, turn/phase, connection and Quit. */}
       <div style={{display:"flex",alignItems:"center",gap:5,flex:"0 0 auto",minWidth:0}}>
         <div style={{display:"flex",alignItems:"baseline",gap:5,background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"4px 7px",flex:"0 0 auto"}}><span style={{fontSize:9,color:"#c5e7ca",fontWeight:900}}>POT</span><b style={{fontSize:14,color:"#fff"}}>${Number(activeGame.pot||gamePot).toFixed(2)}</b></div>
-        <span style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,lineHeight:1.2,fontWeight:900,color:gameTurn===myHandle?"#b7ffbd":"#fff"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""} • {({bet1:"Betting 1",draw:"Draw",bet2:"Betting 2",showdown:"Showdown"} as any)[gameBoard?.phase]||"—"}</span>
+        <span style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,lineHeight:1.2,fontWeight:900,color:gameTurn===myHandle?"#b7ffbd":"#fff"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""} • Draw</span>
         <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:7,fontWeight:900,whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12}}>●</span>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
         <button onClick={quitGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 8px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
-      {/* Compact player strip: all players are always visible. */}
       <div style={{display:"grid",gridTemplateColumns:(activeGame.players||[]).length===4?"repeat(2,minmax(0,1fr))":`repeat(${Math.max(2,(activeGame.players||[]).length)},minmax(0,1fr))`,gap:4,flex:"0 0 auto",minWidth:0}}>
-        {(activeGame.players||[]).map((h:string,i:number)=>{const folded=(gameBoard?.folded||[]).includes(h);return <div key={h} style={{minWidth:0,background:folded?"#333":"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:5,padding:"4px 5px",opacity:folded?.72:1}}>
+        {(activeGame.players||[]).map((h:string,i:number)=><div key={h} style={{minWidth:0,background:"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:5,padding:"4px 5px"}}>
           <div style={{fontSize:10,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div>
-          <div style={{fontSize:9,color:"#e2f3e5",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{folded?"FOLDED":`${(gameBoard?.hands?.[h]||[]).length} cards`} • {gameBoard?.status?.[h]||"Betting"}</div>
-        </div>;})}
+          <div style={{fontSize:9,color:"#e2f3e5",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{(gameBoard?.hands?.[h]||[]).length} cards • {gameBoard?.status?.[h]||"Draw"}</div>
+        </div>)}
       </div>
-      {/* Main green table: only the deck and (when present) the discard pile. */}
-      <div style={{flex:"1 1 auto",minHeight:70,position:"relative",display:"grid",placeItems:"center",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflow:"hidden"}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,padding:8}}>
-          <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
-            <div style={{position:"relative",width:48,height:68}}>
-              <div style={{position:"absolute",left:0,top:6,width:43,height:59,background:"#102b4d",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/>
-              <div style={{position:"absolute",left:3,top:3,width:43,height:59,background:"#173e68",border:"2px solid #fff",borderRadius:4,transform:"rotate(-3deg)"}}/>
-              <div style={{position:"absolute",left:6,top:0,width:43,height:59,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:23,color:"#fff",boxShadow:"0 3px 7px #0009"}}>♠</div>
-            </div>
-            <b style={{fontSize:10,letterSpacing:.4}}>DRAW DECK</b>
-            <span style={{fontSize:10,color:"#d7f0dc"}}>{gameBoard?.deck?.length??0} cards</span>
-          </div>
-          {(gameBoard?.discards||[]).length>0&&<div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
-            <div style={{position:"relative",width:50,height:62}}>{(gameBoard?.discards||[]).slice(-3).map((c:any,i:number)=> <div key={`${c.s}-${c.r}-${i}`} style={{position:"absolute",left:6+i*3,top:2+(i%2)*2,width:40,height:56,background:"#fff",border:"1px solid #222",borderRadius:4,color:c.s==="♥"||c.s==="♦"?"#c00":"#111",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:900,transform:`rotate(${(i-1)*5}deg)`}}>{pokerCardLabel(c.r)}{c.s}</div>)}</div>
-            <b style={{fontSize:9}}>DISCARDS • {gameBoard.discards.length}</b>
-          </div>}
+      <div style={{flex:"1 1 auto",minHeight:100,position:"relative",display:"grid",placeItems:"center",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:14,padding:8,width:"100%"}}>
+          <button onClick={pokerTakeDeck} disabled={gameTurn!==myHandle||pokerPending!==null} style={{background:"transparent",border:0,color:"white",display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:5,cursor:gameTurn===myHandle&&pokerPending===null?"pointer":"not-allowed",opacity:gameTurn===myHandle&&pokerPending===null?1:.55}}>
+            <div style={{position:"relative",width:58,height:72}}><div style={{position:"absolute",left:0,top:7,width:45,height:60,background:"#102b4d",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/><div style={{position:"absolute",left:5,top:3,width:45,height:60,background:"#173e68",border:"2px solid #fff",borderRadius:4,transform:"rotate(-3deg)"}}/><div style={{position:"absolute",left:10,top:0,width:45,height:60,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:23,color:"#fff"}}>♠</div></div>
+            <b style={{fontSize:10,letterSpacing:.4}}>DRAW DECK</b><span style={{fontSize:10,color:"#d7f0dc"}}>{gameBoard?.deck?.length??0} cards</span>
+          </button>
+          <button onClick={pokerTakeFaceup} disabled={gameTurn!==myHandle||pokerPending!==null||(gameBoard?.discards||[]).length===0} style={{background:"transparent",border:0,color:"white",display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:5,cursor:gameTurn===myHandle&&pokerPending===null?"pointer":"not-allowed",opacity:gameTurn===myHandle&&pokerPending===null?1:.55}}>
+            <div style={{width:54,height:72,display:"grid",placeItems:"center"}}>{(gameBoard?.discards||[]).length>0?(()=>{const c=gameBoard.discards[gameBoard.discards.length-1];return <div style={{width:48,height:66,background:"#fff",border:"2px solid #222",borderRadius:5,color:c.s==="♥"||c.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:22,fontWeight:900}}>{pokerCardLabel(c.r)}<br/>{c.s}</div>;})():<div style={{width:48,height:66,border:"1px dashed #b9d9bf",borderRadius:5,display:"grid",placeItems:"center",fontSize:11,color:"#d7f0dc"}}>Empty</div>}</div>
+            <b style={{fontSize:9}}>FACE-UP • {(gameBoard?.discards||[]).length}</b>
+          </button>
         </div>
+        {pokerPending!==null&&<div style={{position:"absolute",inset:0,background:"#061b0ddd",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:5,zIndex:2}}>
+          <div style={{width:68,height:94,background:"#fff",border:"2px solid #D4AF37",borderRadius:7,color:pokerPending.s==="♥"||pokerPending.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:30,fontWeight:900,boxShadow:"0 4px 12px #0009"}}>{pokerCardLabel(pokerPending.r)}<br/>{pokerPending.s}</div>
+          <b style={{fontSize:11}}>Your card - hidden from opponents</b><span style={{fontSize:9,textAlign:"center",padding:"0 8px"}}>PA$$ to put it face-up, or DRAW then tap 1 card to swap it in</span>
+        </div>}
       </div>
-      {/* Poker actions remain unchanged and sit immediately above the hand. */}
-      <div style={{flex:"0 0 auto",display:"flex",gap:3,justifyContent:"space-between",alignItems:"stretch"}}>
-        {(()=>{const myContrib=Number(gameBoard?.roundContrib?.[myHandle]||0),current=Number(gameBoard?.currentBet||0),locked=Number(activeGame.bets?.find((x:any)=>x.handle===myHandle)?.amount)||0,available=locked-Number(gameBoard?.contrib?.[myHandle]||0),turn=gameTurn===myHandle&&currentCardGameCheck.ok,betValue=Math.max(1,Math.floor(Number(activeGame.pot||gamePot)*.1));const states:any={check:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===myContrib,bet:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current===0&&available>=betValue,call:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>myContrib&&current-myContrib<=available,raise:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown"&&current>0&&current+betValue-myContrib>0&&current+betValue-myContrib<=available,fold:turn&&gameBoard?.phase!=="draw"&&gameBoard?.phase!=="showdown",draw:turn&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&pokerDiscard.length<=5&&Number(gameBoard?.deck?.length||0)>=pokerDiscard.length};return <>{[["check","CHECK"],["bet","BET"],["call","CALL"],["raise","RAISE"],["fold","FOLD"],["draw","DRAW"]].map(([a,label]:any)=><button key={a} disabled={!states[a]} onClick={()=>a==="draw"?pokerDraw():pokerAct(a)} style={{flex:"1 1 0",minWidth:0,padding:"8px 1px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:states[a]?"#D4AF37":"#777",color:states[a]?"#111":"#ccc",opacity:states[a]?1:.55,cursor:states[a]?"pointer":"not-allowed"}}>{label}</button>)}</>;})()}
+      {pokerReplaceMode&&pokerPending!==null&&<div style={{flex:"0 0 auto",textAlign:"center",fontSize:10,fontWeight:900,color:"#fff2a8"}}>Now tap 1 of your 5 cards to replace that exact spot</div>}
+      <div style={{flex:"0 0 auto",display:"flex",gap:4,justifyContent:"space-between",alignItems:"stretch"}}>
+        <button disabled={gameTurn!==myHandle} onClick={pokerPass} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle?"#D4AF37":"#777",color:gameTurn===myHandle?"#111":"#ccc",opacity:gameTurn===myHandle?1:.55}}>PA$$</button>
+        <button onClick={()=>setPokerFlipped(v=>!v)} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:"#D4AF37",color:"#111"}}>FLIP</button>
+        <button disabled={gameTurn!==myHandle||pokerPending===null} onClick={pokerDraw} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null?1:.55}}>DRAW</button>
       </div>
-      {/* Five large cards sit at the very bottom; no heading row. */}
       <div style={{flex:"0 0 auto",display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%",alignItems:"flex-end",paddingBottom:0}}>
-        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSelect=gameTurn===myHandle&&gameBoard?.phase==="draw"&&!(gameBoard?.drawn||[]).includes(myHandle)&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSelect} onClick={()=>setPokerDiscard(v=>v.includes(i)?v.filter(x=>x!==i):v.length<5?[...v,i]:v)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:pokerDiscard.includes(i)?"3px solid #FFD700":"1px solid #ddd",borderRadius:6,background:"#fff",color:card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,transform:pokerDiscard.includes(i)?"translateY(-5px)":"none",boxShadow:"0 2px 4px #0008",opacity:canSelect?1:.92,cursor:canSelect?"pointer":"default",animation:pokerDrawnCards.includes(i)?"pokerFromDeck .42s ease-out":"none"}}>{pokerDiscard.includes(i)?"✓ ":""}{pokerCardLabel(card.r)}<br/>{card.s}</button>;})}
+        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSwap=gameTurn===myHandle&&pokerReplaceMode&&pokerPending!==null&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSwap} onClick={()=>pokerSwapCard(i)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:"1px solid #ddd",borderRadius:6,background:pokerFlipped?"linear-gradient(145deg,#173e68,#102b4d)":"#fff",color:pokerFlipped?"#fff":card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,boxShadow:"0 2px 4px #0008",cursor:canSwap?"pointer":"default",opacity:canSwap?1:.96}}>{pokerFlipped?<span style={{fontSize:24}}>$IM<br/>♠</span>:<>{pokerCardLabel(card.r)}<br/>{card.s}</>}</button>;})}
       </div>
     </div>}
     {activeGame.type==="dominoes" && (()=>{
@@ -5923,7 +5968,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     {gameResult && activeGame?.status==="finished" && <div style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(0,0,0,.84)",display:"flex",alignItems:"center",justifyContent:"center",padding:14,boxSizing:"border-box"}}>
       <div style={{width:"100%",maxWidth:430,maxHeight:"92dvh",overflowY:"auto",background:"linear-gradient(145deg,#17130a,#050505)",border:"2px solid #D4AF37",borderRadius:18,padding:18,boxShadow:"0 0 35px rgba(212,175,55,.35)",textAlign:"center"}}>
         <div style={{fontSize:26,fontWeight:900,color:"#FFD700"}}>🏆 {gameResult.winner} WINS ${Number(gameResult.pot||0).toFixed(2)}</div>
-        <div style={{color:"#fff",fontWeight:900,marginTop:8}}>Reason: {({checkmate:"Checkmate","checkers-capture":"Checkers capture","checkers-no-legal-moves":"Checkers capture","morris-tug-war":"Morris tug-war","poker-showdown":"Poker showdown","poker-fold":"Poker showdown","domino-out":"Dominoes out","domino-blocked":"Dominoes out","ludo":"Ludo finished",quit:"Opponent quit"} as any)[gameResult.reason]||String(gameResult.reason||"Game finished").replace(/-/g," ")}</div>
+        <div style={{color:"#fff",fontWeight:900,marginTop:8}}>Reason: {({checkmate:"Checkmate","checkers-capture":"Checkers capture","checkers-no-legal-moves":"Checkers capture","morris-tug-war":"Morris tug-war","domino-out":"Dominoes out","domino-blocked":"Dominoes out","ludo":"Ludo finished",quit:"Opponent quit"} as any)[gameResult.reason]||String(gameResult.reason||"Game finished").replace(/-/g," ")}</div>
         <div style={{color:"#D4AF37",fontSize:12,marginTop:8}}>Pot: ${Number(gameResult.pot||0).toFixed(2)} • Bet: ${Number(gameResult.bet||0).toFixed(2)} per player • Game: {String(gameResult.gameType||activeGame.type).toUpperCase()}</div>
         <div style={{color:"#bbb",fontSize:11,marginTop:10}}>Players: {(gameResult.players||[]).join(" • ")}</div>
         <div style={{display:"grid",gridTemplateColumns:"1fr",gap:8,marginTop:16}}>
