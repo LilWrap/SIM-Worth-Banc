@@ -3128,6 +3128,7 @@ const clearAllOutgoingGameInvites = async ()=>{
 };
 const startGame = async ()=>{
   if(activeGame && activeGame.status==="playing") return alert("Game already running bro");
+  try{
   const bet=Number(gameBet);
   if(!Number.isFinite(bet)||bet<0) return alert("Enter a valid bet bro");
   const players=[myHandle,...gameInvitesAccepted].slice(0,gameMaxPlayers);
@@ -3135,7 +3136,7 @@ const startGame = async ()=>{
   if(players.length>gameMaxPlayers) return alert(["ludo","poker","dominoes"].includes(gameTab)?`${gameTab} max 4 bro`:gameTab==="chess"?"Chess max 2 bro":gameTab==="morris"?"Morris max 2 bro":"Checkers max 2 bro");
   if(bet>gameBalance) return alert("Bet is higher than your $IM Worth balance bro");
   if(gameInvites.some((x:any)=>x.from_handle===myHandle && x.status==="pending")) return alert("Wait for every invited player to Accept or Decline bro");
-  const id="rematch_"+String(activeGame.id)+"_"+Number(bet).toFixed(2).replace(".","_");
+  const id="game_"+Date.now().toString(36)+"_"+Math.floor(Math.random()*1e6).toString(36)+"_"+myHandle.replace(/[^a-z0-9]/gi,"").slice(0,8);
   const pot=bet*players.length;
   let initialBoard:any;
   try{initialBoard=gameTab==="poker"?makePokerDeal(players):gameTab==="dominoes"?makeDominoDeal(players):makeGameBoard(gameTab);if(gameTab==="morris")initialBoard.roundStarter=players[0];}catch(e:any){console.error("Secure game deal failed",e);return alert(e?.message||"Secure shuffle unavailable bro — game deal blocked.");}
@@ -3155,7 +3156,7 @@ const startGame = async ()=>{
     const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game,from_handle:myHandle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);
   }
   await clearConsumedGameInvites(players,gameTab,bet);
-  clearPokerPending();setPokerFlipped(false);setDominoSelected(null);clearDominoPending();setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
+  clearPokerPending();setPokerFlipped(false);setDominoSelected(null);clearDominoPending();setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
   if(gameMode==="offline"){
     const NC=getNearby();
     if(NC){try{await NC.start({handle:myHandle});}catch{}}
@@ -3164,6 +3165,10 @@ const startGame = async ()=>{
       const peer=nearbyUsers.find((u:any)=>u.handle===player&&u.paired&&u.deviceId&&!String(u.deviceId).startsWith("manual-"));
       if(NC&&peer?.deviceId){try{await NC.send({endpointId:peer.deviceId,text:packet});}catch{}}
     }
+  }
+  }catch(e:any){
+    console.error("Start Game failed",e);
+    alert("Start Game failed: "+(e?.message||String(e)));
   }
 };
 const publishGameState = async (next:any, log:string):Promise<boolean>=>{
@@ -5700,7 +5705,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>
 )}
 {circleTab==="games" && (<div>
-  <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:activeGame?.status==="playing"?"4px":"14px"}}>
+  {!(activeGame?.status==="playing"||activeGame?.status==="finished") && (<div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"14px"}}>
     <button onClick={()=>setCircleTab("hub")} style={{background:"#222",color:"white",padding:"8px 12px",borderRadius:"8px",border:"1px solid #333",fontWeight:"900"}}>← Circle</button>
     <div style={{fontWeight:"900",fontSize:"21px",color:"#D4AF37"}}>🎲 GAME$</div>
     {(!activeGame||activeGame.status!=="playing")&&<div style={{display:"flex",gap:5,marginLeft:"auto",alignItems:"center"}}>
@@ -5709,7 +5714,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     </div>}
     {activeGame?.status==="playing" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#00ff88",fontWeight:"900"}}>LIVE</span> : activeGame?.status==="finished" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#D4AF37",fontWeight:"900"}}>FINISHED</span> : null}
     {activeGame?.status==="playing"&&activeGame.type==="ludo"&&activeGame.host_handle===myHandle&&(activeGame.players||[]).length<4&&<button onClick={()=>{const h=prompt("Type @handle to add to this Ludo game");if(h)void inviteLudoPlayer(h);}} style={{background:"#17351f",color:"#00ff88",border:"1px solid #00aa55",borderRadius:7,padding:"5px 8px",fontSize:10,fontWeight:900}}>+ ADD</button>}
-  </div>
+  </div>)}
   {(activeGame?.status==="playing"||activeGame?.status==="finished") ? (<div style={{width:"100%",maxWidth:"430px",height:"calc(100dvh - 155px)",minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column"}}>
     <div style={{display:"flex",gap:4,overflowX:"auto",padding:"3px 2px",flex:"0 0 auto"}}>{(activeGame.players||[]).map((h:string)=><span key={`winner-strip-${h}`} style={{whiteSpace:"nowrap",fontSize:9,fontWeight:900,padding:"4px 7px",borderRadius:12,border:activeGame.winner_handle===h?"1px solid #FFD700":"1px solid #555",color:activeGame.winner_handle===h?"#FFD700":"#ddd",background:activeGame.winner_handle===h?"#332600":"#151515"}}>{h}{activeGame.winner_handle===h?" 💲 WINNER 💲":""}</span>)}</div>
     {true && (
