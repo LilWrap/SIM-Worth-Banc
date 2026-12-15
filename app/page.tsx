@@ -2651,12 +2651,18 @@ const [circleTab, setCircleTab] = useState<"hub"|"games"|"leaders"|"leading"|"fr
   const [gameInviteHandles, setGameInviteHandles] = useState<string[]>([]);
   const [gameSelectedPiece, setGameSelectedPiece] = useState<number|null>(null);
   const [pokerPending, setPokerPending] = useState<any|null>(null);
+  const [pokerDrawArmed, setPokerDrawArmed] = useState(false);
   const [pokerPendingSource, setPokerPendingSource] = useState<"deck"|"faceup"|null>(null);
   const [pokerReplaceMode, setPokerReplaceMode] = useState(false);
   const [pokerFlipped, setPokerFlipped] = useState(false);
   const [pokerDeckLocal, setPokerDeckLocal] = useState<any[]|null>(null);
   const [pokerDiscardsLocal, setPokerDiscardsLocal] = useState<any[]|null>(null);
   const [dominoSelected, setDominoSelected] = useState<number|null>(null);
+  const [dominoPending, setDominoPending] = useState<any|null>(null);
+  const [dominoPendingSource, setDominoPendingSource] = useState<"boneyard"|null>(null);
+  const [dominoDrawArmed, setDominoDrawArmed] = useState(false);
+  const [dominoReplaceMode, setDominoReplaceMode] = useState(false);
+  const [dominoBoneyardLocal, setDominoBoneyardLocal] = useState<any[]|null>(null);
   const [dominoDrawnTileKey, setDominoDrawnTileKey] = useState("");
   const [gameLastSeen, setGameLastSeen] = useState<any>({});
   const [gameSettleVotes, setGameSettleVotes] = useState<string[]>([]);
@@ -3149,7 +3155,7 @@ const startGame = async ()=>{
     const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game,from_handle:myHandle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);
   }
   await clearConsumedGameInvites(players,gameTab,bet);
-  clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
+  clearPokerPending();setPokerFlipped(false);setDominoSelected(null);clearDominoPending();setDominoDrawnTileKey("");setActiveGame(game); setGamePlayers(players); setGamePot(pot); setGameTurn(game.turn_handle||players[0]); setGameBoard(game.board_state); setGameDice(null); setGameLastSeen(Object.fromEntries(players.map((h:string)=>[h,Date.now()]))); setGameLog([`${gameName} started • ${players.length} players • Pot $${pot.toFixed(2)}`]); setShowGameLobby(false);
   if(gameMode==="offline"){
     const NC=getNearby();
     if(NC){try{await NC.start({handle:myHandle});}catch{}}
@@ -3197,25 +3203,29 @@ const publishGameState = async (next:any, log:string):Promise<boolean>=>{
   return true;
 };
 const clearPokerPending=()=>{
-  setPokerPending(null);setPokerPendingSource(null);setPokerReplaceMode(false);setPokerDeckLocal(null);setPokerDiscardsLocal(null);
+  setPokerPending(null);setPokerPendingSource(null);setPokerDrawArmed(false);setPokerReplaceMode(false);setPokerDeckLocal(null);setPokerDiscardsLocal(null);
+};
+const pokerLeave=()=>{
+  if(pokerPending===null)return;
+  setPokerPending(null);setPokerPendingSource(null);setPokerReplaceMode(false);setPokerDrawArmed(false);setPokerDeckLocal(null);setPokerDiscardsLocal(null);
 };
 const pokerTakeDeck=()=>{
   if(pokerPending!==null)return alert("Decide on this card first bro - PA$$ or DRAW");
   if(gameTurn!==myHandle)return alert("Wait for your turn bro");
   const deck=Array.isArray(gameBoard?.deck)?gameBoard.deck.slice():[];
   if(!deck.length)return alert("The face-down deck is empty bro");
-  const card=deck.pop();setPokerDeckLocal(deck);setPokerPending(card);setPokerPendingSource("deck");
+  const card=deck.pop();setPokerDeckLocal(deck);setPokerPending(card);setPokerPendingSource("deck");setPokerDrawArmed(false);setPokerReplaceMode(false);
 };
 const pokerTakeFaceup=()=>{
   if(pokerPending!==null)return alert("Decide first bro - PA$$ or DRAW");
   if(gameTurn!==myHandle)return alert("Wait for your turn bro");
   const discards=Array.isArray(gameBoard?.discards)?gameBoard.discards.slice():[];
   if(!discards.length)return alert("No face-up card bro");
-  const card=discards.pop();setPokerDiscardsLocal(discards);setPokerPending(card);setPokerPendingSource("faceup");
+  const card=discards.pop();setPokerDiscardsLocal(discards);setPokerPending(card);setPokerPendingSource("faceup");setPokerDrawArmed(false);setPokerReplaceMode(false);
 };
 const pokerPass=async()=>{
-  if(activeGame?.status!=="playing"||gameTurn!==myHandle||!activeGame||activeGame.type!=="poker")return;
-  const hadPending=pokerPending!==null;
+  if(activeGame?.status!=="playing"||gameTurn!==myHandle||!activeGame||activeGame.type!=="poker"||pokerPending===null||!pokerDrawArmed||!pokerReplaceMode)return;
+  const hadPending=true;
   const players=activeGame.players||[],next=pokerNext(players,myHandle,players);
   const b=JSON.parse(JSON.stringify(gameBoard));
   if(hadPending){
@@ -3245,10 +3255,10 @@ const pokerPass=async()=>{
 const pokerDraw=()=>{
   if(activeGame?.status!=="playing"||gameTurn!==myHandle)return;
   if(pokerPending===null)return alert("Tap the face-down pile or face-up pile first bro");
-  setPokerReplaceMode(true);
+  setPokerReplaceMode(true);setPokerDrawArmed(true);
 };
 const pokerSwapCard=async(index:number)=>{
-  if(activeGame?.status!=="playing"||!pokerReplaceMode||pokerPending===null||gameTurn!==myHandle||!activeGame||activeGame.type!=="poker")return;
+  if(activeGame?.status!=="playing"||!pokerReplaceMode||!pokerDrawArmed||pokerPending===null||gameTurn!==myHandle||!activeGame||activeGame.type!=="poker")return;
   const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands?.[myHandle]||[];
   if(index<0||index>=hand.length||hand.length!==5)return;
   if(pokerPendingSource==="deck")b.deck=(pokerDeckLocal||[]).slice();
@@ -3277,54 +3287,49 @@ const dominoPlayable=(tile:any,side:string,b:any)=>{
   if(!tile)return false;if(b.firstMove)return tile.a===6&&tile.b===6;
   return side==="left"?(tile.a===b.leftEnd||tile.b===b.leftEnd):(tile.a===b.rightEnd||tile.b===b.rightEnd);
 };
+const clearDominoPending=()=>{setDominoPending(null);setDominoPendingSource(null);setDominoDrawArmed(false);setDominoReplaceMode(false);setDominoBoneyardLocal(null);setDominoSelected(null);};
+const dominoDraw=()=>{
+  if(!activeGame||activeGame.status!=="playing"||activeGame.type!=="dominoes"||gameTurn!==myHandle)return;
+  if(dominoPending!==null)return alert("Decide on this tile first bro — DRAW or LEAVE.");
+  const yard=Array.isArray(gameBoard?.boneyard)?gameBoard.boneyard.slice():[];
+  if(!yard.length)return alert("Boneyard empty bro.");
+  const tile=yard.pop();if(!tile)return;
+  setDominoBoneyardLocal(yard);setDominoPending(tile);setDominoPendingSource("boneyard");setDominoDrawArmed(false);setDominoReplaceMode(false);setDominoSelected(null);
+};
+const dominoLeave=()=>{
+  if(dominoPending===null)return;
+  // The board was never published with the tile removed, so clearing local state returns it to its original pile.
+  setDominoPending(null);setDominoPendingSource(null);setDominoDrawArmed(false);setDominoReplaceMode(false);setDominoBoneyardLocal(null);setDominoSelected(null);
+};
+const dominoArmDraw=()=>{
+  if(!activeGame||activeGame.status!=="playing"||gameTurn!==myHandle||dominoPending===null)return;
+  setDominoDrawArmed(true);setDominoReplaceMode(true);
+};
 const dominoMove=async(side:string)=>{
-  if(!activeGame||activeGame.status!=="playing"||activeGame.type!=="dominoes"||gameTurn!==myHandle||dominoSelected===null)return;
+  if(!activeGame||activeGame.status!=="playing"||activeGame.type!=="dominoes"||gameTurn!==myHandle)return;
   const integrity=validateDominoBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
-  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[],tile=hand[dominoSelected];if(!tile)return;
+  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[];
+  let tile:any=null,fromHand=false,handIndex=-1;
+  if(b.firstMove&&dominoPending===null&&dominoSelected!==null){handIndex=dominoSelected;tile=hand[handIndex];fromHand=true;}
+  else {if(dominoPending===null||!dominoDrawArmed||!dominoReplaceMode)return;tile=dominoPending;}
+  if(!tile)return;
   if(b.firstMove){if(tile.a!==6||tile.b!==6)return alert("Play the Double Six bro.");}
-  else if(!dominoPlayable(tile,side,b))return alert(`That tile does not match the ${side} end bro.`);
-  hand.splice(dominoSelected,1);
-  if(b.firstMove){b.chain=[{...tile,side:"centre",vertical:true,flip:false}];b.leftEnd=6;b.rightEnd=6;b.firstMove=false;}
+  else if(!dominoPlayable(tile,side,b))return alert(side==="left"?"Does not match top tail bro":"Does not match bottom tail bro");
+  if(fromHand)hand.splice(handIndex,1);
+  else if(dominoPendingSource==="boneyard")b.boneyard=(dominoBoneyardLocal||[]).slice();
+  if(b.firstMove){b.chain=[{...tile,side:"centre",vertical:false,flip:false,horizontal:true}];b.leftEnd=6;b.rightEnd=6;b.firstMove=false;}
   else if(side==="left"){
     const match=b.leftEnd,far=tile.a===match?tile.b:tile.a;
-    b.chain.unshift({...tile,side:"left",vertical:tile.a===tile.b,flip:tile.a===match});b.leftEnd=far;
+    b.chain.unshift({...tile,side:"left",vertical:true,horizontal:false,flip:tile.a===match});b.leftEnd=far;
   }else{
     const match=b.rightEnd,far=tile.a===match?tile.b:tile.a;
-    b.chain.push({...tile,side:"right",vertical:tile.a===tile.b,flip:tile.b===match});b.rightEnd=far;
+    b.chain.push({...tile,side:"right",vertical:true,horizontal:false,flip:tile.b===match});b.rightEnd=far;
   }
-  const wasFirstMove=b.firstMove;b.passes=0;b.drawnThisTurn=false;b.status[myHandle]="Playing";b.lastMove=`${myHandle} played [${tile.a}|${tile.b}] on ${wasFirstMove?"CENTRE":side.toUpperCase()} • Left ${b.leftEnd} • Right ${b.rightEnd}`;
-  setDominoSelected(null);setDominoDrawnTileKey("");
+  b.passes=0;b.drawnThisTurn=false;b.status[myHandle]="Playing";b.lastMove=`${myHandle} played [${tile.a}|${tile.b}] on ${b.chain.length===1?"CENTRE":side==="left"?"TOP TAIL":"BOTTOM TAIL"} • Top ${b.leftEnd} • Bottom ${b.rightEnd}`;
   const next=pokerNext(activeGame.players,myHandle,activeGame.players);
   const ok=await publishGameState({board_state:b,turn_handle:next,last_move:{action:"domino-play",tile,side}},b.lastMove);if(!ok)return;
+  clearDominoPending();setDominoDrawnTileKey("");
   if(hand.length===0)await finishGame(myHandle,"domino-out");
-};
-const dominoDraw=async()=>{
-  if(!activeGame||activeGame.status!=="playing"||activeGame.type!=="dominoes"||gameTurn!==myHandle)return;
-  const integrity=validateDominoBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
-  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[];
-  if(b.drawnThisTurn)return alert("One draw per turn bro — PLAY or PASS.");
-  if(!b.boneyard.length)return alert("Boneyard empty — you may PASS.");
-  const playable=hand.some((t:any)=>b.firstMove?(t.a===6&&t.b===6):(t.a===b.leftEnd||t.b===b.leftEnd||t.a===b.rightEnd||t.b===b.rightEnd));
-  if(playable)return alert("You have a playable tile bro — PLAY it.");
-  const tile=b.boneyard.pop();if(!tile)return alert("Boneyard empty — draw blocked.");
-  hand.push(tile);b.drawnThisTurn=true;b.status[myHandle]="Drew";b.lastMove=`${myHandle} drew one tile • Boneyard ${b.boneyard.length}`;
-  setDominoSelected(null);const published=await publishGameState({board_state:b,last_move:{action:"domino-draw",tile}},b.lastMove);if(published)setDominoDrawnTileKey(dominoTileKey(tile)); // Turn intentionally stays with the drawer.
-};
-const dominoPass=async()=>{
-  if(!activeGame||activeGame.status!=="playing"||activeGame.type!=="dominoes"||gameTurn!==myHandle)return;
-  const integrity=validateDominoBoard(gameBoard,activeGame.players||[]);if(!integrity.ok){console.error(integrity.message);addGameLog(integrity.message);return;}
-  const b=JSON.parse(JSON.stringify(gameBoard)),hand=b.hands[myHandle]||[];
-  const playable=hand.some((t:any)=>b.firstMove?(t.a===6&&t.b===6):(t.a===b.leftEnd||t.b===b.leftEnd||t.a===b.rightEnd||t.b===b.rightEnd));
-  if(playable)return alert("You have a playable tile bro — play it.");
-  if(b.boneyard.length>0&&!b.drawnThisTurn)return alert("You must draw one tile first bro.");
-  b.passes=(b.passes||0)+1;b.status[myHandle]="Passed";b.drawnThisTurn=false;b.lastMove=`${myHandle} passed • ${b.passes} consecutive pass(es)`;
-  if(b.passes>=(activeGame.players||[]).length&&b.boneyard.length===0){
-    const totals=(activeGame.players||[]).map((h:string)=>({h,p:(b.hands[h]||[]).reduce((n:number,t:any)=>n+Number(t.a)+Number(t.b),0)})).sort((a:any,b:any)=>a.p-b.p);
-    const ties=totals.filter((x:any)=>x.p===totals[0].p),ok=await publishGameState({board_state:b,last_move:{action:"domino-blocked"}},`Blocked game • Lowest pips ${totals[0].p}`);if(!ok)return;
-    if(ties.length===1)await finishGame(ties[0].h,"domino-blocked");else addGameLog(`Exact pip tie (${totals[0].p}) between ${ties.map((x:any)=>x.h).join(", ")} — no winner selected.`);return;
-  }
-  setDominoSelected(null);const next=pokerNext(activeGame.players,myHandle,activeGame.players);
-  await publishGameState({board_state:b,turn_handle:next,last_move:{action:"domino-pass"}},b.lastMove);
 };
 const finishGame = async (winner:string,reason:string,boardOverride?:any)=>{
   if(!activeGame || activeGame.status!=="playing") return;
@@ -3375,7 +3380,7 @@ const startRematchGame = async (players:string[],bet:number)=>{
     const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[id]={game_id:id,players,bet,pot,locked:true,confirmed:[myHandle],created_at:game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));
   }
   setGameResult(null);setRematchVotes({});setShowRematchBet(false);setOpponentLeft(false);
-  setActiveGame(game);setGameBoard(game.board_state);setGamePlayers(players);setGamePot(pot);setGameTurn(game.turn_handle);setGameTab(type);setGameMode(game.game_mode);setGameDice(null);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setDominoDrawnTileKey("");setShowGameLobby(false);
+  setActiveGame(game);setGameBoard(game.board_state);setGamePlayers(players);setGamePot(pot);setGameTurn(game.turn_handle);setGameTab(type);setGameMode(game.game_mode);setGameDice(null);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);clearDominoPending();setDominoDrawnTileKey("");setShowGameLobby(false);
   if(game.game_mode==="offline")await gameSendOffline({type:"GAME_START",game},players);
   else try{await gameChannel?.send({type:"broadcast",event:"game_state",payload:{game}});}catch{}
 };
@@ -3592,6 +3597,11 @@ const rollGameDice = async ()=>{
   if(gameMode==="online")try{await gameChannel?.send({type:"broadcast",event:"game_dice",payload:{gameId:activeGame.id,value,handle:myHandle}});}catch{}
 };
 const ludoDiceGlyph=(n:number|null|undefined)=>({1:"⚀",2:"⚁",3:"⚂",4:"⚃",5:"⚄",6:"⚅"} as any)[Number(n)]||"🎲";
+const ludoDicePips=(n:number|null|undefined,dotSize=14)=>{
+  const layouts:any={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+  const active=layouts[Number(n)]||[];
+  return <div style={{width:"100%",height:"100%",display:"grid",gridTemplateColumns:"repeat(3,1fr)",gridTemplateRows:"repeat(3,1fr)",gap:2,padding:7,boxSizing:"border-box"}}>{Array.from({length:9},(_,i)=><span key={i} style={{width:dotSize,height:dotSize,maxWidth:"100%",maxHeight:"100%",borderRadius:"50%",background:active.includes(i)?"#111":"transparent",justifySelf:"center",alignSelf:"center"}}/>)}</div>;
+};
 const getMyLudoColor=()=>{const colors=gameBoard?.colors||["red","green","yellow","blue"];return activeGame?.player_colors?.[myHandle]||colors[(activeGame?.players||[]).indexOf(myHandle)]||"red";};
 const canAnyChipMove=(color:string,dice:number,board:any=gameBoard)=>{
   const positions=board?.pieces?.[color]||[-1,-1,-1,-1];
@@ -3752,15 +3762,15 @@ const handleGameIncomingPacket=(payload:any)=>{
     const result=payload.result||{winner:finished.winner_handle,pot:finished.pot,reason:finished.finish_reason,gameType:finished.type||finished.game_type,bet:Number(finished.bets?.[0]?.amount)||0,players:finished.players||[],gameId:finished.id};
     if(["poker","dominoes"].includes(String(finished.type||finished.game_type))){const check=validateCardGameBoard(finished.type||finished.game_type,finished.board_state,finished.players||[]);if(!check.ok){console.error("Rejected invalid finished card-game board",check.message);return;}}
     setActiveGame(finished);setGameBoard(finished.board_state);setGameResult(result);setGameTurn("");setGamePlayers(finished.players||[]);setGamePot(Number(finished.pot)||0);
-    clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setGameDice(null);setGameSelectedPiece(null);setRematchVotes({});setOpponentLeft(false);
+    clearPokerPending();setPokerFlipped(false);clearDominoPending();setGameDice(null);setGameSelectedPiece(null);setRematchVotes({});setOpponentLeft(false);
     addGameLog(`${result.winner} WON • Pot $${Number(result.pot||finished.pot||0).toFixed(2)} • ${result.reason||finished.finish_reason||"finished"}`);
     return;
   }
   if(payload.type==="GAME_REMATCH_VOTE"){void receiveRematchVote(payload);return;}
   if(payload.type==="GAME_RESULT_LEFT"&&payload.gameId===activeGame?.id){setOpponentLeft(true);addGameLog(`${payload.handle} left the finished game`);return;}
-  if(payload.type==="GAME_START"&&payload.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error("Rejected invalid incoming game start",check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
+  if(payload.type==="GAME_START"&&payload.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error("Rejected invalid incoming game start",check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameMode(payload.game.game_mode||"offline");setGameTab(payload.game.type||"ludo");setGameBoard(payload.game.board_state);clearPokerPending();setPokerFlipped(false);clearDominoPending();setGamePlayers(payload.game.players);setGamePot(payload.game.pot);setGameTurn(payload.game.turn_handle);setShowGameLobby(false);setGameLastSeen(Object.fromEntries((payload.game.players||[]).map((h:string)=>[h,Date.now()])));const locks=JSON.parse(localStorage.getItem("game_offline_bets")||"{}");locks[payload.game.id]={game_id:payload.game.id,players:payload.game.players,bet:Number(payload.game.bets?.[0]?.amount)||0,pot:payload.game.pot,locked:true,confirmed:[myHandle],created_at:payload.game.created_at};localStorage.setItem("game_offline_bets",JSON.stringify(locks));const q=JSON.parse(localStorage.getItem("game_offline_queue")||"[]");q.push({type:"GAME_START",game:payload.game,from_handle:payload.game.host_handle,queued_at:new Date().toISOString()});localStorage.setItem("game_offline_queue",JSON.stringify(q));setGameOfflineQueue(q);return;}
   if(payload.gameId!==activeGame?.id)return;
-  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){const incomingCheck=validateCardGameBoard(activeGame?.type,payload.board,activeGame?.players||[]);if(!incomingCheck.ok){console.error("Rejected invalid incoming game board",incomingCheck.message);addGameLog(incomingCheck.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE"&&activeGame?.type==="poker"&&payload.handle!==myHandle)clearPokerPending();if(activeGame?.type==="dominoes")setDominoSelected(null);if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
+  if((payload.type==="GAME_MOVE"||payload.type==="GAME_ANIM")&&payload.board){const incomingCheck=validateCardGameBoard(activeGame?.type,payload.board,activeGame?.players||[]);if(!incomingCheck.ok){console.error("Rejected invalid incoming game board",incomingCheck.message);addGameLog(incomingCheck.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle||"");if(payload.type==="GAME_MOVE"&&activeGame?.type==="poker"&&payload.handle!==myHandle)clearPokerPending();if(activeGame?.type==="dominoes")clearDominoPending();if(payload.type==="GAME_MOVE"){if(activeGame?.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}
   if(payload.type==="GAME_DICE"){const value=Number(payload.value);setGameDice(value);if(activeGame?.type==="ludo"){const updated={...gameBoard,lastRoll:value,lastRollHandle:payload.handle||"Host"};setGameBoard(updated);showLudoDiceAnimation(value,payload.handle||"Host");if(gameTurn===myHandle&&!canAnyChipMove(getMyLudoColor(),value,updated)){addGameLog("Need a 6 to get out bro - turn passes");setTimeout(()=>{if(activeGame?.status==="playing"&&gameTurn===myHandle)void passLudoTurn("No chip can move with "+value+" • turn passed");},800);}}addGameLog(`Host rolled ${payload.value}`);}
   if(payload.type==="GAME_DICE_REQUEST"&&activeGame?.host_handle===myHandle&&gameTurn===payload.handle){
     const limit=Math.floor(0x100000000/6)*6;let n=0;do{const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);n=bytes[0];}while(n>=limit);
@@ -3796,7 +3806,7 @@ useEffect(()=>{
 },[gameMode,activeGame?.id]);
 useEffect(()=>{
   if(gameMode==="online"&&(activeGame?.status==="playing"||activeGame?.status==="finished")&&activeGame.game_mode==="online"){
-    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);if(activeGame.type==="dominoes")setDominoSelected(null);}}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_finished"},({payload}:any)=>{handleGameIncomingPacket({...payload,type:"GAME_FINISHED"});}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameBoard(payload.game.board_state);clearPokerPending();setPokerFlipped(false);setDominoSelected(null);if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);if(payload.game.status==="finished"){setGameResult(payload.result||{winner:payload.game.winner_handle,pot:payload.game.pot,reason:payload.game.finish_reason,gameType:payload.game.type,bet:Number(payload.game.bets?.[0]?.amount)||0,players:payload.game.players,gameId:payload.game.id});setRematchVotes({});setOpponentLeft(false);}}}).on("broadcast",{event:"game_rematch_vote"},({payload}:any)=>{void receiveRematchVote(payload);}).on("broadcast",{event:"game_result_left"},({payload}:any)=>{if(payload?.gameId===activeGame.id){setOpponentLeft(true);addGameLog(`${payload.handle} left the finished game`);}}).on("broadcast",{event:"game_quit"},({payload}:any)=>{if(payload?.gameId===activeGame.id)handleGameIncomingPacket({...payload,type:"GAME_QUIT"});}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="poker"&&payload.handle!==myHandle)clearPokerPending();if(activeGame.type==="dominoes")setDominoSelected(null);if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
+    const ch=supabase.channel("game-"+activeGame.id).on("broadcast",{event:"game_anim"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);if(activeGame.type==="dominoes")clearDominoPending();}}).on("broadcast",{event:"game_dice"},({payload}:any)=>{if(payload?.value){setGameDice(Number(payload.value));if(activeGame.type==="ludo"){setGameBoard((prev:any)=>({...prev,lastRoll:Number(payload.value),lastRollHandle:payload.handle||"Player"}));showLudoDiceAnimation(Number(payload.value),payload.handle||"Player");}addGameLog(`${payload.handle||"Player"} rolled ${payload.value}`);}}).on("broadcast",{event:"game_ping"},({payload}:any)=>{if(payload?.handle)setGameLastSeen((prev:any)=>({...prev,[payload.handle]:Date.now()}));}).on("broadcast",{event:"game_finished"},({payload}:any)=>{handleGameIncomingPacket({...payload,type:"GAME_FINISHED"});}).on("broadcast",{event:"game_state"},({payload}:any)=>{if(payload?.game){const check=validateCardGameBoard(payload.game.type,payload.game.board_state,payload.game.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setActiveGame(payload.game);setGameBoard(payload.game.board_state);clearPokerPending();setPokerFlipped(false);clearDominoPending();if(payload.game.type==="ludo"&&payload.game.board_state?.lastRoll){setDiceFace(Number(payload.game.board_state.lastRoll));setDiceAnim("docked");}setGameTurn(payload.game.turn_handle);if(payload.game.status==="finished"){setGameResult(payload.result||{winner:payload.game.winner_handle,pot:payload.game.pot,reason:payload.game.finish_reason,gameType:payload.game.type,bet:Number(payload.game.bets?.[0]?.amount)||0,players:payload.game.players,gameId:payload.game.id});setRematchVotes({});setOpponentLeft(false);}}}).on("broadcast",{event:"game_rematch_vote"},({payload}:any)=>{void receiveRematchVote(payload);}).on("broadcast",{event:"game_result_left"},({payload}:any)=>{if(payload?.gameId===activeGame.id){setOpponentLeft(true);addGameLog(`${payload.handle} left the finished game`);}}).on("broadcast",{event:"game_quit"},({payload}:any)=>{if(payload?.gameId===activeGame.id)handleGameIncomingPacket({...payload,type:"GAME_QUIT"});}).on("broadcast",{event:"game_move"},({payload}:any)=>{if(payload?.board){const check=validateCardGameBoard(activeGame.type,payload.board,activeGame.players||[]);if(!check.ok){console.error(check.message);addGameLog(check.message);return;}setGameBoard(payload.board);setGameTurn(payload.turn_handle);if(activeGame.type==="poker"&&payload.handle!==myHandle)clearPokerPending();if(activeGame.type==="dominoes")clearDominoPending();if(activeGame.type==="ludo")setGameDice(null);addGameLog(payload.log||"Move received");}}).subscribe();
     setGameChannel(ch);
     return ()=>{try{supabase.removeChannel(ch);}catch{}};
   }
@@ -5693,24 +5703,22 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:activeGame?.status==="playing"?"4px":"14px"}}>
     <button onClick={()=>setCircleTab("hub")} style={{background:"#222",color:"white",padding:"8px 12px",borderRadius:"8px",border:"1px solid #333",fontWeight:"900"}}>← Circle</button>
     <div style={{fontWeight:"900",fontSize:"21px",color:"#D4AF37"}}>🎲 GAME$</div>
+    {(!activeGame||activeGame.status!=="playing")&&<div style={{display:"flex",gap:5,marginLeft:"auto",alignItems:"center"}}>
+      <button onClick={()=>setGameMode("online")} style={{background:gameMode==="online"?"#00aa55":"#222",color:"white",padding:"6px 10px",borderRadius:20,border:"1px solid #00ff88",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>ONLINE</button>
+      <button onClick={()=>{setGameMode("offline");if(!isBluetoothEnabled)handleBluetoothToggle();}} style={{background:gameMode==="offline"?"#0a84ff":"#222",color:"white",padding:"6px 10px",borderRadius:20,border:"1px solid #0a84ff",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>OFFLINE</button>
+    </div>}
     {activeGame?.status==="playing" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#00ff88",fontWeight:"900"}}>LIVE</span> : activeGame?.status==="finished" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#D4AF37",fontWeight:"900"}}>FINISHED</span> : null}
     {activeGame?.status==="playing"&&activeGame.type==="ludo"&&activeGame.host_handle===myHandle&&(activeGame.players||[]).length<4&&<button onClick={()=>{const h=prompt("Type @handle to add to this Ludo game");if(h)void inviteLudoPlayer(h);}} style={{background:"#17351f",color:"#00ff88",border:"1px solid #00aa55",borderRadius:7,padding:"5px 8px",fontSize:10,fontWeight:900}}>+ ADD</button>}
   </div>
-  {(activeGame?.status==="playing"||activeGame?.status==="finished") ? (<div style={{width:"100%",maxWidth:"430px",height:["poker","dominoes"].includes(activeGame.type)?"auto":"calc(100dvh - 155px)",minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column"}}>
+  {(activeGame?.status==="playing"||activeGame?.status==="finished") ? (<div style={{width:"100%",maxWidth:"430px",height:"calc(100dvh - 155px)",minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column"}}>
     <div style={{display:"flex",gap:4,overflowX:"auto",padding:"3px 2px",flex:"0 0 auto"}}>{(activeGame.players||[]).map((h:string)=><span key={`winner-strip-${h}`} style={{whiteSpace:"nowrap",fontSize:9,fontWeight:900,padding:"4px 7px",borderRadius:12,border:activeGame.winner_handle===h?"1px solid #FFD700":"1px solid #555",color:activeGame.winner_handle===h?"#FFD700":"#ddd",background:activeGame.winner_handle===h?"#332600":"#151515"}}>{h}{activeGame.winner_handle===h?" 💲 WINNER 💲":""}</span>)}</div>
     {true && (
-      <div style={{width:"100%",height:34,flex:"0 0 34px",display:"flex",alignItems:"center",gap:5,padding:"3px 5px",marginBottom:3,boxSizing:"border-box",background:"#111",border:"1px solid #D4AF37",borderRadius:7,overflow:"hidden"}}>
-        <div style={{display:"flex",alignItems:"center",gap:5,flex:"1 1 0",minWidth:0,overflow:"hidden"}}>
-          <b style={{flex:"0 0 auto",fontSize:9,whiteSpace:"nowrap",color:"#D4AF37",background:"#241d08",border:"1px solid #8a7024",borderRadius:5,padding:"4px 6px"}}>{activeGame.status==="finished"?"POT LOCKED":"POT"} ${Number(gameResult?.pot||activeGame.pot||gamePot).toFixed(2)}</b>
-          <span title={`Turn: ${gameTurn||"—"}`} style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,fontWeight:900,color:gameTurn===myHandle?"#00ff88":"#bbb"}}>
-            Turn: {gameTurn||"—"} {gameTurn===myHandle?"✓":"• Waiting..."}
-          </span>
-        </div>
-        <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:3,fontSize:9,fontWeight:900,color:"#fff",whiteSpace:"nowrap"}}>
-          <span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:13,lineHeight:1}}>●</span>
-          {activeGame.game_mode==="online"?"ONLINE":"OFFLINE"}
-        </span>
-        <button onClick={()=>quitGame()} disabled={!activeGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:6,padding:"4px 7px",fontWeight:900,fontSize:10,whiteSpace:"nowrap"}}>Quit ✕</button>
+      <div style={{width:"100%",height:34,flex:"0 0 34px",display:"flex",alignItems:"center",gap:4,padding:"3px 5px",marginBottom:3,boxSizing:"border-box",background:"#111",border:"1px solid #D4AF37",borderRadius:7,overflow:"hidden"}}>
+        <b style={{flex:"0 1 auto",minWidth:0,fontSize:10,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:"#D4AF37"}}>{String(activeGame.type||"GAME").toUpperCase()}</b>
+        <b style={{flex:"0 0 auto",fontSize:9,whiteSpace:"nowrap",color:"#D4AF37",background:"#241d08",border:"1px solid #8a7024",borderRadius:5,padding:"4px 5px"}}>{activeGame.status==="finished"?"POT LOCKED":"POT"} ${Number(gameResult?.pot||activeGame.pot||gamePot).toFixed(2)}</b>
+        <span title={`Turn: ${gameTurn||"—"}`} style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,fontWeight:900,color:gameTurn===myHandle?"#00ff88":"#bbb"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""} • {activeGame.type==="poker"?(gameBoard?.phase||"Draw"):activeGame.type==="dominoes"?(gameBoard?.firstMove?"Double Six":"Play"):activeGame.type==="morris"?(gameBoard?.phase||"Place / Slide"):activeGame.type==="ludo"?(gameDice!==null?"Move":"Roll") : "Play"}</span>
+        <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:8,fontWeight:900,color:"#fff",whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12,lineHeight:1}}>●</span>{activeGame.game_mode==="online"?"ONLINE":"OFFLINE"}</span>
+        <button onClick={()=>quitGame()} disabled={!activeGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:6,padding:"4px 6px",fontWeight:900,fontSize:10,whiteSpace:"nowrap"}}>Quit ✕</button>
       </div>
     )}
     <style>{`@keyframes ludoDiceRoll{from{transform:translate(-50%,-50%) rotate(-12deg) scale(.9)}to{transform:translate(-50%,-50%) rotate(12deg) scale(1.08)}} @keyframes ludoLegalPulse{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}} @keyframes ludoChipBounce{0%,100%{transform:scale(1.15) translateY(0)}50%{transform:scale(1.15) translateY(-5px)}}`}</style>
@@ -5769,7 +5777,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         const selected=gameSelectedPiece===token.n+1&&gameTurn===myHandle&&myColor===token.col;
         return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==myHandle||myColor!==token.col} onClick={()=>onLudoChipTap(token.col,token.n)} style={{width:"92%",height:"92%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:gameTurn===myHandle&&myColor===token.col?"pointer":"default",transform:selected?"scale(1.15)":"scale(1)",animation:selected?"ludoChipBounce .45s ease-in-out infinite":undefined,zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"clamp(10px,3.1vw,18px)",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"clamp(7px,1.8vw,11px)",lineHeight:1,color:skin.dollar}}>$</span></button>;
       };
-      return <div style={{width:"min(96vw,430px,calc(100dvh - 210px))",maxWidth:"100%",aspectRatio:"1 / 1",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
+      return <div style={{width:"min(96vw,calc(100dvh - 190px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"1 1 auto",minHeight:0,maxHeight:"100%",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
         {Array.from({length:225},(_,idx)=>{
           const r=Math.floor(idx/15),c=idx%15,key=`${r}-${c}`;
           if(r>=6&&r<=8&&c>=6&&c<=8)return null;
@@ -5789,11 +5797,11 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
           <div style={{position:"absolute",inset:0,background:"#FF4444",clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
           {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"44%",height:"44%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
         </div>
-        {diceAnim!=="idle"&&(diceFace!==null||gameBoard?.lastRoll)&&<div aria-label={`Board dice showing ${diceFace??gameBoard?.lastRoll??""}`} style={{position:"absolute",left:diceAnim==="docked"?undefined:"50%",top:diceAnim==="docked"?undefined:"50%",right:diceAnim==="docked"?6:undefined,bottom:diceAnim==="docked"?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",zIndex:30,width:diceAnim==="docked"?32:64,height:diceAnim==="docked"?32:64,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?20:36,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{ludoDiceGlyph(diceFace??gameBoard?.lastRoll)}<span style={{position:"absolute",right:1,bottom:1,minWidth:16,height:16,padding:"0 2px",boxSizing:"border-box",borderRadius:"50%",border:"1px solid #000",background:"#D4AF37",color:"#000",fontSize:10,fontWeight:900,lineHeight:"14px",textAlign:"center"}}>{diceFace??gameBoard?.lastRoll}</span>{diceAnim==="showing"&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {diceFace}</span>}</div>}
+        {diceAnim!=="idle"&&(diceFace!==null||gameBoard?.lastRoll)&&<div aria-label={`Board dice showing ${diceFace??gameBoard?.lastRoll??""}`} style={{position:"absolute",left:diceAnim==="docked"?undefined:"50%",top:diceAnim==="docked"?undefined:"50%",right:diceAnim==="docked"?6:undefined,bottom:diceAnim==="docked"?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",zIndex:30,width:diceAnim==="docked"?76:92,height:diceAnim==="docked"?76:92,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?42:48,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{ludoDicePips(diceFace??gameBoard?.lastRoll,16)}<span style={{position:"absolute",inset:0,display:"grid",placeItems:"center",fontSize:42,fontWeight:1000,color:"#111",textShadow:"0 1px 2px #fff",background:"#ffffff55"}}>{diceFace??gameBoard?.lastRoll}</span>{diceAnim==="showing"&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {diceFace}</span>}</div>}
       </div>;
-    })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(98vw,430px,calc(100dvh - 210px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",minHeight:0,flex:"0 0 auto"}}>
-       <div style={{width:"100%",display:"flex",alignItems:"stretch",justifyContent:"center",gap:0}}>
-         <div style={{width:"100%",maxWidth:"100%",flex:"1 1 100%",minWidth:0,height:"auto",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:10,boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
+    })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(96vw,calc(100dvh - 190px))",maxWidth:"100%",height:"100%",margin:"0 auto",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",minHeight:0,flex:"1 1 auto"}}>
+       <div style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:0}}>
+         <div style={{width:"100%",maxWidth:"100%",flex:"0 1 auto",minWidth:0,height:"auto",maxHeight:"100%",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:10,boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
            {Array.from({length:64},(_,idx)=>{
              // The board state always remains in canonical coordinates. Only this
              // player's view is rotated, and taps are mapped back before game logic.
@@ -5838,7 +5846,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
        return <div style={{width:"100%",flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"space-evenly",gap:3,overflow:"hidden",padding:"0 3px",boxSizing:"border-box"}}>
          <style>{`@keyframes morrisCoinShine{0%{transform:translateX(-160%) rotate(20deg);opacity:0}35%{opacity:.95}100%{transform:translateX(160%) rotate(20deg);opacity:0}} @keyframes morrisFinalGlow{0%,100%{filter:drop-shadow(0 0 7px #FFD700);transform:scale(1)}50%{filter:drop-shadow(0 0 18px #FFF176) drop-shadow(0 0 11px #FFD700);transform:scale(1.13)}}`}</style>
          {/* Five-circle tug track. Marker state is shared host-relative; the track is oriented to the local player. */}
-         <div style={{width:"100%",height:78,position:"relative",flex:"0 0 78px",boxSizing:"border-box",padding:"0 2px"}}>
+         <div style={{width:"100%",height:"clamp(58px,10vh,78px)",position:"relative",flex:"0 0 auto",boxSizing:"border-box",padding:"0 2px"}}>
            <div style={{position:"absolute",left:"6%",right:"6%",top:23,height:5,borderRadius:9,background:"linear-gradient(90deg,#8B6914,#FFD700,#8B6914)",boxShadow:"0 1px 4px #000"}}/>
            <div style={{position:"absolute",inset:"0 0 auto",display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
              {[0,1,2,3,4].map((n)=>{
@@ -5860,7 +5868,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
            </div>
          </div>
          {/* Morris board fills the remaining screen space. */}
-         <div style={{width:"min(96vw,430px,calc(100dvh - 255px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"0 0 auto",position:"relative",border:"7px solid #6a3c18",borderRadius:8,boxSizing:"border-box",background:"linear-gradient(145deg,#245d36,#103c25 58%,#0b2b1c)",boxShadow:"inset 0 0 0 2px #d6ae57,0 5px 13px #000b"}}>
+         <div style={{width:"min(96vw,430px,calc(100dvh - 205px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"1 1 auto",minHeight:0,maxHeight:"calc(100dvh - 205px)",position:"relative",border:"7px solid #6a3c18",borderRadius:8,boxSizing:"border-box",background:"linear-gradient(145deg,#245d36,#103c25 58%,#0b2b1c)",boxShadow:"inset 0 0 0 2px #d6ae57,0 5px 13px #000b"}}>
            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}>
              {edges.map(([a,b],i)=><line key={i} x1={points[a].x} y1={points[a].y} x2={points[b].x} y2={points[b].y} stroke="#D4AF37" strokeWidth="2.2" strokeLinecap="round"/>)}
            </svg>
@@ -5878,13 +5886,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
        </div>;
      })() : null}
     </div>
-    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
-      <div style={{display:"flex",alignItems:"center",gap:5,flex:"0 0 auto",minWidth:0}}>
-        <div style={{display:"flex",alignItems:"baseline",gap:5,background:"#145323",border:"1px solid #7fc58a",borderRadius:6,padding:"4px 7px",flex:"0 0 auto"}}><span style={{fontSize:9,color:"#c5e7ca",fontWeight:900}}>{activeGame.status==="finished"?"POT LOCKED":"POT"}</span><b style={{fontSize:14,color:"#fff"}}>${Number(gameResult?.pot||activeGame.pot||gamePot).toFixed(2)}</b></div>
-        <span style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,lineHeight:1.2,fontWeight:900,color:gameTurn===myHandle?"#b7ffbd":"#fff"}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""} • Draw</span>
-        <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:7,fontWeight:900,whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12}}>●</span>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
-        <button onClick={quitGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 8px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
-      </div>
+    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"100%",minHeight:0,maxHeight:"100%",flex:"1 1 auto",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
       <div style={{display:"grid",gridTemplateColumns:(activeGame.players||[]).length===4?"repeat(2,minmax(0,1fr))":`repeat(${Math.max(2,(activeGame.players||[]).length)},minmax(0,1fr))`,gap:4,flex:"0 0 auto",minWidth:0}}>
         {(activeGame.players||[]).map((h:string,i:number)=><div key={h} style={{minWidth:0,background:"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:5,padding:"4px 5px"}}>
           <div style={{fontSize:10,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div>
@@ -5902,19 +5904,19 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
             <b style={{fontSize:9}}>FACE-UP • {(gameBoard?.discards||[]).length}</b>
           </button>
         </div>
-        {pokerPending!==null&&<div style={{position:"absolute",inset:0,background:"#061b0ddd",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:5,zIndex:2}}>
-          <div style={{width:68,height:94,background:"#fff",border:"2px solid #D4AF37",borderRadius:7,color:pokerPending.s==="♥"||pokerPending.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:30,fontWeight:900,boxShadow:"0 4px 12px #0009"}}>{pokerCardLabel(pokerPending.r)}<br/>{pokerPending.s}</div>
-          <b style={{fontSize:11}}>Your card - hidden from opponents</b><span style={{fontSize:9,textAlign:"center",padding:"0 8px"}}>PA$$ to put it face-up, or DRAW then tap 1 card to swap it in</span>
+        {pokerPending!==null&&<div style={{position:"absolute",inset:0,background:"#061b0ddd",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:7,zIndex:2}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12}}><div style={{width:68,height:94,background:"#fff",border:"2px solid #D4AF37",borderRadius:7,color:pokerPending.s==="♥"||pokerPending.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:30,fontWeight:900,boxShadow:"0 4px 12px #0009"}}>{pokerCardLabel(pokerPending.r)}<br/>{pokerPending.s}</div><button onClick={pokerLeave} style={{background:"#8B0000",color:"#fff",border:"2px solid #ff7777",borderRadius:9,padding:"13px 17px",fontSize:16,fontWeight:1000}}>LEAVE ↩</button></div>
+          <b style={{fontSize:11}}>Your card - hidden from opponents</b><span style={{fontSize:9,textAlign:"center",padding:"0 8px"}}>{pokerDrawArmed?"Now tap 1 of your 5 cards to swap, or tap PA$$ to put this card face-up":"Tap DRAW to arm this card, or LEAVE to return it to its pile"}</span>
         </div>}
       </div>
-      {pokerReplaceMode&&pokerPending!==null&&<div style={{flex:"0 0 auto",textAlign:"center",fontSize:10,fontWeight:900,color:"#fff2a8"}}>Now tap 1 of your 5 cards to replace that exact spot</div>}
+      {pokerReplaceMode&&pokerPending!==null&&<div style={{flex:"0 0 auto",textAlign:"center",fontSize:10,fontWeight:900,color:"#fff2a8"}}>Now tap 1 of your 5 cards to swap, or tap PA$$ to put this card face-up</div>}
       <div style={{flex:"0 0 auto",display:"flex",gap:4,justifyContent:"space-between",alignItems:"stretch"}}>
-        <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle} onClick={pokerPass} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle?"#D4AF37":"#777",color:gameTurn===myHandle?"#111":"#ccc",opacity:gameTurn===myHandle?1:.55}}>PA$$</button>
+        <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle||pokerPending===null||!pokerDrawArmed||!pokerReplaceMode} onClick={pokerPass} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?1:.55}}>PA$$</button>
         <button disabled={activeGame?.status!=="playing"} onClick={()=>setPokerFlipped(v=>!v)} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:"#D4AF37",color:"#111"}}>FLIP</button>
         <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle||pokerPending===null} onClick={pokerDraw} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null?1:.55}}>DRAW</button>
       </div>
       <div style={{flex:"0 0 auto",display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%",alignItems:"flex-end",paddingBottom:0}}>
-        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSwap=gameTurn===myHandle&&pokerReplaceMode&&pokerPending!==null&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSwap} onClick={()=>pokerSwapCard(i)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:"1px solid #ddd",borderRadius:6,background:pokerFlipped?"linear-gradient(145deg,#173e68,#102b4d)":"#fff",color:pokerFlipped?"#fff":card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,boxShadow:"0 2px 4px #0008",cursor:canSwap?"pointer":"default",opacity:canSwap?1:.96}}>{pokerFlipped?<span style={{fontSize:24}}>$IM<br/>♠</span>:<>{pokerCardLabel(card.r)}<br/>{card.s}</>}</button>;})}
+        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSwap=gameTurn===myHandle&&pokerReplaceMode&&pokerDrawArmed&&pokerPending!==null&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSwap} onClick={()=>pokerSwapCard(i)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:"1px solid #ddd",borderRadius:6,background:pokerFlipped?"linear-gradient(145deg,#173e68,#102b4d)":"#fff",color:pokerFlipped?"#fff":card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,boxShadow:"0 2px 4px #0008",cursor:canSwap?"pointer":"default",opacity:canSwap?1:.96}}>{pokerFlipped?<span style={{fontSize:24}}>$IM<br/>♠</span>:<>{pokerCardLabel(card.r)}<br/>{card.s}</>}</button>;})}
       </div>
     </div>}
     {activeGame.type==="dominoes" && (()=>{
@@ -5923,65 +5925,47 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       const canPlay=(t:any)=>gameBoard?.firstMove?(t?.a===6&&t?.b===6):(t?.a===gameBoard?.leftEnd||t?.b===gameBoard?.leftEnd||t?.a===gameBoard?.rightEnd||t?.b===gameBoard?.rightEnd);
       const hasPlayable=hand.some((t:any)=>canPlay(t));
       const selected=dominoSelected===null?null:hand[dominoSelected];
-      const firstValid=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6;
-      const leftValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.leftEnd||selected.b===gameBoard?.leftEnd)));
-      const rightValid=!!selected&&(firstValid||(!gameBoard?.firstMove&&(selected.a===gameBoard?.rightEnd||selected.b===gameBoard?.rightEnd)));
-      const drawEnabled=turn&&!gameBoard?.drawnThisTurn&&(gameBoard?.boneyard?.length||0)>0&&!hasPlayable;
-      const passEnabled=turn&&!hasPlayable&&(!(gameBoard?.boneyard?.length||0)||!!gameBoard?.drawnThisTurn);
+      const firstHandSix=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6;
+      const pendingMatchesTop=!!dominoPending&&(gameBoard?.firstMove?dominoPending.a===6&&dominoPending.b===6:(dominoPending.a===gameBoard?.leftEnd||dominoPending.b===gameBoard?.leftEnd));
+      const pendingMatchesBottom=!!dominoPending&&(gameBoard?.firstMove?dominoPending.a===6&&dominoPending.b===6:(dominoPending.a===gameBoard?.rightEnd||dominoPending.b===gameBoard?.rightEnd));
+      const canPlayTop=turn&&(firstHandSix||dominoPending!==null&&dominoDrawArmed&&dominoReplaceMode);
+      const canPlayBottom=turn&&(firstHandSix||dominoPending!==null&&dominoDrawArmed&&dominoReplaceMode);
       const tiles=gameBoard?.chain||[];
-      const chainColumns:any[][]=[];
-      for(let i=0;i<tiles.length;i+=7)chainColumns.push(tiles.slice(i,i+7));
-      const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"8px 2px",fontSize:9,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;
-      return <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"calc(100dvh - 120px)",minHeight:"calc(100vh - 120px)",maxHeight:"calc(100dvh - 120px)",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
-        {/* One compact POT / Turn / status / Quit line. */}
-        <div style={{display:"flex",alignItems:"center",gap:5,flex:"0 0 auto",minWidth:0}}>
-           <b style={{fontSize:10,whiteSpace:"nowrap",background:"#145323",border:"1px solid #71ae79",borderRadius:5,padding:"5px 7px"}}>{activeGame.status==="finished"?"POT LOCKED":"POT"} ${Number(gameResult?.pot||activeGame.pot||gamePot).toFixed(2)}</b>
-           <span style={{fontSize:9,fontWeight:900,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",textAlign:"center",flex:1}}>Turn: {gameTurn||"—"}{gameTurn===myHandle?" ✓":""}</span>
-           <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:7,fontWeight:900,whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12}}>●</span>{activeGame.game_mode==="offline"?"OFFLINE":"ONLINE"}</span>
-           <button onClick={quitGame} style={{background:"#8B0000",color:"#fff",border:"1px solid #FF4444",padding:"5px 9px",borderRadius:7,fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>Quit ✕</button>
-         </div>
-        {/* The only large green play area. The chain snakes down the columns. */}
-        <div style={{flex:"1 1 auto",minHeight:0,position:"relative",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflowY:"auto",overflowX:"hidden"}}>
-          <div style={{minHeight:"100%",width:"100%",boxSizing:"border-box",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"19px 7px 58px"}}>
-            {!tiles.length?<span style={{fontSize:11,color:"#8dbd94",opacity:.75,alignSelf:"center"}}>Double Six starts</span>:
-              <div style={{display:"flex",flexDirection:"row",alignItems:"flex-start",justifyContent:"center",flexWrap:"wrap",gap:7,maxWidth:"100%"}}>
-                {chainColumns.map((col:any[],ci:number)=> <div key={`domino-col-${ci}`} style={{display:"flex",flexDirection:ci%2===0?"column":"column-reverse",alignItems:"center",gap:4,padding:"2px 1px"}}>
-                  {col.map((t:any,ti:number)=>{
-                    const globalIndex=ci*7+ti;
-                    const first=globalIndex===0,last=globalIndex===tiles.length-1;
-                    return <div key={`${dominoTileKey(t)}-${globalIndex}`} style={{position:"relative",width:39,height:58,flex:"0 0 58px",display:"flex",flexDirection:"column",background:"#fff",border:"2px solid #111",borderRadius:3,overflow:"visible",boxShadow:"0 1px 3px #0008"}}>
-                      {first&&<span style={{position:"absolute",left:"50%",top:ci%2===0?-15:undefined,bottom:ci%2===0?undefined:-15,transform:"translateX(-50%)",fontSize:9,fontWeight:900,color:"#ffe08a",whiteSpace:"nowrap",textShadow:"0 1px 2px #000"}}>L:{gameBoard?.leftEnd??"—"}</span>}
-                      {dominoHalf(t.flip?t.b:t.a,true)}
-                      <div style={{height:2,width:"100%",flex:"0 0 2px",background:"#111"}}/>
-                      {dominoHalf(t.flip?t.a:t.b,true)}
-                      {last&&<span style={{position:"absolute",left:"50%",top:ci%2===1?-15:undefined,bottom:ci%2===1?undefined:-15,transform:"translateX(-50%)",fontSize:9,fontWeight:900,color:"#ffe08a",whiteSpace:"nowrap",textShadow:"0 1px 2px #000"}}>R:{gameBoard?.rightEnd??"—"}</span>}
-                    </div>;
-                  })}
-                </div>)}
-              </div>}
-          </div>
-          {/* Boneyard pile floats on the lower-left edge and uses the existing one-tile draw action. */}
-          {(gameBoard?.boneyard?.length||0)>0&&<button disabled={!drawEnabled} onClick={dominoDraw} aria-label={`Draw from boneyard, ${gameBoard.boneyard.length} tiles left`} style={{position:"absolute",left:7,bottom:6,zIndex:5,width:34,padding:0,display:"flex",flexDirection:"column",alignItems:"center",gap:2,background:"transparent",border:0,opacity:drawEnabled?1:.38,filter:drawEnabled?"none":"grayscale(1)",cursor:drawEnabled?"pointer":"not-allowed"}}>
-            <span style={{width:25,height:35,display:"grid",placeItems:"center",background:"#173e73",color:"#fff",border:"2px solid #fff",borderRadius:3,boxShadow:"0 2px 5px #0009",fontSize:15}}>▦</span>
-            <b style={{fontSize:10,color:"#fff",textShadow:"0 1px 2px #000"}}>{gameBoard.boneyard.length}</b>
-          </button>}
+      const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:9,fontWeight:900,borderRadius:6,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;
+      return <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"100%",minHeight:0,flex:"1 1 auto",margin:"0 auto",padding:"5px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:7,flex:"0 0 auto",minHeight:70}}>
+          {dominoPending!==null?<><div style={{width:52,height:70,display:"flex",flexDirection:"column",background:"#fff",color:"#000",border:"3px solid #D4AF37",borderRadius:5,overflow:"hidden",boxShadow:"0 3px 9px #0009"}}>{dominoHalf(dominoPending.a,true)}<div style={{height:3,background:"#111"}}/>{dominoHalf(dominoPending.b,true)}</div><button onClick={dominoLeave} style={{background:"#8B0000",color:"#fff",border:"2px solid #ff7777",borderRadius:9,padding:"12px 17px",fontSize:15,fontWeight:1000}}>LEAVE ↩</button></>:<><button onClick={dominoDraw} disabled={!turn||!gameBoard?.boneyard?.length} style={{background:"#173e73",color:"#fff",border:"3px solid #fff",borderRadius:8,padding:"7px 12px",fontWeight:900,opacity:turn&&gameBoard?.boneyard?.length?1:.5,display:"flex",alignItems:"center",gap:8}}><span style={{width:30,height:42,display:"grid",placeItems:"center",background:"linear-gradient(145deg,#315d91,#102b4d)",border:"2px solid #fff",borderRadius:4,fontSize:22}}>▦</span><span>DRAW TILE<br/><small>{gameBoard?.boneyard?.length||0} LEFT</small></span></button>{gameBoard?.firstMove&&<span style={{fontSize:10,color:"#ffe08a",fontWeight:900}}>PLAY DOUBLE SIX FROM YOUR HAND</span>}</>}
         </div>
-        {/* Actions remain immediately above the vertical seven-tile hand. */}
-        <div style={{flex:"0 0 auto",display:"flex",gap:4}}>
-          {btn("PLAY LEFT",leftValid&&turn,()=>dominoMove("left"))}
-          {btn("PLAY RIGHT",rightValid&&turn,()=>dominoMove("right"))}
-          {btn("DRAW",drawEnabled,dominoDraw)}
-          {btn("PASS",passEnabled,dominoPass)}
+        <div style={{flex:"1 1 auto",minHeight:0,position:"relative",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflowY:"auto",overflowX:"hidden",display:"flex",alignItems:"center",justifyContent:"center"}}>
+          {!tiles.length?<div style={{display:"flex",alignItems:"center",justifyContent:"center",width:"100%",height:"100%"}}><div style={{width:86,height:56,display:"flex",flexDirection:"row",background:"#fff",border:"3px solid #111",borderRadius:4,overflow:"hidden",boxShadow:"0 3px 8px #0009"}}><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(6,true)}</div><div style={{width:3,background:"#111"}}/><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(6,true)}</div></div></div>:
+            (()=>{
+              const centre=tiles.find((t:any)=>t.side==="centre")||tiles.find((t:any)=>t.a===6&&t.b===6)||tiles[0];
+              const topTiles=tiles.filter((t:any)=>t!==centre&&t.side==="left");
+              const bottomTiles=tiles.filter((t:any)=>t!==centre&&t.side==="right");
+              const renderChainTile=(t:any,key:string)=>{
+                const isDoubleSix=t===centre&&t.a===6&&t.b===6;
+                return <div key={key} style={{width:isDoubleSix?84:44,height:isDoubleSix?54:62,flex:`0 0 ${isDoubleSix?54:62}px`,display:"flex",flexDirection:isDoubleSix?"row":"column",background:"#fff",border:"2px solid #111",borderRadius:4,overflow:"hidden",boxShadow:"0 1px 3px #0008"}}>{isDoubleSix?<><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(t.flip?t.b:t.a,true)}</div><div style={{width:2,background:"#111"}}/><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(t.flip?t.a:t.b,true)}</div></>:<>{dominoHalf(t.flip?t.b:t.a,true)}<div style={{height:2,background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.flip?t.a:t.b,true)}</>}</div>;
+              };
+              return <div style={{width:"100%",height:"100%",minHeight:0,display:"grid",gridTemplateRows:"minmax(0,1fr) auto minmax(0,1fr)",alignItems:"stretch",justifyItems:"center",gap:2,padding:"4px 0",boxSizing:"border-box"}}>
+                <div style={{width:"100%",minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",gap:4}}>{topTiles.map((t:any,i:number)=>renderChainTile(t,`top-${i}-${dominoTileKey(t)}`))}</div>
+                <div style={{display:"flex",justifyContent:"center",alignItems:"center",minHeight:54}}>{renderChainTile(centre,`centre-${dominoTileKey(centre)}`)}</div>
+                <div style={{width:"100%",minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:4}}>{bottomTiles.map((t:any,i:number)=>renderChainTile(t,`bottom-${i}-${dominoTileKey(t)}`))}</div>
+              </div>;
+            })()}
+          {dominoPending!==null&&<div style={{position:"sticky",bottom:4,alignSelf:"flex-end",marginLeft:"auto",marginRight:5,fontSize:10,color:"#ffe08a",fontWeight:900,background:"#061b0ddd",padding:5,borderRadius:5}}>Pending tile held locally</div>}
+        </div>
+        <div style={{display:"flex",gap:4,flex:"0 0 auto"}}>
+          {btn("DRAW",turn&&dominoPending!==null&&!dominoDrawArmed,dominoArmDraw)}
+          {btn("PA$$ TOP TAIL",canPlayTop,()=>dominoMove("left"))}
+          {btn("PA$$ BOTTOM TAIL",canPlayBottom,()=>dominoMove("right"))}
         </div>
         <div style={{flex:"0 0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:3,alignItems:"end",paddingBottom:0}}>
-          {hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&currentCardGameCheck.ok;return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{width:"100%",maxWidth:44,height:"clamp(55px,9vh,68px)",minWidth:0,justifySelf:"center",display:"flex",flexDirection:"column",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",transform:dominoSelected===i?"translateY(-5px)":"none",animation:dominoDrawnTileKey===dominoTileKey(t)?"dominoFromYard .42s ease-out":"none"}}>
-            {dominoHalf(t.a,true)}<div style={{height:2,width:"100%",background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.b,true)}
-          </button>;})}
+          {hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&(gameBoard?.firstMove?t.a===6&&t.b===6:!dominoPending);return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{width:"100%",maxWidth:44,height:"clamp(55px,9vh,68px)",minWidth:0,justifySelf:"center",display:"flex",flexDirection:"column",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",transform:dominoSelected===i?"translateY(-5px)":"none"}}>{dominoHalf(t.a,true)}<div style={{height:2,width:"100%",background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.b,true)}</button>;})}
         </div>
       </div>;
     })()}
-    {activeGame.type==="ludo" && <div style={{width:"min(96vw,430px,calc(100dvh - 210px))",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",flex:"0 0 auto"}}>
-      <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} aria-label="Roll dice" style={{width:64,height:64,flex:"0 0 64px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===myHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,fontWeight:900,cursor:gameTurn===myHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===myHandle&&gameDice===null?1:.65,animation:gameTurn===myHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}>{gameDiceRolling?"🎲":ludoDiceGlyph(gameDice??gameBoard?.lastRoll??diceFace)}</button></div>
+    {activeGame.type==="ludo" && <div style={{width:"100%",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",flex:"0 0 auto"}}>
+      <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==myHandle||gameDice!==null||gameDiceRolling} aria-label="Roll dice" style={{width:80,height:80,flex:"0 0 80px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===myHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",position:"relative",fontSize:48,fontWeight:900,cursor:gameTurn===myHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===myHandle&&gameDice===null?1:.65,animation:gameTurn===myHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}><span style={{position:"absolute",inset:0}}>{ludoDicePips(gameDice??gameBoard?.lastRoll??diceFace,14)}</span><span style={{position:"relative",fontSize:34,fontWeight:1000,color:"#111",textShadow:"0 1px 2px #fff"}}>{gameDice??gameBoard?.lastRoll??diceFace??"🎲"}</span></button></div>
       <div style={{fontSize:10,color:"#999",textAlign:"center",marginTop:5,whiteSpace:"nowrap"}}>Tap dice → Tap your chip → Tap again to MOVE</div>
     </div>}
     {gameResult && activeGame?.status==="finished" && <div onClick={e=>e.stopPropagation()} style={{position:"fixed",inset:0,zIndex:999,background:"rgba(0,0,0,0.88)",display:"flex",alignItems:"center",justifyContent:"center",padding:12,boxSizing:"border-box",overflow:"hidden"}}>
@@ -6027,11 +6011,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         </div>
       </div>
     )}
-    <div style={{display:"flex",gap:"8px",marginBottom:"12px"}}>
-      <button onClick={()=>{if(activeGame?.status==="playing")return alert("Can't switch mode mid-game bro — finish or quit game first");setGameMode("online");}} style={{flex:1,background:gameMode==="online"?"#00ff88":"#222",color:gameMode==="online"?"black":"white",padding:"12px",borderRadius:"12px",border:"1px solid #00ff88",fontWeight:"900"}}>🌐 ONLINE — DEFAULT ✓<div style={{fontSize:"10px",fontWeight:"700"}}>Supabase • Real $IM Worth money share</div></button>
-      <button onClick={()=>{if(activeGame?.status==="playing")return alert("Can't switch mode mid-game bro — finish or quit game first");setGameMode("offline");if(!isBluetoothEnabled)handleBluetoothToggle();}} style={{flex:1,background:gameMode==="offline"?"#0a84ff":"#222",color:"white",padding:"12px",borderRadius:"12px",border:"1px solid #0a84ff",fontWeight:"900"}}>📡 OFFLINE — BT / WiFi<div style={{fontSize:"10px",fontWeight:"700"}}>Nearby • No data • Settles when online</div></button>
-    </div>
-    <div style={{fontSize:"11px",color:gameMode==="online"?"#00ff88":"#0a84ff",fontWeight:"900",marginBottom:"12px"}}>{gameMode==="online"?"🌐 ONLINE: Bets lock + winner paid through secure Supabase RPC ✓":"📡 OFFLINE: Bets are IOU — locked locally, settle when ALL players back online ✓"}</div>
+
     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gridTemplateRows:"repeat(3,minmax(70px,auto))",gap:"10px",width:"100%",marginBottom:"12px"}}>
       {([{id:"ludo",label:"🎲 LUDO",sub:"Up to 4 players"},{id:"chess",label:"♟️ CHESS",sub:"2 players"},{id:"checkers",label:"🔴 CHECKERS",sub:"2 players"},{id:"poker",label:"♠️ POKER",sub:"Up to 4 players"},{id:"dominoes",label:"🁢 DOMINOES",sub:"Up to 4 players"},{id:"morris",label:"🟡 MORRIS",sub:"2 players"}] as any[]).map((g:any)=><button key={g.id} onClick={()=>setGameTab(g.id)} style={{minHeight:70,background:gameTab===g.id?"#332900":"#111",color:"white",border:gameTab===g.id?"2px solid #D4AF37":"1px solid #333",borderRadius:"12px",padding:"10px 6px",fontWeight:"900",fontSize:"12px"}}>{g.label}<div style={{fontSize:"9px",color:"#aaa",marginTop:"4px"}}>{g.sub}</div></button>)}
     </div>
@@ -6055,11 +6035,6 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       </div>}
       {gameInvites.filter((x:any)=>x.to_handle===myHandle&&x.status==="pending").map((inv:any)=><div key={inv.id} style={{padding:"9px",background:"#101010",border:"1px solid #665522",borderRadius:"8px",marginTop:"7px",fontSize:"11px"}}><div>{getGameInviteText(inv)}</div><div style={{display:"flex",gap:"8px",marginTop:"7px"}}><button onClick={()=>respondGameInvite(inv,"accepted")} style={{flex:1,background:"#00aa55",color:"white",border:"none",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✓ Accept</button><button onClick={()=>respondGameInvite(inv,"declined")} style={{flex:1,background:"#333",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✕ Decline</button></div></div>)}
       <button onClick={startGame} disabled={gameInvitesAccepted.length<1||Number(gameBet)<0||Number(gameBet)>gameBalance||gameInvites.some((x:any)=>x.from_handle===myHandle&&x.status==="pending")} style={{width:"100%",background:"#D4AF37",color:"black",border:"none",borderRadius:"12px",padding:"13px",marginTop:"12px",fontWeight:"900",opacity:gameInvitesAccepted.length<1||Number(gameBet)>gameBalance?0.45:1}}>▶ START GAME — LOCK BETS</button>
-    </div>
-    <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"10px",fontSize:"11px",color:"#aaa"}}>
-      <b style={{color:"#D4AF37"}}>OFFLINE IOU QUEUE</b><div>{gameOfflineQueue.length} pending item(s). Offline games do not deduct Supabase balances.</div>
-      {gameOfflineQueue.filter((x:any)=>x.type==="GAME_SETTLEMENT_PENDING").map((x:any)=><div key={x.gameId} style={{marginTop:"8px",padding:"8px",background:"#080808",borderRadius:"8px"}}>Winner {x.winner} • Pot ${Number(x.pot||0).toFixed(2)} • Waiting for all players online <button onClick={()=>confirmOfflineSettlement(x)} style={{marginTop:"6px",background:"#0a84ff",color:"white",border:"none",borderRadius:"8px",padding:"7px 10px",fontWeight:"900"}}>Confirm settlement</button></div>)}
-
     </div>
   </div>)}
 </div>)}
