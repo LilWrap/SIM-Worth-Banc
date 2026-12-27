@@ -142,41 +142,79 @@ function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => 
   const [search, setSearch] = useState("");
   const recognitionRef = useRef<any>(null);
   const baseRef = useRef("");
+  const safeNotes = Array.isArray(notes) ? notes : [];
+  const normalizeNotes = (value: any): any[] => Array.isArray(value)
+    ? value.filter((n: any) => n && typeof n === "object").map((n: any) => ({
+        ...n,
+        title: typeof n.title === "string" ? n.title : "",
+        content: typeof n.content === "string" ? n.content : ""
+      }))
+    : [];
 
-  useEffect(() => { loadNotes(); }, []);
-  // APK: preload voices, Android loads them late
+  useEffect(() => { void loadNotes(); }, []);
+  // APK: preload voices, Android loads them late. Voice preload must never block Notepad.
   useEffect(() => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
-    }
+    try {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+        window.speechSynthesis.onvoiceschanged = () => {
+          try { window.speechSynthesis.getVoices(); } catch (e) { console.log("Voice preload failed", e); }
+        };
+      }
+    } catch (e) { console.log("Voice preload failed", e); }
   }, []);
 
   async function loadNotes() {
-    const { data } = await supabase.from("worth_notes").select("*").eq("user_id", myUserId).order("updated_at", { ascending: false });
-    if (data && data.length > 0) { setNotes(data); localStorage.setItem("worth_notes_offline", JSON.stringify(data)); }
-    else { setNotes(JSON.parse(localStorage.getItem("worth_notes_offline") || "[]")); }
+    const loadOfflineNotes = (): any[] => {
+      try {
+        const cached = JSON.parse(localStorage.getItem("worth_notes_offline") || "[]");
+        return normalizeNotes(cached);
+      } catch (e) {
+        console.log("Offline Worth Notes cache is invalid", e);
+        return [];
+      }
+    };
+    try {
+      const { data, error } = await supabase.from("worth_notes").select("*").eq("user_id", myUserId).order("updated_at", { ascending: false });
+      if (error) throw error;
+      if (Array.isArray(data) && data.length > 0) {
+        const validNotes = normalizeNotes(data);
+        setNotes(validNotes);
+        try { localStorage.setItem("worth_notes_offline", JSON.stringify(validNotes)); } catch (e) { console.log("Could not cache Worth Notes", e); }
+      } else {
+        setNotes(loadOfflineNotes());
+      }
+    } catch (e) {
+      console.log("Worth Notes cloud load failed; using offline notes", e);
+      setNotes(loadOfflineNotes());
+    }
   }
 
   async function saveNote() {
     if (!content.trim() && !title.trim()) return;
     const payload: any = { title: title || "Untitled Note", content, user_id: myUserId, updated_at: new Date().toISOString() };
-    let newNotes: any[] = notes;
+    const currentNotes = Array.isArray(notes) ? normalizeNotes(notes) : [];
+    let newNotes: any[] = currentNotes;
     if (activeId && !String(activeId).startsWith("local_")) {
-      newNotes = notes.map(n => n.id === activeId ? { ...n, ...payload } : n);
+      newNotes = currentNotes.map(n => n.id === activeId ? { ...n, ...payload } : n);
       await supabase.from("worth_notes").update(payload).eq("id", activeId);
     } else {
       const { data } = await supabase.from("worth_notes").insert(payload).select().single();
-      if (data) { newNotes = [data, ...notes]; setActiveId(data.id); }
-      else { const tempId = "local_" + Date.now(); newNotes = [{ id: tempId, ...payload }, ...notes]; setActiveId(tempId); }
+      if (data) { newNotes = [normalizeNotes([data])[0], ...currentNotes]; setActiveId(data.id); }
+      else { const tempId = "local_" + Date.now(); newNotes = [{ id: tempId, ...payload }, ...currentNotes]; setActiveId(tempId); }
     }
-    setNotes(newNotes); localStorage.setItem("worth_notes_offline", JSON.stringify(newNotes));
+    setNotes(newNotes);
+    try { localStorage.setItem("worth_notes_offline", JSON.stringify(newNotes)); } catch (e) { console.log("Could not cache saved Worth Note", e); }
     alert("💾 Saved to Worth Cloud + Offline");
   }
 
   async function deleteNote(id: any) {
-    setNotes(notes.filter(n => n.id !== id)); localStorage.setItem("worth_notes_offline", JSON.stringify(notes.filter(n => n.id !== id)));
-    if (!String(id).startsWith("local_")) await supabase.from("worth_notes").delete().eq("id", id);
+    const remainingNotes = (Array.isArray(notes) ? normalizeNotes(notes) : []).filter(n => n.id !== id);
+    setNotes(remainingNotes);
+    try { localStorage.setItem("worth_notes_offline", JSON.stringify(remainingNotes)); } catch (e) { console.log("Could not cache Worth Notes after delete", e); }
+    if (!String(id).startsWith("local_")) {
+      try { await supabase.from("worth_notes").delete().eq("id", id); } catch (e) { console.log("Could not delete cloud Worth Note", e); }
+    }
     if (activeId === id) { setActiveId(null); setTitle(""); setContent(""); }
   }
   // ===== No.8 - RECEIPT TEMPLATE + SHARE + PDF + IMAGE =====
@@ -285,19 +323,25 @@ if (Cap?.isNativePlatform?.() && FS) {
     try {
       const TTS = (window as any).Capacitor?.Plugins?.TextToSpeech;
       if (TTS) { await TTS.speak({ text, lang: "en-US", rate: 1.0, pitch: 1.0, volume: 1.0 }); setIsSpeaking(false); return; }
-    } catch {}
+    } catch (e) { console.log("TextToSpeech plugin failed; using web speech fallback", e); }
 
     // 2) WEB FALLBACK - never block on voices
-    if (!("speechSynthesis" in window)) { setIsSpeaking(false); return alert("Read Aloud needs Capacitor TTS in APK - see step 2 below"); }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "en-US"; utter.rate = 1; utter.pitch = 1; utter.volume = 1;
-    const voices = window.speechSynthesis.getVoices();
-    const english = voices.find(v => v.lang.startsWith("en")) || voices[0];
-    if (english) utter.voice = english;
-    utter.onend = () => setIsSpeaking(false);
-    utter.onerror = () => setIsSpeaking(false);
-    window.speechSynthesis.speak(utter);
+    try {
+      if (!("speechSynthesis" in window)) { setIsSpeaking(false); return alert("Read Aloud needs Capacitor TTS in APK - see step 2 below"); }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "en-US"; utter.rate = 1; utter.pitch = 1; utter.volume = 1;
+      const voices = window.speechSynthesis.getVoices();
+      const english = voices.find(v => v.lang.startsWith("en")) || voices[0];
+      if (english) utter.voice = english;
+      utter.onend = () => setIsSpeaking(false);
+      utter.onerror = () => setIsSpeaking(false);
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      console.log("Web speech fallback failed", e);
+      setIsSpeaking(false);
+      alert("Read Aloud is unavailable on this device.");
+    }
   }
 
   // ===== SPEAK TO TEXT - APK + WEB =====
@@ -347,21 +391,27 @@ if (Cap?.isNativePlatform?.() && FS) {
       }
     } catch { return alert("Allow Mic permission bro, then try again.\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); }
 
-    const rec = new WebSR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
-    const base = content;
-    rec.onresult = (e: any) => {
-      let full = "";
-      for (let i = 0; i < e.results.length; i++) full += e.results[i][0].transcript;
-      setContent(base + (base && !base.endsWith(" ") ? " " : "") + full);
-    };
-    rec.onend = () => { setIsListening(false); try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {} };
-    rec.onerror = (e:any) => { setIsListening(false); alert("Mic error: " + (e?.error || "not-allowed") + "\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); };
-    recognitionRef.current = rec; rec.start(); setIsListening(true);
+    try {
+      const rec = new WebSR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+      const base = content;
+      rec.onresult = (e: any) => {
+        let full = "";
+        for (let i = 0; i < e.results.length; i++) full += e.results[i][0].transcript;
+        setContent(base + (base && !base.endsWith(" ") ? " " : "") + full);
+      };
+      rec.onend = () => { setIsListening(false); try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {} };
+      rec.onerror = (e:any) => { setIsListening(false); alert("Mic error: " + (e?.error || "not-allowed") + "\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); };
+      recognitionRef.current = rec; rec.start(); setIsListening(true);
+    } catch (e: any) {
+      setIsListening(false);
+      try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {}
+      alert("Browser speech recognition failed: " + (e?.message || e));
+    }
   }
 
-  const filtered = notes.filter((n: any) =>
-    (n.title || "").toLowerCase().includes(search.toLowerCase()) ||
-    (n.content || "").toLowerCase().includes(search.toLowerCase())
+  const filtered = (Array.isArray(safeNotes) ? safeNotes : []).filter((n: any) =>
+    (typeof n?.title === "string" ? n.title : "").toLowerCase().includes(search.toLowerCase()) ||
+    (typeof n?.content === "string" ? n.content : "").toLowerCase().includes(search.toLowerCase())
   );
 
   // ===== SAVED NOTES PAGE - OWN PAGE, STICKY SEARCH =====
@@ -379,9 +429,9 @@ if (Cap?.isNativePlatform?.() && FS) {
         </div>
         <div style={{flex:1, overflowY:"auto", padding:"0 15px 20px 15px"}}>
           {filtered.map((n:any)=>(
-            <div key={n.id} onClick={()=>{setActiveId(n.id); setTitle(n.title); setContent(n.content); setShowSaved(false);}} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"8px", background:"#111", cursor:"pointer"}}>
-                            <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><b style={{color:"#fff"}}>{n.title}</b><div style={{display:"flex", gap:"6px"}}><span onClick={(e)=>{e.stopPropagation(); shareNote(n.title, n.content);}} style={{background:"#25D366", padding:"4px 8px", borderRadius:"10px", fontSize:"11px"}}>📤 $hare</span><span onClick={(e)=>{e.stopPropagation(); saveAsPDF(n.title, n.content);}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>📄 PDF</span><span onClick={(e)=>{e.stopPropagation(); saveAsImage(n.title, n.content);}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>🖼️ Image</span><span onClick={(e)=>{e.stopPropagation(); deleteNote(n.id);}}>🗑️</span></div></div>
-              <div style={{color:"#888", fontSize:"13px"}}>{n.content?.slice(0,80)}...</div>
+            <div key={n?.id ?? `note-${filtered.indexOf(n)}`} onClick={()=>{setActiveId(n?.id ?? null); setTitle(typeof n?.title === "string" ? n.title : ""); setContent(typeof n?.content === "string" ? n.content : ""); setShowSaved(false);}} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"8px", background:"#111", cursor:"pointer"}}>
+                            <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><b style={{color:"#fff"}}>{typeof n?.title === "string" && n.title ? n.title : "Untitled Note"}</b><div style={{display:"flex", gap:"6px"}}><span onClick={(e)=>{e.stopPropagation(); shareNote(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#25D366", padding:"4px 8px", borderRadius:"10px", fontSize:"11px"}}>📤 $hare</span><span onClick={(e)=>{e.stopPropagation(); saveAsPDF(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>📄 PDF</span><span onClick={(e)=>{e.stopPropagation(); saveAsImage(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>🖼️ Image</span><span onClick={(e)=>{e.stopPropagation(); deleteNote(n?.id);}}>🗑️</span></div></div>
+              <div style={{color:"#888", fontSize:"13px"}}>{(typeof n?.content === "string" ? n.content : "").slice(0,80)}...</div>
             </div>
           ))}
           {filtered.length===0 && <div style={{color:"#888", textAlign:"center", marginTop:"40px"}}>No notes found bro</div>}
