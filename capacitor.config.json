@@ -10,7 +10,8 @@
     ]
   },
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": true,
+    "backgroundColor": "#000000"
   },
   "plugins": {
     "SplashScreen": {
@@ -18,7 +19,9 @@
       "launchAutoHide": true,
       "backgroundColor": "#000000",
       "showSpinner": false,
-      "androidScaleType": "FIT_CENTER"
+      "androidScaleType": "CENTER_CROP",
+      "splashFullScreen": true,
+      "splashImmersive": true
     }
   }
 }
