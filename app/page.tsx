@@ -1631,11 +1631,23 @@ useEffect(()=>{
   const AppPlugin = Cap?.Plugins?.App;
   if(!AppPlugin) return;
   let listener:any = null;
-  AppPlugin.addListener("backButton", ()=>{
-    const handled = goBackInApp();
-    if(!handled) AppPlugin.exitApp();
-  }).then((l:any)=>{ listener = l; });
-  return ()=>{ if(listener) listener.remove(); };
+  let cancelled = false;
+  try {
+    const result:any = AppPlugin.addListener("backButton", ()=>{
+      const handled = goBackInApp();
+      if(!handled) AppPlugin.exitApp();
+    });
+    if(result && typeof result.then === "function"){
+      result.then((l:any)=>{ if(cancelled){ try{ l?.remove?.(); }catch{} } else listener = l; }).catch(()=>{});
+    } else {
+      listener = result;
+    }
+  } catch(e){ console.log("Back button listener failed", e); }
+  return ()=>{
+    cancelled = true;
+    try { listener?.remove?.(); } catch {}
+    try { if(typeof listener === "function") listener(); } catch {}
+  };
 },[]);
 
 // Catch WEB back button in browser / GitHub — ONE popstate listener only
