@@ -27,7 +27,7 @@ jobs:
       - name: Build APK
         run: |
           npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
-          npm install @capacitor/app@7 @capacitor/splash-screen@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.1.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
+          npm install @capacitor/app@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.1.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
           test -f plugins/nearby-chat/package.json || { echo "ERROR: plugins/nearby-chat/package.json missing"; exit 1; }
           grep -Fq "play-services-nearby:19.2.0" plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat must remain on play-services-nearby:19.2.0"; exit 1; }
           (cd plugins/nearby-chat && npm install && npx tsc -p tsconfig.json --skipLibCheck || echo "NearbyChat tsc skipped - JS fallback used") || true
@@ -57,12 +57,20 @@ jobs:
             done
           fi
           # Adaptive icon = circle mask like other apps. Do NOT delete this folder.
+          # Inset 22% = logo zoomed out, not cropped. Bigger % = smaller logo.
           mkdir -p android/app/src/main/res/mipmap-anydpi-v26
+          mkdir -p android/app/src/main/res/drawable
+          cat > android/app/src/main/res/drawable/ic_launcher_foreground_inset.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <inset xmlns:android="http://schemas.android.com/apk/res/android"
+              android:drawable="@mipmap/ic_launcher_foreground"
+              android:inset="22%" />
+          XML
           cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground_inset"/>
           </adaptive-icon>
           XML
           cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
@@ -80,7 +88,8 @@ jobs:
             sed -i 's|<item name="android:windowSplashScreenBackground">.*</item>|<item name="android:windowSplashScreenBackground">#000000</item>|g' "$f" || true
             sed -i 's|<item name="windowSplashScreenBackground">.*</item>|<item name="windowSplashScreenBackground">#000000</item>|g' "$f" || true
             sed -i 's|<item name="android:windowBackground">.*</item>|<item name="android:windowBackground">#000000</item>|g' "$f" || true
-            sed -i 's|@drawable/splash|@mipmap/ic_launcher_foreground|g' "$f" || true
+            sed -i 's|@drawable/splash|@drawable/ic_launcher_foreground_inset|g' "$f" || true
+            sed -i 's|@mipmap/ic_launcher_foreground|@drawable/ic_launcher_foreground_inset|g' "$f" || true
           done
           # values-v31 with CORRECT theme name from AndroidManifest
           mkdir -p android/app/src/main/res/values-v31
@@ -89,13 +98,13 @@ jobs:
           <resources>
               <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
                   <item name="windowSplashScreenBackground">#000000</item>
-                  <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_inset</item>
                   <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
                   <item name="android:windowBackground">#000000</item>
               </style>
           </resources>
           XML
-          node -e "const fs=require('fs');const p='capacitor.config.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.backgroundColor='#000000';c.android={...(c.android||{}),backgroundColor:'#000000'};fs.writeFileSync(p,JSON.stringify(c,null,2));"
+          node -e "const fs=require('fs');const p='capacitor.config.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.backgroundColor='#000000';c.android={...(c.android||{}),backgroundColor:'#000000'};delete c.plugins?.SplashScreen;if(c.plugins&&!Object.keys(c.plugins).length)delete c.plugins;fs.writeFileSync(p,JSON.stringify(c,null,2));"
           echo "=== SPLASH FILES AFTER FIX ==="
           grep -R -i "Splash\|windowBackground\|ic_launcher_background" android/app/src/main/res/values* || true
           ls -R android/app/src/main/res/mipmap-anydpi-v26 || true
