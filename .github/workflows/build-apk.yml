@@ -27,7 +27,7 @@ jobs:
       - name: Build APK
         run: |
           npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
-          npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.0.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
+          npm install @capacitor/app@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.1.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
           test -f plugins/nearby-chat/package.json || { echo "ERROR: plugins/nearby-chat/package.json missing"; exit 1; }
           grep -Fq "play-services-nearby:19.2.0" plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat must remain on play-services-nearby:19.2.0"; exit 1; }
           # Build NearbyChat ONLY - subshell so we NEVER get stuck in plugin folder
