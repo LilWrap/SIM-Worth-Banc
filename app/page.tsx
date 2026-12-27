@@ -5890,8 +5890,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       const colors=["red","green","yellow","blue"];
       const ludoPlayers=activeGame.players||[];
       const activeColors=ludoPlayers.map((h:string,i:number)=>ludoPlayers.length===2?getLudoPlayerColor(i,2):(activeGame.player_colors?.[h]||getLudoPlayerColor(i,ludoPlayers.length))).filter((c:string)=>colors.includes(c));
-      const lanes:any={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]};
-      const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,2],[10,4],[12,2],[12,4]],blue:[[10,10],[10,12],[12,10],[12,12]]};
+      const lanes:any={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],blue:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]]};
+      const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,10],[10,12],[12,10],[12,12]],blue:[[10,2],[10,4],[12,2],[12,4]]};
       const palette:any={
         red:{bg:"radial-gradient(circle at 28% 22%,#FF6B6B 0%,#FF0000 58%,#8B0000 100%)",fg:"#fff",dollar:"#FFD700"},
         green:{bg:"radial-gradient(circle at 28% 22%,#7CFC00 0%,#00AA00 58%,#006400 100%)",fg:"#fff",dollar:"#FFD700"},
@@ -5923,16 +5923,16 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       }
       const starCells=new Set(["2-6","6-1","6-2","8-1","1-8","6-13","13-6","8-13","13-8"]);
       const inactiveQuadrant="#D9DDE1";
-      const activeColor=(color:string)=>activeColors.includes(color);
+      const activeColor=(color:string)=>true;
       const getLudoCellColor=(r:number,c:number)=>{
         if(r<=5&&c<=5)return r>=1&&r<=4&&c>=1&&c<=4?(activeColor("red")?"#FFFFFF":inactiveQuadrant):(activeColor("red")?"#FF4444":inactiveQuadrant);
         if(r<=5&&c>=9)return r>=1&&r<=4&&c>=10&&c<=13?(activeColor("green")?"#FFFFFF":inactiveQuadrant):(activeColor("green")?"#00CC66":inactiveQuadrant);
-        if(r>=9&&c<=5)return r>=10&&r<=13&&c>=1&&c<=4?(activeColor("yellow")?"#FFFFFF":inactiveQuadrant):(activeColor("yellow")?"#FFD700":inactiveQuadrant);
-        if(r>=9&&c>=9)return r>=10&&r<=13&&c>=10&&c<=13?(activeColor("blue")?"#FFFFFF":inactiveQuadrant):(activeColor("blue")?"#3399FF":inactiveQuadrant);
+        if(r>=9&&c<=5)return r>=10&&r<=13&&c>=1&&c<=4?(activeColor("blue")?"#FFFFFF":inactiveQuadrant):(activeColor("blue")?"#3399FF":inactiveQuadrant);
+        if(r>=9&&c>=9)return r>=10&&r<=13&&c>=10&&c<=13?(activeColor("yellow")?"#FFFFFF":inactiveQuadrant):(activeColor("yellow")?"#FFD700":inactiveQuadrant);
         if(r===7&&c>=1&&c<=5)return activeColor("red")?"#FF4444":inactiveQuadrant;
         if(c===7&&r>=1&&r<=5)return activeColor("green")?"#00CC66":inactiveQuadrant;
-        if(c===7&&r>=9&&r<=13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
-        if(r===7&&c>=9&&c<=13)return activeColor("blue")?"#3399FF":inactiveQuadrant;
+        if(c===7&&r>=9&&r<=13)return activeColor("blue")?"#3399FF":inactiveQuadrant;
+        if(r===7&&c>=9&&c<=13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
         if(r===6&&c===1)return activeColor("red")?"#FF4444":inactiveQuadrant;
         if(r===1&&c===8)return activeColor("green")?"#00CC66":inactiveQuadrant;
         if(r===8&&c===13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
@@ -5959,8 +5959,8 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
         })}
         <div style={{gridColumn:"7 / 10",gridRow:"7 / 10",position:"relative",overflow:"hidden",border:"1px solid #000",background:"#fff",boxSizing:"border-box"}}>
           <div style={{position:"absolute",inset:0,background:activeColor("green")?"#00CC66":inactiveQuadrant,clipPath:"polygon(0 0,100% 0,50% 50%)"}}/>
-          <div style={{position:"absolute",inset:0,background:activeColor("blue")?"#3399FF":inactiveQuadrant,clipPath:"polygon(100% 0,100% 100%,50% 50%)"}}/>
-          <div style={{position:"absolute",inset:0,background:activeColor("yellow")?"#FFD700":inactiveQuadrant,clipPath:"polygon(0 100%,100% 100%,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:activeColor("yellow")?"#FFD700":inactiveQuadrant,clipPath:"polygon(100% 0,100% 100%,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:activeColor("blue")?"#3399FF":inactiveQuadrant,clipPath:"polygon(0 100%,100% 100%,50% 50%)"}}/>
           <div style={{position:"absolute",inset:0,background:activeColor("red")?"#FF4444":inactiveQuadrant,clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
           {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"44%",height:"44%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
         </div>
