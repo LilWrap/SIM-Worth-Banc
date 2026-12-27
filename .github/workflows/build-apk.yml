@@ -27,7 +27,7 @@ jobs:
       - name: Build APK
         run: |
           npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
-                    npm install @capacitor/app@7 @capacitor/splash-screen@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.1.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
+          npm install @capacitor/app@7 @capacitor/splash-screen@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.1.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
           test -f plugins/nearby-chat/package.json || { echo "ERROR: plugins/nearby-chat/package.json missing"; exit 1; }
           grep -Fq "play-services-nearby:19.2.0" plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat must remain on play-services-nearby:19.2.0"; exit 1; }
           # Build NearbyChat ONLY - subshell so we NEVER get stuck in plugin folder
@@ -70,25 +70,40 @@ jobs:
             cp public/splash.png android/app/src/main/res/drawable/splash.png
             cp public/splash.png android/app/src/main/res/drawable-nodpi/splash.png
           fi
-          echo "=== FIXING SPLASH SCREEN - BLACK BACKGROUND, NO WHITE ==="
-          # Android 12+ splash: force black background instead of white/default
-          sed -i 's|@color/ic_launcher_background|#000000|g' android/app/src/main/res/values/styles.xml || true
-          sed -i 's|<item name="android:windowSplashScreenBackground">.*</item>|<item name="android:windowSplashScreenBackground">#000000</item>|g' android/app/src/main/res/values/styles.xml || true
-          sed -i 's|<item name="windowSplashScreenBackground">.*</item>|<item name="windowSplashScreenBackground">#000000</item>|g' android/app/src/main/res/values/styles.xml || true
-          # Use our splash logo instead of the small launcher icon
-          if [ -f public/splash.png ]; then
-            sed -i 's|@mipmap/ic_launcher_round|@drawable/splash|g' android/app/src/main/res/values/styles.xml || true
-            sed -i 's|@mipmap/ic_launcher|@drawable/splash|g' android/app/src/main/res/values/styles.xml || true
-            sed -i 's|<item name="android:windowSplashScreenAnimatedIcon">.*</item>|<item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>|g' android/app/src/main/res/values/styles.xml || true
-            sed -i 's|<item name="windowSplashScreenAnimatedIcon">.*</item>|<item name="windowSplashScreenAnimatedIcon">@drawable/splash</item>|g' android/app/src/main/res/values/styles.xml || true
-          fi
-          if [ -f android/app/src/main/res/values/colors.xml ]; then
-            sed -i 's|<color name="ic_launcher_background">.*</color>|<color name="ic_launcher_background">#000000</color>|g' android/app/src/main/res/values/colors.xml || true
-          fi
+          echo "=== FIXING SPLASH SCREEN - BLACK EVERYWHERE ==="
+          # Patch ALL values folders, including values-v31 which Android 12+ actually uses
+          for f in $(find android/app/src/main/res -path "*/values*/*.xml" -type f); do
+            echo "Patching $f"
+            sed -i 's|@color/ic_launcher_background|#000000|g' "$f" || true
+            sed -i 's|<color name="ic_launcher_background">.*</color>|<color name="ic_launcher_background">#000000</color>|g' "$f" || true
+            sed -i 's|<item name="android:windowSplashScreenBackground">.*</item>|<item name="android:windowSplashScreenBackground">#000000</item>|g' "$f" || true
+            sed -i 's|<item name="windowSplashScreenBackground">.*</item>|<item name="windowSplashScreenBackground">#000000</item>|g' "$f" || true
+            sed -i 's|<item name="android:windowBackground">.*</item>|<item name="android:windowBackground">#000000</item>|g' "$f" || true
+            sed -i 's|@android:color/white|#000000|g' "$f" || true
+            sed -i 's|#FFFFFF|#000000|g' "$f" || true
+            sed -i 's|#ffffff|#000000|g' "$f" || true
+            if [ -f public/splash.png ]; then
+              sed -i 's|@mipmap/ic_launcher_round|@drawable/splash|g' "$f" || true
+              sed -i 's|@mipmap/ic_launcher|@drawable/splash|g' "$f" || true
+            fi
+          done
+          # Force values-v31 splash style - this is the file Android 12+ reads first
+          mkdir -p android/app/src/main/res/values-v31
+          cat > android/app/src/main/res/values-v31/styles.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme.NoActionBar" parent="Theme.SplashScreen">
+                  <item name="windowSplashScreenBackground">#000000</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/splash</item>
+                  <item name="postSplashScreenTheme">@style/AppTheme</item>
+                  <item name="android:windowBackground">#000000</item>
+              </style>
+          </resources>
+          XML
           # Capacitor WebView background black so no white flash after splash
           node -e "const fs=require('fs');const p='capacitor.config.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.backgroundColor='#000000';c.android={...(c.android||{}),backgroundColor:'#000000'};fs.writeFileSync(p,JSON.stringify(c,null,2));console.log('capacitor backgroundColor set to #000000');"
-          echo "=== SPLASH STYLES AFTER FIX ==="
-          grep -i -A2 -B2 "Splash" android/app/src/main/res/values/styles.xml || true
+          echo "=== SPLASH FILES AFTER FIX ==="
+          grep -R -i "Splash\|windowBackground\|ic_launcher_background" android/app/src/main/res/values* || true
           ls -lh android/app/src/main/res/mipmap-xxxhdpi/ || true
           sed -i "s/kotlin_version = .*/kotlin_version = '1.8.22'/" android/variables.gradle || true
           cd android
