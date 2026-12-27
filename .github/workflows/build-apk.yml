@@ -65,10 +65,30 @@ jobs:
             done
           fi
           if [ -f public/splash.png ]; then
+            mkdir -p android/app/src/main/res/drawable
             mkdir -p android/app/src/main/res/drawable-nodpi
             cp public/splash.png android/app/src/main/res/drawable/splash.png
             cp public/splash.png android/app/src/main/res/drawable-nodpi/splash.png
           fi
+          echo "=== FIXING SPLASH SCREEN - BLACK BACKGROUND, NO WHITE ==="
+          # Android 12+ splash: force black background instead of white/default
+          sed -i 's|@color/ic_launcher_background|#000000|g' android/app/src/main/res/values/styles.xml || true
+          sed -i 's|<item name="android:windowSplashScreenBackground">.*</item>|<item name="android:windowSplashScreenBackground">#000000</item>|g' android/app/src/main/res/values/styles.xml || true
+          sed -i 's|<item name="windowSplashScreenBackground">.*</item>|<item name="windowSplashScreenBackground">#000000</item>|g' android/app/src/main/res/values/styles.xml || true
+          # Use our splash logo instead of the small launcher icon
+          if [ -f public/splash.png ]; then
+            sed -i 's|@mipmap/ic_launcher_round|@drawable/splash|g' android/app/src/main/res/values/styles.xml || true
+            sed -i 's|@mipmap/ic_launcher|@drawable/splash|g' android/app/src/main/res/values/styles.xml || true
+            sed -i 's|<item name="android:windowSplashScreenAnimatedIcon">.*</item>|<item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>|g' android/app/src/main/res/values/styles.xml || true
+            sed -i 's|<item name="windowSplashScreenAnimatedIcon">.*</item>|<item name="windowSplashScreenAnimatedIcon">@drawable/splash</item>|g' android/app/src/main/res/values/styles.xml || true
+          fi
+          if [ -f android/app/src/main/res/values/colors.xml ]; then
+            sed -i 's|<color name="ic_launcher_background">.*</color>|<color name="ic_launcher_background">#000000</color>|g' android/app/src/main/res/values/colors.xml || true
+          fi
+          # Capacitor WebView background black so no white flash after splash
+          node -e "const fs=require('fs');const p='capacitor.config.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.backgroundColor='#000000';c.android={...(c.android||{}),backgroundColor:'#000000'};fs.writeFileSync(p,JSON.stringify(c,null,2));console.log('capacitor backgroundColor set to #000000');"
+          echo "=== SPLASH STYLES AFTER FIX ==="
+          grep -i -A2 -B2 "Splash" android/app/src/main/res/values/styles.xml || true
           ls -lh android/app/src/main/res/mipmap-xxxhdpi/ || true
           sed -i "s/kotlin_version = .*/kotlin_version = '1.8.22'/" android/variables.gradle || true
           cd android
