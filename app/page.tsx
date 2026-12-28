@@ -29,6 +29,55 @@ const POLICY_PLANS = {
   SILVER: { label:"$ilver Plan", signup:300, monthly:50, payout:5000, maxMembers:60, status:"LIVE", upgradeFee:400 },
   BRONZE: { label:"Brons Plan", signup:120, monthly:20, payout:0, maxMembers:90, status:"LIVE", covers:"Funeral tent, chairs and pots only" },
 } as const;
+
+// Personal information is stored only in personal_info.data, never in profiles.
+const PERSONAL_FIELDS: Record<string, any[]> = {
+  me: [
+    {key:"identity",label:"👤 I Identify As",privacy:"public",options:["Alpha Male","Beta Male","Sigma Male","Man","Male","Woman","Female","Boy","Girl","Lady","Gentleman","Teen","Adult","Elder","King","Queen","Prince","Princess","Emperor","Empress","Chief","Boss","CEO","Hustler","Builder","Legend","Millionaire","Billionaire","Mother","Father","Mama","Baba","Gogo","Mkhulu","Husband","Wife","Brother","Sister","Auntie","Uncle","Cousin","Son","Daughter","Bra","Sisi","Indoda","Pastor","Priest","Deacon","Prophet","Apostle","Bishop","Reverend","Imam","Rabbi","Sangoma","Inyanga","Christian","Muslim","Straight Tomboy","Gay Tomboy","Trans Male","Trans Female","Soft Girl","Baddie","Gentle Giant","Introvert","Extrovert","Loner","Nerd","Geek","Gamer","Clown","Savage","Idiot","Weirdo","Ghost","Alien","Robot"]},
+    {key:"sexuality",label:"❤️ Sexuality",privacy:"private",options:["Straight","Gay","Lesbian","Bisexual","Asexual","Pansexual","Prefer not to say"]},
+    {key:"relationship",label:"💍 Relationship",privacy:"public",options:["Single","Dating","Engaged","Married","Divorced","Widowed","It's Complicated","Prefer not to say"]},
+    {key:"languages",label:"🗣️ Languages",privacy:"public",multi:true,options:["English","isiZulu","isiXhosa","Afrikaans","Sesotho","Setswana","Sepedi","Xitsonga","siSwati","Tshivenda","isiNdebele","Shona","Portuguese","French"]},
+    {key:"hometown",label:"🏠 Hometown",privacy:"friends",text:true,options:["Johannesburg","Pretoria","Durban","Cape Town","Soweto","Polokwane","Mbombela","Bloemfontein","Gqeberha","East London"]},
+    {key:"religion",label:"🙏 Religion",privacy:"friends",options:["Christian","Muslim","Hindu","Jewish","Traditional African","Atheist","Agnostic","Spiritual","Prefer not to say"]},
+    {key:"virgin",label:"🔒 Virgin",privacy:"private",adult:true,options:["Yes","No","Prefer not to say"]},
+    {key:"body_count",label:"🔒 Body Count",privacy:"private",adult:true,options:["0","1","2","3-5","6-10","11-20","20+","Prefer not to say"]}
+  ],
+  health: [
+    {key:"blood_type",label:"🩸 Blood Type",privacy:"private",options:["O+","O-","A+","A-","B+","B-","AB+","AB-","Don't Know"]},
+    {key:"allergies",label:"🤧 Allergies",privacy:"private",multi:true,options:["Peanuts","Milk","Eggs","Seafood","Bee Stings","Penicillin","Dust","Pollen","Latex","None"]},
+    {key:"conditions",label:"🏥 Conditions",privacy:"private",multi:true,options:["Asthma","Diabetes","High Blood Pressure","Epilepsy","Heart Condition","HIV","TB","Arthritis","None","Prefer not to say"]},
+    {key:"medication",label:"💊 On Medication",privacy:"private",options:["Yes","No","Prefer not to say"]},
+    {key:"disability",label:"♿ Disability",privacy:"private",options:["None","Physical","Visual","Hearing","Learning","Prefer not to say"]},
+    {key:"mental_health",label:"🧠 Mental Health",privacy:"private",multi:true,options:["Depression","Anxiety","Bipolar","PTSD","ADHD","Autism","None","Prefer not to say"]},
+    {key:"smoking",label:"🚬 Smoking",privacy:"private",options:["Never","Sometimes","Daily","Quit"]},
+    {key:"alcohol",label:"🍺 Alcohol",privacy:"private",options:["Never","Sometimes","Weekends","Daily","Quit"]},
+    {key:"organ_donor",label:"❤️ Organ Donor",privacy:"private",options:["Yes","No","Undecided"]},
+    {key:"emergency_contact",label:"🚨 Emergency Contact",privacy:"private",text:true,forcePrivate:true}
+  ],
+  sizes: [
+    {key:"height",label:"📏 Height",privacy:"friends",options:["140-149cm","150-159cm","160-169cm","170-179cm","180-189cm","190-199cm","200cm+"]},
+    {key:"weight",label:"⚖️ Weight",privacy:"private",options:["40-49kg","50-59kg","60-69kg","70-79kg","80-89kg","90-99kg","100-119kg","120-149kg","150kg+"]},
+    {key:"shoe_size",label:"👟 Shoe Size UK",privacy:"friends",options:["3","4","5","6","7","8","9","10","11","12","13","14","15"]},
+    {key:"shirt_size",label:"👕 Shirt Size",privacy:"friends",options:["XS","S","M","L","XL","XXL","XXXL"]},
+    {key:"pants_size",label:"👖 Pants/Waist",privacy:"friends",options:["28","30","32","34","36","38","40","42","44","46+"]},
+    {key:"dress_size",label:"👗 Dress Size",privacy:"friends",options:["XS","S","M","L","XL","XXL","XXXL"]},
+    {key:"hat_size",label:"🧢 Hat Size",privacy:"friends",options:["S","M","L","XL","One Size"]},
+    {key:"ring_size",label:"💍 Ring Size",privacy:"friends",options:["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","4","5","6","7","8","9","10","11","12","13"]},
+    {key:"glove_size",label:"🧤 Glove Size",privacy:"friends",options:["S","M","L","XL"]}
+  ],
+  dates: [
+    {key:"date_of_birth",label:"🎂 Date of Birth",privacy:"friends",date:true},
+    {key:"anniversary",label:"💍 Anniversary",privacy:"friends",date:true},
+    {key:"wedding_date",label:"👰 Wedding Date",privacy:"private",date:true},
+    {key:"started_work",label:"💼 Started Working",privacy:"private",date:true},
+    {key:"quit_smoking_date",label:"🚬 Quit Smoking",privacy:"private",date:true},
+    {key:"sober_since",label:"🍺 Sober Since",privacy:"private",date:true},
+    {key:"licence_expiry",label:"🚗 Licence Expiry",privacy:"private",date:true},
+    {key:"passport_expiry",label:"🛂 Passport Expiry",privacy:"private",date:true}
+  ]
+};
+const PERSONAL_PRIVACY = [{value:"public",label:"🌍",title:"Public"},{value:"friends",label:"👨‍👩‍👧",title:"Friends & Family"},{value:"private",label:"🔒",title:"Only Me"}] as const;
+
 // ===== No.3 AD TIMER =====
 type AdMap = { [id: string]: string };
 const readAdMap = (): AdMap => { try { if(typeof window==="undefined") return {}; return JSON.parse(localStorage.getItem("sim_ad_expiry") || "{}"); } catch { return {}; } };
@@ -1452,6 +1501,7 @@ const [showWorthBox, setShowWorthBox] = useState(false);
 const [showAboutBox, setShowAboutBox] = useState(false);
 const [personalPage, setPersonalPage] = useState<string | null>(null);
 const [personalInfo, setPersonalInfo] = useState<any>({});
+const [publicPersonalInfo, setPublicPersonalInfo] = useState<any>({});
 const [showPublicAbout, setShowPublicAbout] = useState(false);
 const [hideWorth, setHideWorth] = useState(false);
 const [bio, setBio] = useState("Im Totally Worthed!");
@@ -2155,6 +2205,7 @@ useEffect(()=>{
 },[]);
 
 const loadMyData = async (em:string)=>{
+  await loadPersonalInfo(em);
   const { data } = await supabase.from("products").select("*").eq("owner_email", em).order("created_at",{ascending:false});
   if(data) setProducts(data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale"})));
   const handle = "@" + em.split("@")[0].toLowerCase().trim();
@@ -2166,9 +2217,19 @@ const loadMyData = async (em:string)=>{
 
 const loadPublicUser = async (user:any)=>{
   setSelectedUser(user);
+  setPublicPersonalInfo({});
   setBancTab("forSale");
   const { data: fresh } = await supabase.from("profiles").select("*").eq("handle", user.handle).maybeSingle();
   if(fresh) setSelectedUser((prev:any)=>({...prev, ...fresh, bio: fresh.bio, about: fresh.about, skills: fresh.skills, location: fresh.location, latitude: fresh.latitude, longitude: fresh.longitude, pay_link: fresh.pay_link, pay_handle: fresh.pay_handle, profile_status: fresh.profile_status, cover_url: fresh.cover_url, cover_key: fresh.cover_key, avatar_url: fresh.avatar_url, avatar: fresh.avatar, display_name: fresh.display_name, name: fresh.name, net_worth: fresh.net_worth}));
+  setPublicPersonalInfo({});
+  const targetEmail = String(fresh?.email || user.email || "").trim().toLowerCase();
+  if(targetEmail && targetEmail === String(email || "").trim().toLowerCase()){
+    setPublicPersonalInfo(personalInfo);
+  } else if(targetEmail){
+    const { data: publicData, error: publicError } = await supabase.rpc("get_public_personal_info", { p_email: targetEmail });
+    if(publicError) console.log("Public personal info RPC failed", publicError);
+    else setPublicPersonalInfo(publicData && typeof publicData === "object" ? publicData : {});
+  }
   const { data } = await supabase.from("products").select("*").eq("owner_email", fresh?.email || user.email).order("created_at",{ascending:false});
   loadUserPage(user.handle);
   if(data){
@@ -2191,15 +2252,67 @@ const syncProfile = async (em:string, worth:number, av:string, pin?:string, auth
         await supabase.from("profiles").insert({ handle: handle, display_name: em.split("@")[0], avatar_url: av, net_worth: worth, email: em, bio: bio, about: about, pay_method: payMethod, pay_handle: payHandle, pay_link: payLink, location: fullAddr, latitude: userLat ? parseFloat(userLat) : null, longitude: userLng ? parseFloat(userLng) : null, profile_status: profileStatus, failed_attempts: 0, user_id: myAuthId });  
   }
 };
-const loadPersonalInfo = async ()=>{
-  if(!email) return;
-  const { data } = await supabase.from("personal_info").select("data").eq("email", email).maybeSingle();
-  if(data?.data) setPersonalInfo(data.data);
+const loadPersonalInfo = async (em:string)=>{
+  const ownerEmail = String(em || "").trim().toLowerCase();
+  if(!ownerEmail) return;
+  const { data, error } = await supabase.from("personal_info").select("data").eq("email", ownerEmail).maybeSingle();
+  if(error){ console.log("Personal info load failed", error); return; }
+  setPersonalInfo(data?.data && typeof data.data === "object" ? data.data : {});
 };
 const savePersonalInfo = async (next:any)=>{
+  const ownerEmail = String(email || "").trim().toLowerCase();
+  if(!ownerEmail) return;
   setPersonalInfo(next);
-  const { error } = await supabase.from("personal_info").upsert({ email, data: next, updated_at: new Date().toISOString() });
+  const { error } = await supabase.from("personal_info").upsert(
+    { email: ownerEmail, data: next, updated_at: new Date().toISOString() },
+    { onConflict:"email" }
+  );
   if(error) showSafeError("Personal info save failed", error);
+};
+const getPersonalField = (key:string, field:any, source:any=personalInfo)=>{
+  const saved = source?.[key];
+  return {
+    value: saved && typeof saved === "object" && "value" in saved ? saved.value : (saved ?? (field.multi ? [] : "")),
+    privacy: field.forcePrivate ? "private" : (saved?.privacy || field.privacy || "private")
+  };
+};
+const updatePersonalField = async (key:string, field:any, value:any, privacy?:string)=>{
+  const current = getPersonalField(key, field);
+  const next = { ...personalInfo, [key]: {
+    value,
+    privacy: field.forcePrivate ? "private" : (privacy || current.privacy)
+  }};
+  await savePersonalInfo(next);
+};
+const setPersonalPagePrivacy = async (page:string, privacy:string)=>{
+  const next:any = { ...personalInfo };
+  (PERSONAL_FIELDS[page] || []).forEach((field:any)=>{
+    const current = getPersonalField(field.key, field);
+    next[field.key] = { value:current.value, privacy:field.forcePrivate ? "private" : privacy };
+  });
+  await savePersonalInfo(next);
+};
+const isPersonalAdult = ()=>{
+  const dob = personalInfo?.date_of_birth?.value || "";
+  if(!dob) return true;
+  const birth = new Date(`${dob}T00:00:00`);
+  if(Number.isNaN(birth.getTime())) return true;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const beforeBirthday = today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
+  if(beforeBirthday) age--;
+  return age >= 18;
+};
+const getPublicPersonalChips = (source:any)=>{
+  const chips:any[] = [];
+  Object.values(PERSONAL_FIELDS).flat().forEach((field:any)=>{
+    if(field.adult && !isPersonalAdult()) return;
+    const saved = getPersonalField(field.key, field, source);
+    if(saved.privacy !== "public" || !saved.value) return;
+    const values = Array.isArray(saved.value) ? saved.value : [saved.value];
+    values.filter(Boolean).forEach((value:any)=>chips.push({key:field.key + String(value), text:`${field.label.split(" ")[0]} ${value}`}));
+  });
+  return chips;
 };
 const saveBio = async ()=>{
   const fullAddr = streetAddress && suburb ? `${streetAddress}, ${suburb}, ${city}` : userLocation;
@@ -4994,6 +5107,11 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
     ))}
   </div>
 )}
+{getPublicPersonalChips(publicPersonalInfo).length > 0 && (
+  <div style={{display:"flex", gap:"5px", flexWrap:"wrap", justifyContent:"center", marginTop:"10px", padding:"0 20px"}}>
+    {getPublicPersonalChips(publicPersonalInfo).map((chip:any)=><span key={chip.key} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"10px", fontWeight:"700", padding:"4px 10px", borderRadius:"12px"}}>{chip.text}</span>)}
+  </div>
+)}
 <div style={{display:"flex", justifyContent:"center", gap:"20px", marginTop:"12px"}}>
 <div><span style={{fontWeight:"900", color:"#D4AF37"}}>{leaderFollows.filter((f:any)=>f.following_handle===selectedUser.handle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leading</span></div>
 <div><span style={{fontWeight:"900"}}>{leaderFollows.filter((f:any)=>f.follower_handle===selectedUser.handle).length}</span><span style={{color:"#888", fontSize:"12px"}}> Leaders</span></div>
@@ -5679,6 +5797,11 @@ window.location.reload();
             <div>
               <div style={{color:"white", fontSize:"13px", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflow:"hidden", maxHeight:"none", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical"}}>{bio}</div>
               <div style={{color:"#888", fontSize:"11px", wordBreak:"break-all", overflowWrap:"anywhere", whiteSpace:"pre-wrap", overflow:"hidden", maxHeight:"none", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical"}}>{about}</div>
+              {getPublicPersonalChips(personalInfo).length > 0 && (
+                <div style={{display:"flex", gap:"5px", flexWrap:"wrap", marginTop:"8px"}}>
+                  {getPublicPersonalChips(personalInfo).map((chip:any)=><span key={chip.key} style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", fontSize:"9px", fontWeight:"700", padding:"4px 8px", borderRadius:"12px"}}>{chip.text}</span>)}
+                </div>
+              )}
               <div style={{display:"flex", gap:"6px", marginTop:"10px", flexWrap:"wrap", alignItems:"center"}}>
                 <span style={{background:"#1a1a00", border:"1px solid #D4AF37", color:"#D4AF37", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900", whiteSpace:"nowrap"}}>📅 Joined {fmtDate(profiles.find((p:any)=>p.handle===myHandle)?.created_at || authCreatedAt)}</span>
                 <button onClick={()=>setProfileStatusDirect("free")} style={{background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"none", borderRadius:"6px", padding:"4px 8px", fontSize:"9px", fontWeight:"900"}}>FREE</button>
@@ -7254,6 +7377,72 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
       </div>
     </div>
   )}
+{personalPage && PERSONAL_FIELDS[personalPage] && (
+  <div onClick={()=>setPersonalPage(null)} style={{position:"fixed", inset:0, zIndex:100000, background:"rgba(0,0,0,0.82)", display:"flex", alignItems:"flex-end", justifyContent:"center", padding:"10px"}}>
+    <div onClick={(e)=>e.stopPropagation()} style={{width:"100%", maxWidth:"480px", maxHeight:"85dvh", overflowY:"auto", background:"black", border:"2px solid #00ff88", borderRadius:"18px 18px 12px 12px", padding:"14px", boxSizing:"border-box", boxShadow:"0 0 28px rgba(0,255,136,0.18)"}}>
+      <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:"10px", marginBottom:"12px"}}>
+        <div style={{color:"#00ff88", fontSize:"17px", fontWeight:"900"}}>{personalPage.toUpperCase()}</div>
+        <button onClick={()=>setPersonalPage(null)} style={{background:"#222", color:"white", border:"1px solid #D4AF37", borderRadius:"50%", width:"34px", height:"34px", fontWeight:"900"}}>✕</button>
+      </div>
+      <div style={{background:"#0b160f", border:"1px solid #00ff88", borderRadius:"12px", padding:"10px", marginBottom:"12px"}}>
+        <div style={{color:"#00ff88", fontSize:"11px", fontWeight:"900", marginBottom:"8px"}}>Set all to:</div>
+        <div style={{display:"flex", gap:"6px"}}>
+          {PERSONAL_PRIVACY.map((p:any)=><button key={p.value} title={p.title} onClick={()=>setPersonalPagePrivacy(personalPage,p.value)} style={{flex:1, background:"#111", color:"#fff", border:"1px solid #00ff88", borderRadius:"9px", padding:"9px 4px", fontSize:"11px", fontWeight:"900"}}>{p.label}</button>)}
+        </div>
+      </div>
+      {(PERSONAL_FIELDS[personalPage] || []).filter((field:any)=>!field.adult || isPersonalAdult()).map((field:any)=>{
+        const saved = getPersonalField(field.key, field);
+        const selected = Array.isArray(saved.value) ? saved.value : (saved.value ? [saved.value] : []);
+        const pickValue = (option:string)=>{
+          if(field.multi){
+            const next = selected.includes(option) ? selected.filter((v:any)=>v!==option) : [...selected,option];
+            void updatePersonalField(field.key,field,next);
+          } else {
+            void updatePersonalField(field.key,field,saved.value===option ? "" : option);
+          }
+        };
+        const addCustom = ()=>{
+          const raw = window.prompt("Enter your custom value (maximum 30 characters):");
+          const custom = String(raw || "").trim().slice(0,30);
+          if(!custom) return;
+          if(field.date && (!/^\d{4}-\d{2}-\d{2}$/.test(custom) || Number.isNaN(new Date(`${custom}T00:00:00`).getTime()))){ alert("Enter the date as YYYY-MM-DD."); return; }
+          if(field.multi){
+            if(!selected.includes(custom)) void updatePersonalField(field.key,field,[...selected,custom]);
+          } else void updatePersonalField(field.key,field,custom);
+        };
+        return (
+          <div key={field.key} style={{background:"#101010", border:"1px solid #292929", borderRadius:"12px", padding:"11px", marginBottom:"10px"}}>
+            <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:"8px", flexWrap:"wrap"}}>
+              <div style={{color:"#D4AF37", fontSize:"12px", fontWeight:"900"}}>{field.label}</div>
+              <div style={{display:"flex", gap:"4px"}}>
+                {PERSONAL_PRIVACY.map((p:any)=><button key={p.value} title={p.title} onClick={()=>updatePersonalField(field.key,field,saved.value,p.value)} style={{background:saved.privacy===p.value?"#D4AF37":"#222", color:saved.privacy===p.value?"black":"white", border:"1px solid #555", borderRadius:"8px", padding:"5px 7px", fontSize:"11px", fontWeight:"900"}}>{p.label}</button>)}
+              </div>
+            </div>
+            {field.date ? (
+              <>
+                <input type="date" value={typeof saved.value==="string"?saved.value:""} onChange={e=>updatePersonalField(field.key,field,e.target.value)} style={{width:"100%", boxSizing:"border-box", marginTop:"9px", background:"#222", color:"white", border:"1px solid #444", borderRadius:"9px", padding:"10px"}} />
+                <button onClick={addCustom} style={{marginTop:"9px", background:"#102018", color:"#00ff88", border:"1px solid #00ff88", borderRadius:"18px", padding:"7px 12px", fontSize:"11px", fontWeight:"900"}}>+ Custom</button>
+              </>
+            ) : (
+              <>
+                {field.text && (
+                  <input key={field.key} type="text" maxLength={30} value={typeof saved.value==="string"?saved.value:""} placeholder="Type your value (max 30 characters)" onChange={e=>updatePersonalField(field.key,field,e.target.value.slice(0,30))} onBlur={e=>updatePersonalField(field.key,field,e.target.value.trim().slice(0,30))} style={{width:"100%", boxSizing:"border-box", marginTop:"9px", marginBottom:"8px", background:"#222", color:"white", border:"1px solid #444", borderRadius:"9px", padding:"10px"}} />
+                )}
+                {field.options && (
+                  <div style={{display:"flex", flexWrap:"wrap", gap:"6px", marginTop:"9px"}}>
+                    {field.options.map((option:string)=><button key={option} onClick={()=>pickValue(option)} style={{background:selected.includes(option)?"#D4AF37":"#222", color:selected.includes(option)?"black":"white", border:"1px solid #555", borderRadius:"18px", padding:"7px 10px", fontSize:"11px", fontWeight:"900"}}>{option}</button>)}
+                  </div>
+                )}
+                <button onClick={addCustom} style={{marginTop:"9px", background:"#102018", color:"#00ff88", border:"1px solid #00ff88", borderRadius:"18px", padding:"7px 12px", fontSize:"11px", fontWeight:"900"}}>+ Custom</button>
+              </>
+            )}
+          </div>
+        );
+      })}
+      <div style={{color:"#777", fontSize:"10px", textAlign:"center", padding:"4px 0 2px"}}>Changes save automatically. Friends & Family details stay private to other viewers until an approved access system is connected.</div>
+    </div>
+  </div>
+)}
 {showNotes && <WorthNotepad myUserId={myId} onClose={() => setShowNotes(false)} />}
   {/* ===== ADDRESS BOOK - SAVED | RECENT - STEP 1 BOTTOM ===== */}
 {showAddressBook && (
