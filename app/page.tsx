@@ -5786,10 +5786,10 @@ window.location.reload();
               <div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"8px", marginBottom:"0px", background:"#0a1a0f"}}>
   
   <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px"}}>
-        <button onClick={()=>setPersonalPage("me")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>👤 <span style={{color:"#00ff88"}}>About My</span> $elf</button>
-    <button onClick={()=>setPersonalPage("health")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>❤️ <span style={{color:"#00ff88"}}>About My</span> Health</button>
-    <button onClick={()=>setPersonalPage("sizes")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>📏 <span style={{color:"#00ff88"}}>About My</span> $izes</button>
-    <button onClick={()=>setPersonalPage("dates")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>📅 <span style={{color:"#00ff88"}}>About My</span> Dates</button>
+        <button onClick={()=>setPersonalPage("me")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>👤 <span style={{color:"#00ff88"}}>My</span> $elf</button>
+    <button onClick={()=>setPersonalPage("health")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>❤️ <span style={{color:"#00ff88"}}>My</span> Health</button>
+    <button onClick={()=>setPersonalPage("sizes")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>📏 <span style={{color:"#00ff88"}}>My</span> $izes</button>
+    <button onClick={()=>setPersonalPage("dates")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>📅 <span style={{color:"#00ff88"}}>My</span> Dates</button>
   </div>
 </div>
             </div>
