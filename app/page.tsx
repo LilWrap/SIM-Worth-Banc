@@ -1450,7 +1450,8 @@ const chatImageRef = useRef<HTMLInputElement>(null);
 const [activeProductId, setActiveProductId] = useState<string | null>(null);
 const [showWorthBox, setShowWorthBox] = useState(false);
 const [showAboutBox, setShowAboutBox] = useState(false);
-const [personalPage, setPersonalPage] = useState<string | null>(null); 
+const [personalPage, setPersonalPage] = useState<string | null>(null);
+const [personalInfo, setPersonalInfo] = useState<any>({});
 const [showPublicAbout, setShowPublicAbout] = useState(false);
 const [hideWorth, setHideWorth] = useState(false);
 const [bio, setBio] = useState("Im Totally Worthed!");
@@ -2190,7 +2191,16 @@ const syncProfile = async (em:string, worth:number, av:string, pin?:string, auth
         await supabase.from("profiles").insert({ handle: handle, display_name: em.split("@")[0], avatar_url: av, net_worth: worth, email: em, bio: bio, about: about, pay_method: payMethod, pay_handle: payHandle, pay_link: payLink, location: fullAddr, latitude: userLat ? parseFloat(userLat) : null, longitude: userLng ? parseFloat(userLng) : null, profile_status: profileStatus, failed_attempts: 0, user_id: myAuthId });  
   }
 };
-
+const loadPersonalInfo = async ()=>{
+  if(!email) return;
+  const { data } = await supabase.from("personal_info").select("data").eq("email", email).maybeSingle();
+  if(data?.data) setPersonalInfo(data.data);
+};
+const savePersonalInfo = async (next:any)=>{
+  setPersonalInfo(next);
+  const { error } = await supabase.from("personal_info").upsert({ email, data: next, updated_at: new Date().toISOString() });
+  if(error) showSafeError("Personal info save failed", error);
+};
 const saveBio = async ()=>{
   const fullAddr = streetAddress && suburb ? `${streetAddress}, ${suburb}, ${city}` : userLocation;
   const handle = "@" + email.split("@")[0].toLowerCase().trim();
