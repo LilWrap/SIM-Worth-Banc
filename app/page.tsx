@@ -5779,17 +5779,17 @@ window.location.reload();
         <div style={{position:"absolute", top:"100%", left:"0px", right:"0px", zIndex:60, maxHeight:"40dvh", overflowY:"auto", boxShadow:"0 10px 30px rgba(0,0,0,0.9)", background:"black", border:"1px solid #D4AF37", borderRadius:"12px", padding:"10px"}}>
           <div style={{color:"#D4AF37", fontWeight:"bold", fontSize:"12px"}}>ABOUT ME</div>
           {editingBio ? (
-            <div style={{marginTop:"10px"}}>
+            <div style={{marginTop:"6px"}}>
               <input value={bio} onChange={e=>setBio(e.target.value)} placeholder="Bio" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
               
-              <div style={{marginBottom:"12px"}}><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px", marginBottom:"6px"}}>🏷️ MY SKILLS - comma separated</div><input value={skillsInput} onChange={e=>{ setSkillsInput(e.target.value); setSkills(e.target.value.split(",").map(s=>s.trim()).filter(Boolean)); }} placeholder="e.g. Barber, CEO, DJ, Builder" style={{width:"100%", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/></div>
-              <div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"12px", marginBottom:"12px", background:"#0a1a0f"}}>
-  <div style={{color:"#00ff88", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🔒 PERSONAL INFO</div>
+              <div style={{marginBottom:"8px"}}><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px", marginBottom:"4px"}}>MY $KILL$</div><input value={skillsInput} onChange={e=>{ setSkillsInput(e.target.value); setSkills(e.target.value.split(",").map(s=>s.trim()).filter(Boolean)); }} placeholder="e.g. Barber, CEO, DJ, Builder" style={{width:"100%", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/></div>
+              <div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"8px", marginBottom:"0px", background:"#0a1a0f"}}>
+  
   <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px"}}>
-    <button onClick={()=>setPersonalPage("me")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>👤 ME</button>
-    <button onClick={()=>setPersonalPage("health")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>❤️ HEALTH</button>
-    <button onClick={()=>setPersonalPage("sizes")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>📏 SIZES</button>
-    <button onClick={()=>setPersonalPage("dates")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>📅 DATES</button>
+        <button onClick={()=>setPersonalPage("me")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>👤 <span style={{color:"#00ff88"}}>About My</span> $elf</button>
+    <button onClick={()=>setPersonalPage("health")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>❤️ <span style={{color:"#00ff88"}}>About My</span> Health</button>
+    <button onClick={()=>setPersonalPage("sizes")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>📏 <span style={{color:"#00ff88"}}>About My</span> $izes</button>
+    <button onClick={()=>setPersonalPage("dates")} style={{background:"#111", color:"white", padding:"9px 4px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>📅 <span style={{color:"#00ff88"}}>About My</span> Dates</button>
   </div>
 </div>
             </div>
