@@ -140,6 +140,7 @@ function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
   const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState<string|null>(null);
   const recognitionRef = useRef<any>(null);
   const baseRef = useRef("");
   const safeNotes = Array.isArray(notes) ? notes : [];
