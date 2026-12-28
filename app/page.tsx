@@ -1450,6 +1450,7 @@ const chatImageRef = useRef<HTMLInputElement>(null);
 const [activeProductId, setActiveProductId] = useState<string | null>(null);
 const [showWorthBox, setShowWorthBox] = useState(false);
 const [showAboutBox, setShowAboutBox] = useState(false);
+const [personalPage, setPersonalPage] = useState<string | null>(null); 
 const [showPublicAbout, setShowPublicAbout] = useState(false);
 const [hideWorth, setHideWorth] = useState(false);
 const [bio, setBio] = useState("Im Totally Worthed!");
@@ -5652,16 +5653,17 @@ window.location.reload();
           {editingBio ? (
             <div style={{marginTop:"10px"}}>
               <input value={bio} onChange={e=>setBio(e.target.value)} placeholder="Bio" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"8px"}}/>
-              <input value={about} onChange={e=>setAbout(e.target.value)} placeholder="About" style={{width:"100%", background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"8px", marginBottom:"12px"}}/>
+              
               <div style={{marginBottom:"12px"}}><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px", marginBottom:"6px"}}>🏷️ MY SKILLS - comma separated</div><input value={skillsInput} onChange={e=>{ setSkillsInput(e.target.value); setSkills(e.target.value.split(",").map(s=>s.trim()).filter(Boolean)); }} placeholder="e.g. Barber, CEO, DJ, Builder" style={{width:"100%", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/></div>
               <div style={{border:"2px solid #00ff88", borderRadius:"12px", padding:"12px", marginBottom:"12px", background:"#0a1a0f"}}>
-                <div style={{color:"#00ff88", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>PROFILE $TATU$</div>
-                <div style={{display:"flex", gap:"6px", flexWrap:"wrap"}}>
-                  <button onClick={()=>setProfileStatus("free")} style={{background: profileStatus==="free" ? "#00ff88" : "#111", color: profileStatus==="free" ? "black" : "white", padding:"8px 12px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"11px"}}>✅ FREE!</button>
-                  <button onClick={()=>setProfileStatus("searching")} style={{background: profileStatus==="searching" ? "#ff4444" : "#111", color: "white", padding:"8px 12px", borderRadius:"10px", border:"1px solid #ff4444", fontWeight:"900", fontSize:"11px"}}>❤️ $earching</button>
-                  <button onClick={()=>setProfileStatus("taken")} style={{background: profileStatus==="taken" ? "#555" : "#111", color: "white", padding:"8px 12px", borderRadius:"10px", border:"1px solid #555", fontWeight:"900", fontSize:"11px"}}>💍 Taken</button>
-                </div>
-              </div>
+  <div style={{color:"#00ff88", fontWeight:"900", fontSize:"13px", marginBottom:"10px"}}>🔒 PERSONAL INFO</div>
+  <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px"}}>
+    <button onClick={()=>setPersonalPage("me")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>👤 ME</button>
+    <button onClick={()=>setPersonalPage("health")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>❤️ HEALTH</button>
+    <button onClick={()=>setPersonalPage("sizes")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>📏 SIZES</button>
+    <button onClick={()=>setPersonalPage("dates")} style={{background:"#111", color:"white", padding:"12px 8px", borderRadius:"10px", border:"1px solid #00ff88", fontWeight:"900", fontSize:"12px"}}>📅 DATES</button>
+  </div>
+</div>
             </div>
           ) : (
             <div>
