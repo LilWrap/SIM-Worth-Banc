@@ -1718,6 +1718,116 @@ const [offersTab, setOffersTab] = useState("received");
   const APK_DOWNLOAD_LINK = "YOUR_APK_LINK_HERE"; // <-- PASTE YOUR APK LINK HERE LATER, e.g. https://drive.google.com/...
   const [inviteSelected, setInviteSelected] = useState<string[]>([]);
   const [showInvite, setShowInvite] = useState(false);
+  // ===== EYE$ / EAR$ REALTIME WEBRTC ROOMS =====
+  type AVMember = { handle:string; stream:MediaStream; isMe?:boolean; speaking?:boolean };
+  const [avMode,setAvMode] = useState<"eyes"|"ears"|null>(null);
+  const [avRoomId,setAvRoomId] = useState("");
+  const [avMembers,setAvMembers] = useState<AVMember[]>([]);
+  const [avStatus,setAvStatus] = useState("idle");
+  const [avInvite,setAvInvite] = useState<any>(null);
+  const [avInviteSearch,setAvInviteSearch] = useState("");
+  const [avShowAdd,setAvShowAdd] = useState(false);
+  const [avCctv,setAvCctv] = useState(false);
+  const [avSpeakerMic,setAvSpeakerMic] = useState(false);
+  const [avMuted,setAvMuted] = useState(false);
+  const [avCameraFacing,setAvCameraFacing] = useState<"user"|"environment">("user");
+  const avChannelRef = useRef<any>(null);
+  const avInviteChannelRef = useRef<any>(null);
+  const avPeersRef = useRef<Record<string,RTCPeerConnection>>({});
+  const avPendingIceRef = useRef<Record<string,RTCIceCandidateInit[]>>({});
+  const avLocalStreamRef = useRef<MediaStream|null>(null);
+  const avRoomMembersRef = useRef<string[]>([]);
+  const avModeRef = useRef<"eyes"|"ears"|null>(null);
+  const avRoomIdRef = useRef("");
+  const avWakeLockRef = useRef<any>(null);
+  const avAudioContextRef = useRef<AudioContext|null>(null);
+  const avHostHandleRef = useRef("");
+  const avCctvRef = useRef(false);
+  const avAnalyserTimersRef = useRef<any[]>([]);
+  const avSendRef = useRef<(payload:any)=>void>(()=>{});
+  const avClosePeer = (handle:string)=>{ const pc=avPeersRef.current[handle]; if(pc){try{pc.onicecandidate=null;pc.ontrack=null;pc.close();}catch{} delete avPeersRef.current[handle];} };
+  const avCleanup = async (broadcast=true)=>{
+    if(broadcast && avChannelRef.current){try{avChannelRef.current.send({type:"broadcast",event:"signal",payload:{type:"leave",handle:myHandle}});}catch{}}
+    Object.keys(avPeersRef.current).forEach(avClosePeer);
+    if(avLocalStreamRef.current){avLocalStreamRef.current.getTracks().forEach(t=>{try{t.stop();}catch{}});avLocalStreamRef.current=null;}
+    if(avChannelRef.current){try{await supabase.removeChannel(avChannelRef.current);}catch{} avChannelRef.current=null;}
+    if(avWakeLockRef.current){try{await avWakeLockRef.current.release();}catch{} avWakeLockRef.current=null;}
+    if(avAudioContextRef.current){try{await avAudioContextRef.current.close();}catch{} avAudioContextRef.current=null;}
+    avAnalyserTimersRef.current.forEach(t=>clearInterval(t));avAnalyserTimersRef.current=[];
+    avRoomMembersRef.current=[];avRoomIdRef.current="";avModeRef.current=null;avPendingIceRef.current={};
+    setAvMembers([]);setAvMode(null);setAvRoomId("");setAvStatus("idle");setAvCctv(false);avCctvRef.current=false;setAvSpeakerMic(false);setAvMuted(false);setAvShowAdd(false);
+  };
+  const avFlushIce = async(handle:string,pc:RTCPeerConnection)=>{const queued=avPendingIceRef.current[handle]||[];delete avPendingIceRef.current[handle];for(const candidate of queued){try{await pc.addIceCandidate(new RTCIceCandidate(candidate));}catch(e){console.warn("Queued ICE",e);}}};
+  const avCreatePeer = (handle:string, channel:any, stream:MediaStream)=>{
+    if(!handle || handle===myHandle || avPeersRef.current[handle]) return avPeersRef.current[handle];
+    const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]});
+    avPeersRef.current[handle]=pc;
+    stream.getTracks().forEach(track=>pc.addTrack(track,stream));
+    pc.onicecandidate=(event)=>{if(event.candidate)channel.send({type:"broadcast",event:"signal",payload:{type:"ice",from:myHandle,to:handle,candidate:event.candidate.toJSON()}}).catch(()=>{});};
+    pc.ontrack=(event)=>{const remote=event.streams?.[0];if(remote)setAvMembers(prev=>{const next=prev.some(x=>x.handle===handle)?prev.map(x=>x.handle===handle?{...x,stream:remote}:x):[...prev,{handle,stream:remote}];return [...next].sort((a,b)=>a.handle===avHostHandleRef.current?-1:b.handle===avHostHandleRef.current?1:0);});};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setAvStatus("connected");else if(pc.connectionState==="failed"||pc.connectionState==="disconnected")setAvStatus("connecting...");};
+    return pc;
+  };
+  const avStartRoom = async (mode:"eyes"|"ears",roomId?:string,cctv=false)=>{
+    if(avModeRef.current)return;
+    if(!navigator.mediaDevices?.getUserMedia){alert("Camera/microphone access is not available in this browser. Use HTTPS and allow permissions.");return;}
+    const id=roomId||`${encodeURIComponent(myHandle)}~${Date.now()}-${Math.random().toString(36).slice(2,9)}`;
+    avHostHandleRef.current=roomId?decodeURIComponent(roomId.split("~")[0]||myHandle):myHandle;
+    try{
+      setAvStatus("connecting...");
+      const constraints:MediaStreamConstraints=mode==="eyes"?(cctv&&!!roomId?{audio:{echoCancellation:true,noiseSuppression:true}}:{video:{facingMode:avCameraFacing},audio:{echoCancellation:true,noiseSuppression:true}}):{audio:{echoCancellation:true,noiseSuppression:true}};
+      const stream=await navigator.mediaDevices.getUserMedia(constraints);
+      avLocalStreamRef.current=stream;avModeRef.current=mode;avRoomIdRef.current=id;avCctvRef.current=cctv;setAvMode(mode);setAvRoomId(id);setAvCctv(cctv);setAvMembers([{handle:myHandle,stream,isMe:true}]);
+      if(cctv && "wakeLock" in navigator){try{avWakeLockRef.current=await (navigator as any).wakeLock.request("screen");}catch{}}
+      const channel=supabase.channel(`${mode}-${id}`,{config:{broadcast:{self:false},presence:{key:myHandle}}});avChannelRef.current=channel;
+      channel.on("broadcast",{event:"signal"},async({payload}:any)=>{
+        if(!payload)return;
+        if(payload.type==="join" && payload.handle!==myHandle){
+          const roster=Array.from(new Set([...avRoomMembersRef.current,payload.handle]));
+          if(roster.length>(avCctvRef.current?2:6)){channel.send({type:"broadcast",event:"signal",payload:{type:"full",to:payload.handle}}).catch(()=>{});return;}
+          avRoomMembersRef.current=roster;
+          const pc=avCreatePeer(payload.handle,channel,stream);if(!pc)return;
+          try{const offer=await pc.createOffer();await pc.setLocalDescription(offer);await channel.send({type:"broadcast",event:"signal",payload:{type:"offer",from:myHandle,to:payload.handle,sdp:pc.localDescription}});}catch(e){console.warn("WebRTC offer",e);}
+        }else if(payload.type==="offer"&&payload.to===myHandle){
+          const pc=avCreatePeer(payload.from,channel,stream);if(!pc)return;
+          try{await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));await avFlushIce(payload.from,pc);const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await channel.send({type:"broadcast",event:"signal",payload:{type:"answer",from:myHandle,to:payload.from,sdp:pc.localDescription}});}catch(e){console.warn("WebRTC answer",e);}
+        }else if(payload.type==="answer"&&payload.to===myHandle){const pc=avPeersRef.current[payload.from];if(pc)try{await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));await avFlushIce(payload.from,pc);}catch(e){console.warn("WebRTC set answer",e);}}
+        else if(payload.type==="ice"&&payload.to===myHandle&&payload.candidate){const pc=avPeersRef.current[payload.from];if(pc?.remoteDescription)try{await pc.addIceCandidate(new RTCIceCandidate(payload.candidate));}catch(e){console.warn("WebRTC ICE",e);}else{avPendingIceRef.current[payload.from]=[...(avPendingIceRef.current[payload.from]||[]),payload.candidate];}}
+        else if(payload.type==="leave"&&payload.handle){avClosePeer(payload.handle);avRoomMembersRef.current=avRoomMembersRef.current.filter(h=>h!==payload.handle);setAvMembers(prev=>prev.filter(x=>x.handle!==payload.handle));}
+        else if(payload.type==="full"&&payload.to===myHandle){alert("This room already has 6 members.");void avCleanup(false);}
+      });
+      channel.subscribe(async(status:string)=>{if(status==="SUBSCRIBED"){
+        const pres=channel.presenceState?.()||{};const existing=Object.keys(pres).filter(h=>h!==myHandle);
+        if(existing.length>=(avCctvRef.current?2:6)){alert(cctv?"This CCTV room already has 2 members.":"This room already has 6 members.");void avCleanup(false);return;}
+        avRoomMembersRef.current=[myHandle,...existing];
+        await channel.track({handle:myHandle,joined_at:Date.now()});
+        await channel.send({type:"broadcast",event:"signal",payload:{type:"join",handle:myHandle}});
+        setAvStatus("connecting...");
+      }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")setAvStatus("connecting...");});
+    }catch(e:any){console.error("EYE$/EAR$ media start failed",e);alert(e?.name==="NotAllowedError"?"Camera/microphone permission denied. Allow access in browser settings and try again.":"Could not start camera/microphone: "+(e?.message||"unknown error"));await avCleanup(false);}
+  };
+  const avInviteMember = async(handle:string)=>{
+    if(!avMode||!avRoomId||!handle||handle===myHandle)return;
+    try{const ch=supabase.channel(`invite-${handle}`,{config:{broadcast:{self:false}}});await ch.subscribe(async(status:string)=>{if(status==="SUBSCRIBED"){await ch.send({type:"broadcast",event:"invite",payload:{type:avMode+"-invite",from:myHandle,roomId:avRoomId,cctv:avCctv}});await supabase.removeChannel(ch);}});setAvShowAdd(false);setAvInviteSearch("");}catch(e){console.error("AV invite",e);alert("Invite could not be sent.");}
+  };
+  const avEndCall = ()=>{void avCleanup(true);};
+  const avToggleMute = ()=>{const next=!avMuted;setAvMuted(next);avLocalStreamRef.current?.getAudioTracks().forEach(t=>t.enabled=!next);};
+  const avFlipCamera = async()=>{if(!avLocalStreamRef.current||avMode!=="eyes")return;const next=avCameraFacing==="user"?"environment":"user";try{const fresh=await navigator.mediaDevices.getUserMedia({video:{facingMode:next}});const track=fresh.getVideoTracks()[0];const old=avLocalStreamRef.current.getVideoTracks()[0];Object.values(avPeersRef.current).forEach(pc=>{const sender=pc.getSenders().find(x=>x.track?.kind==="video");if(sender)void sender.replaceTrack(track);});if(old){avLocalStreamRef.current.removeTrack(old);old.stop();}avLocalStreamRef.current.addTrack(track);fresh.getAudioTracks().forEach(t=>t.stop());setAvCameraFacing(next);setAvMembers(prev=>prev.map(x=>x.isMe?{...x,stream:avLocalStreamRef.current!}:x));}catch(e){console.warn("Camera flip",e);}};
+  useEffect(()=>{
+    if(!loggedIn||!myHandle||myHandle==="@")return;
+    const ch=supabase.channel(`invite-${myHandle}`,{config:{broadcast:{self:false}}});avInviteChannelRef.current=ch;
+    ch.on("broadcast",{event:"invite"},({payload}:any)=>{if(payload?.from&&payload?.roomId&&(payload.type==="eyes-invite"||payload.type==="ears-invite"))setAvInvite(payload);});
+    ch.subscribe();return()=>{if(avInviteChannelRef.current){supabase.removeChannel(avInviteChannelRef.current);avInviteChannelRef.current=null;}};
+  },[loggedIn,myHandle]);
+  useEffect(()=>{
+    if(avMode!=="ears"||!avMembers.length)return;
+    let ctx:AudioContext|null=null;const timers:any[]=[];
+    try{ctx=new AudioContext();avMembers.filter(m=>!m.isMe).forEach(m=>{try{const source=ctx!.createMediaStreamSource(m.stream);const analyser=ctx!.createAnalyser();analyser.fftSize=256;source.connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);const timer=setInterval(()=>{analyser.getByteFrequencyData(data);const avg=data.reduce((a,b)=>a+b,0)/Math.max(1,data.length);setAvMembers(prev=>prev.map(x=>x.handle===m.handle?{...x,speaking:avg>12}:x));},180);timers.push(timer);}catch{}});}catch{}
+    return()=>{timers.forEach(t=>clearInterval(t));if(ctx)void ctx.close().catch(()=>{});};
+  },[avMode,avMembers.map(m=>m.handle+":"+m.stream.id).join("|")]);
+  useEffect(()=>()=>{void avCleanup(false);},[]);
+  const avCandidates=profiles.filter((p:any)=>p.handle&&p.handle!==myHandle&&String(p.handle).toLowerCase().includes(avInviteSearch.toLowerCase())).slice(0,30);
+  const avPlayOwnAudio = (el:any)=>{if(el&&avSpeakerMic&&avLocalStreamRef.current){el.srcObject=avLocalStreamRef.current;el.muted=false;const audioEl=el as any;if(typeof audioEl.setSinkId==="function"){void audioEl.setSinkId("default").catch(()=>{});}void el.play().catch(()=>{});}else if(el){el.pause?.();el.srcObject=null;}};
   const toggleInvitePick = (h:string) => setInviteSelected((prev:any)=> prev.includes(h) ? prev.filter((x:any)=>x!==h) : [...prev, h]);
   const getInviteText = () => `Yo Fam! 🔥 Join me on $IM Worth! — buy, sell & chat, no data needed!\n\nDownload the app here:\n${APK_DOWNLOAD_LINK}\n\nMy handle: ${myHandle} — follow me when you're in! 🤑`;
   const sendWhatsAppInvites = () => {
@@ -4967,10 +5077,9 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 
 {view==="offers" && (
 <div>
-<div style={{padding:"15px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px"}}>
-<div onClick={()=>setView("profile")} style={{cursor:"pointer", fontSize:"20px"}}>←</div>
-<div style={{flex:1}}><h2 style={{color:"#D4AF37", margin:0, fontSize:"18px"}}>Chat offline via ᛒluetooth!</h2><div style={{color:"#888", fontSize:"11px"}}>{conversations.length} chats • {myOffersCount} offers received • Live</div></div>
-<div onClick={loadFeed} style={{background:"#D4AF37", padding:"6px 12px", borderRadius:"20px", fontSize:"11px", color:"black", fontWeight:"900", cursor:"pointer"}}>↻ Refresh</div>
+<div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
+<button onClick={()=>void avStartRoom("eyes")} style={{flex:1,padding:"12px",borderRadius:"12px",background:"black",color:"#D4AF37",fontWeight:"900",border:"1px solid #D4AF37"}}>👁️ EYE$</button>
+<button onClick={()=>void avStartRoom("ears")} style={{flex:1,padding:"12px",borderRadius:"12px",background:"black",color:"#00ff88",fontWeight:"900",border:"1px solid #00ff88"}}>👂 EAR$</button>
 </div>
       {/* ===== No.2 - BT TOGGLE + WHATSAPP INVITE - $IM TAB ONLY, NOT SHOP ===== */}
       <div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
@@ -7446,6 +7555,12 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     </div>
   </div>
 )}
+{avInvite && <div style={{position:"fixed",inset:0,zIndex:100000,background:"#000b",display:"flex",alignItems:"center",justifyContent:"center",padding:"20px"}}><div style={{width:"100%",maxWidth:"360px",background:"#111",border:"1px solid #D4AF37",borderRadius:"16px",padding:"18px",textAlign:"center"}}><div style={{fontSize:"20px",fontWeight:"900",color:avInvite.type==="eyes-invite"?"#D4AF37":"#00ff88"}}>{avInvite.type==="eyes-invite"?"👁️":"👂"} @{String(avInvite.from).replace(/^@/,"")} invites you to {avInvite.type==="eyes-invite"?"EYE$":"EAR$"}</div><div style={{display:"flex",gap:"10px",marginTop:"16px"}}><button onClick={()=>{const inv=avInvite;setAvInvite(null);void avStartRoom(inv.type==="eyes-invite"?"eyes":"ears",inv.roomId,!!inv.cctv);}} style={{flex:1,padding:"12px",background:"#00ff88",color:"black",border:0,borderRadius:"10px",fontWeight:"900"}}>Accept</button><button onClick={()=>setAvInvite(null)} style={{flex:1,padding:"12px",background:"#222",color:"white",border:"1px solid #555",borderRadius:"10px",fontWeight:"900"}}>Decline</button></div></div></div>}
+{avMode && <div style={{position:"fixed",inset:0,zIndex:99990,background:"#050505",color:"white",display:"flex",flexDirection:"column",padding:"10px"}}>
+<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"6px 2px 10px"}}><div style={{color:avMode==="eyes"?"#D4AF37":"#00ff88",fontWeight:"900"}}>{avMode==="eyes"?"👁️ EYE$":"👂 EAR$"} · {avMembers.length}/6 <span style={{color:"#999",fontSize:"11px"}}> {avStatus}</span></div><button onClick={()=>setAvShowAdd(v=>!v)} style={{background:"#171717",color:"#D4AF37",border:"1px solid #D4AF37",borderRadius:"20px",padding:"8px 13px",fontWeight:"900"}}>＋ Add</button></div>
+{avShowAdd&&<div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"10px",marginBottom:"8px"}}><input value={avInviteSearch} onChange={e=>setAvInviteSearch(e.target.value)} placeholder="Search @handle" style={{width:"100%",background:"#050505",color:"white",border:"1px solid #555",padding:"10px",borderRadius:"8px"}}/>{avCandidates.map((p:any)=><button key={p.handle} onClick={()=>void avInviteMember(p.handle)} style={{display:"block",width:"100%",textAlign:"left",background:"#1a1a1a",color:"white",border:"1px solid #333",padding:"10px",marginTop:"5px",borderRadius:"8px"}}>{p.handle}</button>)}</div>}
+{avMode==="eyes" ? <div style={{flex:1,minHeight:0,display:"grid",gridTemplateColumns:avCctv?"1fr":avMembers.length===1?"1fr":avMembers.length===2?"1fr": "repeat(2,minmax(0,1fr))",gridTemplateRows:avCctv?"1fr":avMembers.length===1?"1fr":avMembers.length<=4?"repeat(2,minmax(0,1fr))":"repeat(3,minmax(0,1fr))",gap:"6px"}}>{(avCctv?avMembers.filter((m:any)=>m.stream.getVideoTracks().length>0):avMembers).map((m:any,i:number)=><div key={m.handle} style={{position:"relative",overflow:"hidden",borderRadius:"12px",border:"1px solid #333",gridColumn:avCctv?"1 / -1":avMembers.length===3&&i===0?"1 / -1":undefined,background:"#151515"}}><video autoPlay playsInline muted={!!m.isMe} ref={(el)=>{if(el&&el.srcObject!==m.stream)el.srcObject=m.stream;}} style={{width:"100%",height:"100%",objectFit:"cover"}}/><div style={{position:"absolute",left:8,bottom:8,background:"#0009",padding:"4px 8px",borderRadius:"10px",fontWeight:"900",fontSize:"11px"}}>{m.handle}{i===0?" · HOST":""}</div></div>)}</div> : <div style={{flex:1,minHeight:0,display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",alignContent:"center",gap:"14px",overflowY:"auto"}}>{avMembers.map((m:any)=><div key={m.handle} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:"8px"}}><div style={{width:"min(26vw,110px)",height:"min(26vw,110px)",borderRadius:"100%",background:"#1b1b1b",border:"3px solid #00ff88",boxShadow:m.speaking?"0 0 24px #00ff88":"0 0 8px #00ff8844",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"34px"}}>👤</div><div style={{fontWeight:"900",fontSize:"12px"}}>{m.handle}</div><audio autoPlay playsInline muted={!!m.isMe} ref={(el)=>{if(el&&el.srcObject!==m.stream)el.srcObject=m.stream;}}/></div>)}</div>}
+<div style={{display:"flex",gap:"7px",justifyContent:"center",flexWrap:"wrap",padding:"10px 0 4px"}}><button onClick={avToggleMute} style={{background:avMuted?"#633":"#222",color:"white",border:"1px solid #555",borderRadius:"20px",padding:"10px 13px",fontWeight:"900"}}>{avMuted?"🔇 Unmute":"🎙️ Mute"}</button>{avMode==="eyes"&&<><button onClick={()=>void avFlipCamera()} style={{background:"#222",color:"white",border:"1px solid #555",borderRadius:"20px",padding:"10px 13px",fontWeight:"900"}}>🔄 Flip</button><button onClick={()=>setAvCctv(v=>{avCctvRef.current=!v;return !v;})} style={{background:avCctv?"#D4AF37":"#222",color:avCctv?"black":"white",border:"1px solid #D4AF37",borderRadius:"20px",padding:"10px 13px",fontWeight:"900"}}>📹 CCTV {avCctv?"ON":"OFF"}</button></>}{avMode==="ears"&&<button onClick={()=>setAvSpeakerMic(v=>!v)} style={{background:avSpeakerMic?"#00ff88":"#222",color:avSpeakerMic?"black":"white",border:"1px solid #00ff88",borderRadius:"20px",padding:"10px 13px",fontWeight:"900"}}>🔊 Speaker Mic {avSpeakerMic?"ON":"OFF"}</button>}<button onClick={avEndCall} style={{background:"#b00020",color:"white",border:"1px solid #ff5555",borderRadius:"20px",padding:"10px 18px",fontWeight:"900"}}>END</button></div>{avSpeakerMic&&<audio autoPlay ref={avPlayOwnAudio}/>}<div style={{color:"#777",fontSize:"10px",textAlign:"center"}}>WebRTC over Wi-Fi/internet · Some networks may need TURN for reliable connection.</div>{avSpeakerMic&&<div style={{color:"#ffcc66",fontSize:"10px",textAlign:"center"}}>Speaker Mic plays your microphone through the selected system output; keep volume low to prevent echo/feedback.</div>}</div>}
 {showNotes && <WorthNotepad myUserId={myId} onClose={() => setShowNotes(false)} />}
   {/* ===== ADDRESS BOOK - SAVED | RECENT - STEP 1 BOTTOM ===== */}
 {showAddressBook && (
