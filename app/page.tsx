@@ -7331,22 +7331,22 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>
 )}
 {showCalculator && (
-<div style={{position:"fixed", inset:0, background:"#111", zIndex:10001, display:"flex", flexDirection:"column", width:"100vw", height:"100dvh", padding:"0"}}>
-<div style={{background:"#111", border:"none", borderRadius:"0", padding:"16px", width:"100%", height:"100%", flex:1, display:"flex", flexDirection:"column"}}>
-<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}>
+<div style={{position:"fixed", inset:0, width:"100vw", height:"100dvh", boxSizing:"border-box", padding:"12px", paddingBottom:"calc(12px + env(safe-area-inset-bottom))", background:"#111", zIndex:10001, display:"flex", flexDirection:"column", gap:"10px", overflow:"hidden"}}>
+<div style={{background:"#111", border:"none", borderRadius:"0", width:"100%", minHeight:0, flex:1, boxSizing:"border-box", display:"flex", flexDirection:"column", gap:"10px", overflow:"hidden"}}>
+<div style={{display:"flex", width:"100%", justifyContent:"space-between", alignItems:"center", gap:"8px", flexShrink:0}}>
 <div style={{fontWeight:"900", color:"#D4AF37", fontSize:"12px"}}>$1M Count • ${zarRate} • {["cm","mm","in","ft"][cmCycle]}</div>
-<div onClick={()=>{setShowCalculator(false); setConvertedZAR(""); setCmCycle(0);}} style={{cursor:"pointer", color:"white", fontSize:"22px", fontWeight:"900"}}>❌</div>
+<div onClick={()=>{setShowCalculator(false); setConvertedZAR(""); setCmCycle(0);}} style={{cursor:"pointer", color:"white", fontSize:"22px", fontWeight:"900", flexShrink:0, padding:"4px 2px"}}>❌</div>
 </div>
 
-<div style={{background:"black", color:"#D4AF37", padding:"12px", borderRadius:"10px", textAlign:"right", fontSize:"28px", fontWeight:"900", marginBottom:"4px", minHeight:"48px", wordBreak:"break-all", border:"1px solid #222"}}>{calcDisplay}</div>
+<div style={{background:"black", color:"#D4AF37", width:"100%", boxSizing:"border-box", flexShrink:0, padding:"12px 16px 12px 12px", borderRadius:"10px", textAlign:"right", fontSize:"28px", fontWeight:"900", minHeight:"90px", display:"flex", alignItems:"center", justifyContent:"flex-end", overflow:"hidden", overflowWrap:"anywhere", border:"1px solid #222"}}>{calcDisplay}</div>
 
 {convertedZAR && (
-  <div style={{background:"#0a2a0a", color:"#00ff88", padding:"8px 12px", borderRadius:"8px", textAlign:"right", fontSize:"12px", fontWeight:"900", marginBottom:"12px", border:"1px solid #00ff88", whiteSpace:"pre-line", lineHeight:"1.4"}}>
+  <div style={{background:"#0a2a0a", color:"#00ff88", padding:"8px 12px", borderRadius:"8px", textAlign:"right", fontSize:"12px", fontWeight:"900", flexShrink:0, border:"1px solid #00ff88", whiteSpace:"pre-line", overflowWrap:"anywhere", lineHeight:"1.4"}}>
     {convertedZAR}
   </div>
 )}
 
-<div style={{display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:"8px"}}>
+<div style={{display:"grid", gridTemplateColumns:"repeat(4, minmax(0, 1fr))", gridTemplateRows:"auto repeat(5, minmax(0, 1fr))", gap:"8px", width:"100%", flex:1, minHeight:0, minWidth:0}}>
 {[
   {l:["cm→mm","mm→in","in→ft","ft→cm"][cmCycle], c:"#1a1a3a", v:"CM", t:"cycle"},
   {l:"lb→kg", c:"#1a1a3a", v:"LB"},
@@ -7420,14 +7420,13 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     background:b.c, color: b.c==="#D4AF37" || b.c==="#00c875" ? "black" : "white", 
     border: b.c==="#1a1a3a" ? "1px solid #5555ff" : "1px solid #333", 
     padding: b.v==="CM"||b.v==="LB"||b.v==="KGCUP"||b.v==="GTSP" ? "10px 0" : "14px 0", 
-    borderRadius:"10px", fontWeight:"900", 
-    fontSize: b.v==="CM" ? "10px" : b.v==="LB"||b.v==="KGCUP"||b.v==="GTSP" ? "10px" : b.l==="$→R" ? "13px" : "18px", 
+    borderRadius:"10px", fontWeight:"900", width:"100%", height:"100%", minWidth:0, minHeight:0, boxSizing:"border-box", fontSize:"clamp(20px, 6vw, 32px)", 
     cursor:"pointer"
   }}>{b.l}</button>
   );
 })}
 </div>
-<div style={{textAlign:"center", color:"#666", fontSize:"9px", marginTop:"10px"}}>Tap cm button to cycle: cm → mm → inch → feet • ❌ to close</div>
+<div style={{textAlign:"center", color:"#666", fontSize:"9px", flexShrink:0, width:"100%", lineHeight:"1.3", paddingBottom:"2px"}}>Tap cm button to cycle: cm → mm → inch → feet • ❌ to close</div>
 </div>
 </div>
 )}
