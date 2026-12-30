@@ -7,6 +7,7 @@ workflows:
       java: 21
       groups:
         - supabase
+        - turn
     scripts:
       - name: Install dependencies
         script: |
@@ -35,7 +36,7 @@ workflows:
         script: |
           # FIXED: Pin ALL to Capacitor 7 + install ALL plugins
           npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
-          npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@7 @capacitor/geolocation@7 @capacitor/app-launcher@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/clipboard@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor/splash-screen@7 @capacitor/status-bar@7
+          npm install @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@7 @capacitor/geolocation@7 @capacitor/app-launcher@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/clipboard@7 @capacitor/local-notifications@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor/splash-screen@7 @capacitor/status-bar@7
 
           if [ ! -f android/gradlew ]; then
             rm -rf android
