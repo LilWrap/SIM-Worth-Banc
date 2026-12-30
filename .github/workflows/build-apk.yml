@@ -24,18 +24,24 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_TURN_URL: ${{ secrets.NEXT_PUBLIC_TURN_URL }}
+          NEXT_PUBLIC_TURN_USERNAME: ${{ secrets.NEXT_PUBLIC_TURN_USERNAME }}
+          NEXT_PUBLIC_TURN_CREDENTIAL: ${{ secrets.NEXT_PUBLIC_TURN_CREDENTIAL }}
       - name: Build APK
         run: |
           npm install -D @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7
-          npm install @capacitor/app@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@6.1.0 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7
+          npm install @capacitor/app@7 @capacitor-community/speech-recognition@7 @capacitor-community/text-to-speech@7 @capacitor/geolocation@7 @capacitor/filesystem@7 @capacitor/haptics@7 @capacitor/network@7 @capacitor-community/bluetooth-le@7 @capacitor/local-notifications@7 @capacitor/clipboard@7 @capacitor/app-launcher@7
           test -f plugins/nearby-chat/package.json || { echo "ERROR: plugins/nearby-chat/package.json missing"; exit 1; }
           grep -Fq "play-services-nearby:19.2.0" plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat must remain on play-services-nearby:19.2.0"; exit 1; }
-          (cd plugins/nearby-chat && npm install && npx tsc -p tsconfig.json --skipLibCheck || echo "NearbyChat tsc skipped - JS fallback used") || true
+          (cd plugins/nearby-chat && npm install && npx tsc -p tsconfig.json --skipLibCheck)
           cd "$GITHUB_WORKSPACE" || cd ..
-          ls capacitor.config.json || { echo "ERROR: capacitor.config.json missing in ROOT"; exit 1; }
+          test -f capacitor.config.json || { echo "ERROR: capacitor.config.json missing in ROOT"; exit 1; }
+          test -f android/app/src/main/java/com/simworth/app/MainActivity.java || { echo "ERROR: MainActivity.java missing"; exit 1; }
+          test -f android/app/src/main/AndroidManifest.xml || { echo "ERROR: AndroidManifest.xml missing"; exit 1; }
+          test -f plugins/nearby-chat/android/build.gradle || { echo "ERROR: NearbyChat Android plugin missing"; exit 1; }
           if [ ! -f capacitor.config.json ]; then echo "ERROR: capacitor.config.json missing"; exit 1; fi
           if ! grep -q '"appId"' capacitor.config.json; then echo "ERROR: capacitor.config.json missing appId"; exit 1; fi
-          npm install ./plugins/nearby-chat || true
+          npm install ./plugins/nearby-chat
           mkdir -p /tmp/simbackup
           cp android/app/src/main/java/com/simworth/app/MainActivity.java /tmp/simbackup/MainActivity.java 2>/dev/null || true
           cp android/app/src/main/AndroidManifest.xml /tmp/simbackup/AndroidManifest.xml 2>/dev/null || true
@@ -113,6 +119,35 @@ jobs:
           ls -lh gradlew || { echo "ERROR: gradlew still missing after cap add"; exit 1; }
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+            node - <<'NODE'
+          const fs = require('fs');
+          const p = 'app/build.gradle';
+          let g = fs.readFileSync(p, 'utf8');
+          if (!g.includes('signingConfigs {')) {
+            g = g.replace(/buildTypes\s*\{/, `signingConfigs {
+              release {
+                storeFile file('release-keystore.jks')
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+              }
+            }
+            buildTypes {`);
+          }
+          if (!g.includes('signingConfig signingConfigs.release')) {
+            g = g.replace(/buildTypes\s*\{/, `buildTypes {
+              release {
+                signingConfig signingConfigs.release
+              }`);
+          }
+          fs.writeFileSync(p, g);
+          NODE
+            ANDROID_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" ANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" ANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" ./gradlew assembleRelease --stacktrace
+          else
+            echo "Release signing secrets not configured; debug APK only."
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
