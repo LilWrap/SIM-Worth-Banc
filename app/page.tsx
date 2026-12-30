@@ -5502,87 +5502,112 @@ Number(d?.quota_used_gb || 0); const total = Number(d?.quota_total_gb || 15); co
 {view==="about" && (
 <div style={{padding:"16px", background:"#0a0a0a", color:"white", lineHeight:1.6, paddingBottom:"90px"}}>
 
-{/* BACK - GOES TO WHERE YOU WERE BEFORE */}
 <button onClick={()=>goBackInApp()} style={{background:"#111", color:"white", border:"1px solid #333", padding:"8px 16px", borderRadius:"20px", fontWeight:"900", cursor:"pointer"}}>← Back</button>
 
-{/* TOP */}
 <div style={{textAlign:"center", padding:"20px 0"}}>
-<h1 style={{fontSize:"32px", margin:0, color:"#FFD700"}}>$IM WORTH</h1>
-<p style={{fontSize:"16px", margin:"6px 0", color:"#ccc"}}>"I Know My Worth". Now You Can Prove It.</p>
-<p style={{fontSize:"13px", color:"#999"}}>A bank for assets, not just cash.</p>
+  <h1 style={{fontSize:"32px", margin:0, color:"#D4AF37"}}>$IM WORTH</h1>
+  <p style={{fontSize:"16px", margin:"6px 0", color:"#ccc"}}>I Know My Worth. Now I Can Prove It.</p>
+  <p style={{fontSize:"13px", color:"#999"}}>A bank for assets, not just cash.</p>
+  <p style={{fontSize:"13px", color:"#ccc"}}>Other super apps are built around a wallet. This one is built around a person. One login, one life, one app.</p>
 </div>
 
-{/* WHAT IS IT */}
-<h2 style={{color:"#FFD700"}}>What Is $IM Worth?</h2>
-<p>Most people say "I Know My Worth" but they cannot prove it. $IM Worth lets you prove it.</p>
-<p>You post all your valuables, you put a price on them, and the app auto calculates how much you are worth. It is basically like a bank for assets instead of cash.</p>
-<p>In other banks, they decide your worth. They subtract and make you less worth. With SIM Worth, nobody is truly broke or worthless, and YOU decide your own worth.</p>
-
-<div style={{background:"#1a1a1a", border:"1px solid #FFD700", borderRadius:"12px", padding:"14px", margin:"14px 0"}}>
-<b style={{color:"#FFD700"}}>Example:</b>
-<p style={{margin:"6px 0"}}>You can have zero in a bank, but you own a $1m dollar house and a $1m dollar farm. That makes you broke in a bank, but in SIM Banc you are shown as a multi millionaire, which you really are.</p>
+<h2 style={{color:"#D4AF37"}}>What Is $IM Worth?</h2>
+<p>The Bank That Sees What Other Banks Can't. In a normal bank you can only put in paper cash. Walk in with talent, a farm, a house, followers who love you, proof of your hard work, and they tell you: Sorry, we don't take that here. You have R0. But are you really worth R0? Your money is real, it is just tied up in that house, that car, that farm, that talent.</p>
+<p>Your song is money. Your video is money. Your skill, followers, reputation, proof, time and talent are money. Everything IS worth something.</p>
+<p>In GTA you rob a bank and buy a fake house. $IM Banc does the opposite: you take a REAL house, farm and car, and you bank it. Pic + Proof + Worth Number = Real Money.</p>
+<div style={{background:"#1a1a1a", border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", margin:"14px 0"}}>
+  <b style={{color:"#D4AF37"}}>Example</b>
+  <p style={{margin:"6px 0"}}>You could have zero in a bank account while owning a $1 million house and a $1 million farm. An asset-based view records those assets instead of judging your position only by your cash balance.</p>
 </div>
+<p>Asset holders can connect, trade and explore opportunities. The platform is also intended to help people discover businesses, entrepreneurs, employment opportunities and potential buyers or sellers directly.</p>
 
-<p>So you can trade or get cash from other Asset holders on SIM Worth. It's also great for unemployment, people looking for entrepreneurs with big assets and companies to find jobs directly from the owners instead of going through assistants.</p>
+<h2 style={{color:"#D4AF37"}}>Worth Hub & Worth List</h2>
+<p>Worth Hub is where you PROOF it. For too long the world ran on trust me bro. Here you upload proof, a pic of your farm, house, work or talent, with a Worth Number. Worth Hub proves it. $IM Banc banks it.</p>
+<p>The Worth List is the Forbes List for the full package. Forbes only counts money. We count cash + support + proof + people. A creator with R50,000 and 10,000 real supporters can outrank a rich man with R1 million and nobody. Worth is a whole human being, not just a bank balance.</p>
 
-{/* ALL IN ONE */}
-<h2 style={{color:"#FFD700"}}>One App. Everything You Need.</h2>
-<ul style={{paddingLeft:"18px"}}>
-<li><b>Banking:</b> Your Worth, your assets, your value in one place.</li>
-<li><b>Dating:</b> Meet real people with real worth, not just photos.</li>
-<li><b>Buy and Sell:</b> Sell anything, from your shop to your farm.</li>
-<li><b>Offline Bluetooth Chat:</b> Chat when you have no data or wifi. No data needed with BT chat.</li>
-<li><b>SIM Maps:</b> Offline map plugin to view someone's location instantly to meet.</li>
-<li><b>Smart Calculator:</b> Not just for school. For business and kitchen. Figure out how many tea or table spoons is in a certain amount of grams.</li>
-<li><b>Notepad That Reads Back:</b> Your notepad can read back your notes offline. Good for the blind.</li>
-<li><b>Notes Never Lost:</b> Your notepad always keeps your notes safe, even if you delete the app or lose your phone.</li>
+<h2 style={{color:"#D4AF37"}}>Your Profile Is Worth — Not Just a Picture</h2>
+<p>On $IM Worth, your profile can represent you or an item you are offering. A profile picture may be a person, a fridge, a bed, a car, a house or another asset. You can show what is available and let people respond with an offer related to what you display.</p>
+<h3 style={{color:"#D4AF37"}}>FREE · $earching · Taken</h3>
+<p>These status choices can have different meanings depending on what your profile displays:</p>
+<ul style={{paddingLeft:"20px"}}>
+  <li><b>If your profile shows you:</b> FREE means you are single and open to an offer; $earching means you are looking for a relationship; Taken means you are in a relationship or married.</li>
+  <li><b>If your profile shows an item:</b> FREE means the item is being given away; $earching means you are looking for that type of item and can show what you are willing to pay; Taken means the item has been sold or is no longer available.</li>
+</ul>
+<h3 style={{color:"#D4AF37"}}>Offers, Not DMs</h3>
+<p>The idea is to make contact purposeful. People can make offers based on what you display instead of sending unwanted messages with no clear intention. Your profile can attract followers and offers around the person, service or item you have listed.</p>
+<p>Like Lobola: a man must make an offer first and prove he can provide, before he can enter your life. That is not selling yourself, that is protection. That is Worth. Facebook wants you pretty for free. $IM Worth wants you paid for your Worth.</p>
+
+<h2 style={{color:"#D4AF37"}}>EYE$ & EAR$</h2>
+<p>EYE$ is group video for up to 6 people, invite by @handle, no phone numbers, no Zoom links. The grid splits itself: 2 people top and bottom, 3 host on top, 4 in a square, 6 in a grid. Any member can invite their own friends until it is full. END only closes your window, the others stay. CCTV mode turns one phone into a camera and the other into the receiver, fullscreen both sides with talk-back, baby monitor, shop camera, bakkie camera.</p>
+<p>EAR$ is the same for voice only, 6 people, circles glow when you talk. Speaker Mic mode turns your phone into a wireless microphone: connect a Bluetooth speaker, talk in the app, your voice broadcasts through the box.</p>
+
+<h2 style={{color:"#D4AF37"}}>Your Private Personal Vault</h2>
+<p>The About Me, Health, Sizes and Dates areas let you keep personal details organised in one place. Privacy choices are available for personal information so you can control its visibility. Keep private information private and only share it with people you trust.</p>
+
+<h2 style={{color:"#D4AF37"}}>JOB$ · $KILL$ · Marketplace</h2>
+<p><b>JOB$</b> is for job opportunities and connecting people with work. <b>$KILL$</b> lets people present their education, experience, certificates, licences and skills. The Marketplace brings buyers and sellers together to list and discover items, services and opportunities.</p>
+
+<h2 style={{color:"#D4AF37"}}>GAME$ & Circles</h2>
+<p><b>GAME$</b> adds a gaming area to the app. <b>Circles</b> help people connect around their chosen relationships and communities, including friends and family. Your privacy and access settings determine what others can see.</p>
+
+<h2 style={{color:"#D4AF37"}}>Offline Tools & Storage</h2>
+<ul style={{paddingLeft:"20px"}}>
+  <li><b>Bluetooth chat:</b> Chat with nearby devices without using mobile data or Wi-Fi, where supported by the device and connection.</li>
+  <li><b>$IM Maps:</b> Map tools for finding and sharing places, including offline map support where map data is available on the device.</li>
+  <li><b>Smart Calculator:</b> A practical calculator for everyday, business and kitchen calculations, including measurement conversions.</li>
+  <li><b>Notepad with read-aloud:</b> Write notes and have them read back, including offline use where supported.</li>
+  <li><b>Persistent notes:</b> Notes are designed to remain available through the app's storage and backup setup. Keep your account and storage access secure.</li>
+  <li><b>Storage:</b> Connect and manage storage drives, including the advertised 25GB $SD option and supported connected drives.</li>
+  <li>$ideLoad: Pair once with friends, they sideload your shared files from anywhere in the world.</li>
+</ul>
+<h3 style={{color:"#D4AF37"}}>$ideLoad➡️ $end Files - Your Phone Is The Cloud</h3>
+<p>Pair once, like Bluetooth. No searching and connecting every time. Once you and your friend are paired in $ideLoad, you stay paired.</p>
+<p>Your paired friend can open your $ideLoad, see the files you shared, and pick what they want to sideload straight to their device. Music, videos, pics, documents, apps, anything you choose to share.</p>
+<p>And it works far. Not only nearby. Anywhere in the world, like online cloud storage, except there is no company server in the middle. Your files live on YOUR device. Your phone is the cloud. Your friend sideloads from you, wherever they are.</p>
+<p>You stay in control. Only paired friends can see your $ideLoad. Only the files you share. Unpair anyone, anytime, and their access is gone.</p>
+
+<h2 style={{color:"#D4AF37"}}>Account Protection — WORTH PIN</h2>
+<p>WORTH PIN adds a separate layer of protection for protected areas in the app. Even if someone can open your account or access your email, they still need the WORTH PIN for areas secured by it.</p>
+<ul style={{paddingLeft:"20px"}}>
+  <li>Individual tabs or sections can be locked separately with a PIN.</li>
+  <li>Protected areas remain locked even when someone is already inside the app.</li>
+  <li>You can sign in on another device and use the account's device controls to remove other active sessions.</li>
 </ul>
 
-{/* PROTECTION */}
-<h2 style={{color:"#FFD700"}}>Great Account Protection - WORTH PIN</h2>
-<p>Even if you lost your phone, locked in, and your email is also logged in on Chrome to reset password, you still need the WORTH PIN.</p>
-<ul style={{paddingLeft:"18px"}}>
-<li>Your tabs are lockable with PIN too.</li>
-<li>Even if someone is in your app, they cannot access what you have locked separately in the app.</li>
-<li>You can log into another device and kick all devices out that are logged into your account.</li>
+<h2 style={{color:"#D4AF37"}}>$IM Banc — Your Banc Areas</h2>
+<p>$IM Banc brings together your Worth and policy information. The Banc area includes these parts:</p>
+<ul style={{paddingLeft:"20px"}}>
+  <li><b>Policy $tatement:</b> Shows policy plan and payment information, including the total payments recorded.</li>
+  <li><b>$hop $tatement:</b> Records sold items, with each row representing a sale.</li>
+  <li><b>$IM Will:</b> Lets you select assets and nominate people to receive or manage them according to your instructions. You can add up to six people.</li>
+  <li><b>Memory Cross:</b> Listed as a planned feature.</li>
 </ul>
-
-{/* SIM BANC */}
-<h2 style={{color:"#FFD700"}}>$IM Banc - 4 Blocks Inside House</h2>
-<p>$IM Banc lives in your House. Nobody else sees it. Customers only see your Shop list.</p>
-<p><b>1. Policy $tatement</b> - Gold / $ilver / Brons • Total payments add to Worth • Cannot delete / edit</p>
-<p><b>2. $hop $tatement</b> - 1 row = 1 SOLD item • Delete whole row only</p>
-<p><b>3. $IM Will</b> - Pick asset → Pick handle → Last message • Stays even if Policy lapses • Up to 6 people</p>
-<p><b>4. Memory Cross ✝️</b> - Coming soon</p>
-<div style={{background:"#1a1a1a", borderRadius:"12px", padding:"14px"}}>
-<p style={{margin:0}}><b style={{color:"#FFD700"}}>GOLD PLAN:</b> R600 once to unlock R10k cover, then R100 per month to keep it. Numbers 1-30.</p>
-<p style={{margin:"8px 0 0 0"}}><b style={{color:"#C0C0C0"}}>SILVER PLAN:</b> R300 once to unlock R5k cover, then R50 per month to keep it. Numbers 1-60.</p>
-<p style={{margin:"8px 0 0 0"}}><b style={{color:"#CD7F32"}}>BRONS PLAN - COMING SOON:</b> R20pm only for funeral tent, chairs and pots. Investment not made yet.</p>
-<p style={{margin:"8px 0 0 0", fontSize:"13px", color:"#ccc"}}>Golden Rule: always lowest freed number. Lapse = 2 months no approved payment. Claim = AT BRANCH ONLY.</p>
+<p>Policy payments are displayed as part of the Banc record and, according to the app's stated model, contribute to your recorded Worth. Policy status and claims are subject to the applicable policy rules and approval process.</p>
+<div style={{background:"#1a1a1a", border:"1px solid #333", borderRadius:"12px", padding:"14px"}}>
+  <p style={{margin:0}}><b style={{color:"#D4AF37"}}>GOLD PLAN:</b> R600 once to unlock R10,000 cover, then R100 per month to keep it active. Numbers 1–30.</p>
+  <p style={{margin:"8px 0 0"}}><b style={{color:"#C0C0C0"}}>SILVER PLAN:</b> R300 once to unlock R5,000 cover, then R50 per month to keep it active. Numbers 1–60.</p>
+  <p style={{margin:"8px 0 0"}}><b style={{color:"#CD7F32"}}>BRONS PLAN — COMING SOON:</b> R20 per month for the planned funeral tent, chairs and pots benefit. Investment not yet made.</p>
+  <p style={{margin:"8px 0 0", fontSize:"13px", color:"#ccc"}}>The current stated rules include using the lowest freed number, a lapse after two months without an approved payment, and claims at the branch only. Check the current policy terms and approval status before relying on cover.</p>
 </div>
 
-{/* WILL */}
-<h2 style={{color:"#FFD700"}}>Setup Your Will In SIM Worth</h2>
-<p>You never lose your Worth. You can setup a Will in SIM Worth so you decide what happens with your assets when you leave them behind.</p>
-<p>You can put up to <b>6 people</b> in your Will as proof for what you want to happen with your assets.</p>
+<h2 style={{color:"#D4AF37"}}>Set Up Your Will</h2>
+<p>Your Will lets you record what you want to happen to selected assets when you are no longer here. You can nominate up to six people and leave instructions connected to the assets you choose.</p>
 
-{/* FOUNDER - HARD CODED */}
-<div style={{background:"#1a1a0a", border:"1px solid #FFD700", borderRadius:"12px", padding:"14px", marginTop:"20px", textAlign:"center"}}>
-<div style={{fontSize:"28px"}}>👑</div>
-<div style={{color:"#FFD700", fontWeight:"900", fontSize:"18px", marginTop:"6px"}}>Dré Van Wyk</div>
-<div style={{color:"#ccc", fontSize:"13px"}}>Founder & Creator of $IM WORTH</div>
-<p style={{color:"#999", fontSize:"12px", margin:"8px 0 0 0"}}>Built for Value. Built for People who know their Worth.</p>
+<div style={{background:"#1a1a0a", border:"1px solid #D4AF37", borderRadius:"12px", padding:"14px", marginTop:"20px", textAlign:"center"}}>
+  <div style={{fontSize:"28px"}}>👑</div>
+  <div style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", marginTop:"6px"}}>Dré Van Wyk</div>
+  <div style={{color:"#ccc", fontSize:"13px"}}>Founder & Creator of $IM WORTH</div>
+  <p style={{color:"#999", fontSize:"12px", margin:"8px 0 0"}}>Built for Value. Built for People who know their Worth.</p>
 </div>
 
-{/* BOTTOM */}
 <div style={{textAlign:"center", marginTop:"24px", padding:"16px", borderTop:"1px solid #333"}}>
-<p style={{fontSize:"18px", color:"#FFD700", margin:0}}>You Decide Your Own Worth.</p>
-<p style={{fontSize:"13px", color:"#999"}}>Nobody is broke. Nobody is worthless.</p>
-<button onClick={()=>setView("feed")} style={{background:"#FFD700", color:"black", border:"none", padding:"12px 28px", borderRadius:"10px", fontWeight:"bold", fontSize:"16px", marginTop:"10px", cursor:"pointer"}}>JOIN $IM Banc</button>
+  <p style={{fontSize:"18px", color:"#D4AF37", margin:0}}>You Decide Your Own Worth.</p>
+  <p style={{fontSize:"13px", color:"#999"}}>Know your Worth. Price your Worth. Protect your Worth.</p>
+  <p style={{fontSize:"13px", color:"#999"}}>Nobody is broke. Nobody is worthless. Proof Your Worth.</p>
+  <button onClick={()=>setView("feed")} style={{background:"#D4AF37", color:"black", border:"none", padding:"12px 28px", borderRadius:"10px", fontWeight:"900", fontSize:"16px", marginTop:"10px", cursor:"pointer"}}>JOIN $IM WORTH</button>
 </div>
 
-<div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"20px"}}>SIM-WORTH v1.0 • Made for Your Worth</div>
-
+<div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"20px"}}>$IM WORTH • Made for Your Worth</div>
 </div>
 )}
 {view==="blocked" && (
