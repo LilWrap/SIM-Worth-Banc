@@ -199,6 +199,17 @@ function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => 
   const [busy, setBusy] = useState<string|null>(null);
   const recognitionRef = useRef<any>(null);
   const baseRef = useRef("");
+  const committedRef = useRef("");
+  const wantListenRef = useRef(false);
+  const speechErrorsRef = useRef(0);
+  const speechRestartTimerRef = useRef<any>(null);
+  const contentLiveRef = useRef("");
+  const savedSnapshotRef = useRef("");
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
+  const requestCloseRef = useRef<()=>void>(()=>{});
+  const isDirty = JSON.stringify({title, content, activeId}) !== savedSnapshotRef.current && !!(title.trim() || content.trim());
+  useEffect(() => { contentLiveRef.current = content; }, [content]);
+  const snapshotNote = (t:string, c:string, id:any) => { savedSnapshotRef.current = JSON.stringify({title:t, content:c, activeId:id}); };
   const safeNotes = Array.isArray(notes) ? notes : [];
   const normalizeNotes = (value: any): any[] => Array.isArray(value)
     ? value.filter((n: any) => n && typeof n === "object").map((n: any) => ({
@@ -208,7 +219,17 @@ function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => 
       }))
     : [];
 
-  useEffect(() => { void loadNotes(); }, []);
+  useEffect(() => {
+    (window as any).__simNotesBack = () => requestCloseRef.current();
+    void loadNotes();
+    return () => {
+      delete (window as any).__simNotesBack;
+      wantListenRef.current = false;
+      try { const SR=(window as any).Capacitor?.Plugins?.SpeechRecognition; SR?.stop?.(); } catch {}
+      try { recognitionRef.current?.stop?.(); } catch {}
+      if (speechRestartTimerRef.current) clearTimeout(speechRestartTimerRef.current);
+    };
+  }, []);
   // APK: preload voices, Android loads them late. Voice preload must never block Notepad.
   useEffect(() => {
     try {
@@ -241,9 +262,11 @@ function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => 
       } else {
         setNotes(loadOfflineNotes());
       }
+      snapshotNote("", "", null);
     } catch (e) {
       console.log("Worth Notes cloud load failed; using offline notes", e);
       setNotes(loadOfflineNotes());
+      snapshotNote("", "", null);
     }
   }
 
@@ -261,9 +284,30 @@ function WorthNotepad({ myUserId, onClose }: { myUserId: string; onClose: () => 
       else { const tempId = "local_" + Date.now(); newNotes = [{ id: tempId, ...payload }, ...currentNotes]; setActiveId(tempId); }
     }
     setNotes(newNotes);
+    const savedId = activeId || newNotes[0]?.id || null;
+    snapshotNote(title, content, savedId);
     try { localStorage.setItem("worth_notes_offline", JSON.stringify(newNotes)); } catch (e) { console.log("Could not cache saved Worth Note", e); }
     alert("💾 Saved to Worth Cloud + Offline");
   }
+
+  const stopNoteListening = () => {
+    wantListenRef.current = false;
+    if (speechRestartTimerRef.current) clearTimeout(speechRestartTimerRef.current);
+    try { const SR=(window as any).Capacitor?.Plugins?.SpeechRecognition; if(typeof SR?.stop === "function") void SR.stop(); else if(typeof SR?.stopListening === "function") void SR.stopListening(); } catch {}
+    try { recognitionRef.current?.stop?.(); } catch {}
+    try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream=null; } catch {}
+    setIsListening(false);
+  };
+  const requestClose = () => {
+    if (isDirty) { setShowSaveConfirm(true); return; }
+    stopNoteListening();
+    onClose();
+  };
+  requestCloseRef.current = requestClose;
+  const saveAndClose = async () => {
+    try { await saveNote(); if (title.trim() || content.trim()) { stopNoteListening(); setShowSaveConfirm(false); onClose(); } }
+    catch (e:any) { alert(e?.message || "Could not save note"); }
+  };
 
   async function deleteNote(id: any) {
     const remainingNotes = (Array.isArray(notes) ? normalizeNotes(notes) : []).filter(n => n.id !== id);
@@ -403,77 +447,77 @@ if (Cap?.isNativePlatform?.() && FS) {
 
   // ===== SPEAK TO TEXT - APK + WEB =====
     async function toggleListen() {
-    // STOP
-    if (isListening) {
-      try { const SR = (window as any).Capacitor?.Plugins?.SpeechRecognition; if (typeof SR?.stop === "function") await SR.stop(); else if (typeof SR?.stopListening === "function") await SR.stopListening(); } catch {}
-      try { recognitionRef.current?.stop(); } catch {}
-      try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {}
-      setIsListening(false); return;
-    }
-
-    // 1) APK NATIVE - Capacitor SpeechRecognition (this is the ONLY one that works in APK)
-    try {
+    if (wantListenRef.current || isListening) { stopNoteListening(); return; }
+    wantListenRef.current = true;
+    speechErrorsRef.current = 0;
+    const startNative = async () => {
       const SR = (window as any).Capacitor?.Plugins?.SpeechRecognition;
-      if (SR) {
-        // Check first, then ASK - don't assume
-        let perm:any = null;
-        try { perm = await SR.checkPermissions(); } catch {}
-        if (perm?.speechRecognition !== "granted") {
-          try { perm = await SR.requestPermissions(); } catch (e:any) { console.log("STT perm request failed", e); }
-        }
-        if (perm?.speechRecognition !== "granted") {
-          return alert("Mic blocked.\n\nGo to: Settings > Apps > SIM Worth > Permissions > Microphone = Allow\n\nThen come back and tap SPEAK again.\n\nIf Microphone is not listed there, the APK was built without the SpeechRecognition plugin - see below.");
-        }
-        try { await SR.removeAllListeners(); } catch {}
-        baseRef.current = content;
-        if (typeof SR.addListener === "function") {
-          SR.addListener("partialResults", (d: any) => {
-            const heard = (d.matches || []).join(" ");
-            setContent(baseRef.current + (baseRef.current && !baseRef.current.endsWith(" ") ? " " : "") + heard);
-          });
-          SR.addListener("listeningState", (d: any) => {
-            if (d?.status === "stopped") setIsListening(false);
-          });
-        }
+      if (!SR) return false;
+      let perm:any = null;
+      try { perm = await SR.checkPermissions(); } catch {}
+      if (perm?.speechRecognition !== "granted") { try { perm = await SR.requestPermissions(); } catch (e:any) { console.log("STT perm request failed", e); } }
+      if (perm?.speechRecognition !== "granted") { wantListenRef.current=false; alert("Mic blocked.\n\nGo to: Settings > Apps > SIM Worth > Permissions > Microphone = Allow"); return true; }
+      try { await SR.removeAllListeners(); } catch {}
+      if (!committedRef.current) committedRef.current = contentLiveRef.current || content;
+      baseRef.current = committedRef.current;
+      if (typeof SR.addListener === "function") {
+        SR.addListener("partialResults", (d:any) => {
+          if (!wantListenRef.current) return;
+          const heard = (d.matches || []).join(" ");
+          const next = committedRef.current + (committedRef.current && !committedRef.current.endsWith(" ") ? " " : "") + heard;
+          contentLiveRef.current = next; setContent(next);
+        });
+        SR.addListener("listeningState", (d:any) => {
+          if (d?.status === "stopped" && wantListenRef.current) {
+            const current = contentLiveRef.current || content;
+            committedRef.current = current;
+            baseRef.current = current;
+            scheduleNativeRestart();
+          } else if (d?.status === "stopped" && !wantListenRef.current) setIsListening(false);
+          else if (d?.status === "started") setIsListening(true);
+        });
+      }
+      try {
         if (typeof SR.start === "function") {
-          const res:any = await SR.start({ language: "en-US", maxResults: 5, prompt: "Speak your idea...", partialResults: true, popup: false });
-          if (res?.matches?.length) setContent(baseRef.current + (baseRef.current && !baseRef.current.endsWith(" ") ? " " : "") + res.matches.join(" "));
-        } else if (typeof SR.startListening === "function") {
-          await SR.startListening({ language: "en-US", maxResults: 5, prompt: "Speak your idea...", partialResults: true, popup: false });
-        } else throw new Error("SpeechRecognition plugin has no start method");
-        setIsListening(true); return;
+          const res:any = await SR.start({ language:"en-US", maxResults:5, prompt:"Speak your idea...", partialResults:true, popup:false });
+          if (res?.matches?.length && wantListenRef.current) {
+            const heard=res.matches.join(" "); const next=committedRef.current+(committedRef.current&&!committedRef.current.endsWith(" ")?" ":"")+heard;
+            contentLiveRef.current=next; setContent(next);
+          }
+        } else if (typeof SR.startListening === "function") await SR.startListening({language:"en-US",maxResults:5,prompt:"Speak your idea...",partialResults:true,popup:false});
+        else throw new Error("SpeechRecognition plugin has no start method");
+        speechErrorsRef.current = 0;
+        setIsListening(true); return true;
+      } catch(e:any) {
+        speechErrorsRef.current++;
+        throw e;
       }
-    } catch (e: any) {
-      alert(String(e?.message || e));
-      return;
-    }
-
-    // 2) WEB FALLBACK - Chrome browser only, NOT APK WebView
-    const WebSR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!WebSR) return alert("SPEAK needs the APK plugin.\n\nWeb speech does not work inside the APK WebView.\n\nRebuild APK with: npm i @capacitor-community/speech-recognition + npx cap sync android");
+    };
+    const scheduleNativeRestart = (lastError?:any) => {
+      if (!wantListenRef.current) return;
+      if (speechErrorsRef.current >= 5) { wantListenRef.current=false; setIsListening(false); alert("Speech recognition stopped after repeated errors: " + String(lastError?.message || lastError || "unknown speech error")); return; }
+      if (speechRestartTimerRef.current) clearTimeout(speechRestartTimerRef.current);
+      speechRestartTimerRef.current = setTimeout(async () => {
+        if (!wantListenRef.current) return;
+        try { await startNative(); }
+        catch (e:any) { scheduleNativeRestart(e); }
+      }, 300);
+    };
     try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        (window as any).__micStream = stream; // KEEP stream alive, don't stop it yet
-      }
-    } catch { return alert("Allow Mic permission bro, then try again.\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); }
-
+      const nativeSR=(window as any).Capacitor?.Plugins?.SpeechRecognition;
+      if (nativeSR) { committedRef.current=contentLiveRef.current || content; await startNative(); return; }
+    } catch(e:any) { if (wantListenRef.current) scheduleNativeRestart(e); return; }
+    const WebSR:any=(window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!WebSR) { wantListenRef.current=false; return alert("SPEAK needs the APK plugin. Web speech does not work inside the APK WebView."); }
     try {
-      const rec = new WebSR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
-      const base = content;
-      rec.onresult = (e: any) => {
-        let full = "";
-        for (let i = 0; i < e.results.length; i++) full += e.results[i][0].transcript;
-        setContent(base + (base && !base.endsWith(" ") ? " " : "") + full);
-      };
-      rec.onend = () => { setIsListening(false); try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {} };
-      rec.onerror = (e:any) => { setIsListening(false); alert("Mic error: " + (e?.error || "not-allowed") + "\n\nSettings > Apps > SIM Worth > Permissions > Microphone = Allow"); };
-      recognitionRef.current = rec; rec.start(); setIsListening(true);
-    } catch (e: any) {
-      setIsListening(false);
-      try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {}
-      alert("Browser speech recognition failed: " + (e?.message || e));
-    }
+      if (navigator.mediaDevices?.getUserMedia) { const stream=await navigator.mediaDevices.getUserMedia({audio:true}); (window as any).__micStream=stream; }
+      committedRef.current=contentLiveRef.current || content;
+      const rec=new WebSR(); rec.continuous=true; rec.interimResults=true; rec.lang="en-US";
+      rec.onresult=(e:any)=>{let interim="",finalText="";for(let i=0;i<e.results.length;i++){if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;else interim+=e.results[i][0].transcript;}if(finalText){committedRef.current+= (committedRef.current&&!committedRef.current.endsWith(" ")?" ":"")+finalText.trim();}const next=committedRef.current+(interim? (committedRef.current&&!committedRef.current.endsWith(" ")?" ":"")+interim : "");contentLiveRef.current=next;setContent(next);};
+      rec.onend=()=>{if(wantListenRef.current){committedRef.current=contentLiveRef.current||committedRef.current;if(speechRestartTimerRef.current)clearTimeout(speechRestartTimerRef.current);speechRestartTimerRef.current=setTimeout(()=>{if(!wantListenRef.current)return;try{rec.start();speechErrorsRef.current=0;setIsListening(true);}catch(e:any){speechErrorsRef.current++;if(speechErrorsRef.current>=5){wantListenRef.current=false;setIsListening(false);alert("Mic error: "+(e?.message||"speech recognition failed"));}}},300);}else setIsListening(false);};
+      rec.onerror=(e:any)=>{speechErrorsRef.current++;if(speechErrorsRef.current>=5){wantListenRef.current=false;setIsListening(false);alert("Mic error: "+(e?.error||"not-allowed"));}};
+      recognitionRef.current=rec;rec.start();setIsListening(true);
+    } catch(e:any) { wantListenRef.current=false;setIsListening(false);try{(window as any).__micStream?.getTracks().forEach((t:any)=>t.stop());(window as any).__micStream=null;}catch{}alert("Browser speech recognition failed: "+(e?.message||e)); }
   }
 
   const filtered = (Array.isArray(safeNotes) ? safeNotes : []).filter((n: any) =>
@@ -496,13 +540,14 @@ if (Cap?.isNativePlatform?.() && FS) {
         </div>
         <div style={{flex:1, minHeight:0, overflowY:"auto", padding:"0 15px 20px 15px"}}>
           {filtered.map((n:any)=>(
-            <div key={n?.id ?? `note-${filtered.indexOf(n)}`} onClick={()=>{setActiveId(n?.id ?? null); setTitle(typeof n?.title === "string" ? n.title : ""); setContent(typeof n?.content === "string" ? n.content : ""); setShowSaved(false);}} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"8px", background:"#111", cursor:"pointer"}}>
+            <div key={n?.id ?? `note-${filtered.indexOf(n)}`} onClick={()=>{setActiveId(n?.id ?? null); setTitle(typeof n?.title === "string" ? n.title : ""); setContent(typeof n?.content === "string" ? n.content : ""); snapshotNote(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "", n?.id ?? null); setShowSaved(false);}} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"8px", background:"#111", cursor:"pointer"}}>
                             <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><b style={{color:"#fff"}}>{typeof n?.title === "string" && n.title ? n.title : "Untitled Note"}</b><div style={{display:"flex", gap:"6px"}}><span onClick={(e)=>{e.stopPropagation(); shareNote(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#25D366", padding:"4px 8px", borderRadius:"10px", fontSize:"11px"}}>📤 $hare</span><span onClick={(e)=>{e.stopPropagation(); saveAsPDF(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>📄 PDF</span><span onClick={(e)=>{e.stopPropagation(); saveAsImage(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>🖼️ Image</span><span onClick={(e)=>{e.stopPropagation(); deleteNote(n?.id);}}>🗑️</span></div></div>
               <div style={{color:"#888", fontSize:"13px"}}>{(typeof n?.content === "string" ? n.content : "").slice(0,80)}...</div>
             </div>
           ))}
           {filtered.length===0 && <div style={{color:"#888", textAlign:"center", marginTop:"40px"}}>No notes found bro</div>}
         </div>
+        {showSaveConfirm && <div style={{position:"fixed",inset:0,zIndex:10020,background:"#000d",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}><div style={{width:"100%",maxWidth:340,background:"#111",border:"1px solid #D4AF37",borderRadius:16,padding:18,textAlign:"center"}}><h3 style={{color:"#D4AF37",marginTop:0}}>Save this note?</h3><div style={{display:"flex",flexDirection:"column",gap:9}}><button disabled={!!busy} onClick={saveAndClose} style={{padding:12,border:0,borderRadius:10,background:"#D4AF37",color:"#000",fontWeight:900}}>💾 SAVE</button><button onClick={()=>{stopNoteListening();setShowSaveConfirm(false);onClose();}} style={{padding:12,border:"1px solid #555",borderRadius:10,background:"#222",color:"white",fontWeight:900}}>🗑️ DISCARD</button><button onClick={()=>setShowSaveConfirm(false)} style={{padding:12,border:"1px solid #555",borderRadius:10,background:"#111",color:"white",fontWeight:900}}>✖ CANCEL</button></div></div></div>}
       </div>
     );
   }
@@ -513,7 +558,7 @@ if (Cap?.isNativePlatform?.() && FS) {
       <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexShrink:0}}>
         <button onClick={()=>setShowSaved(true)} style={{background:"#D4AF37", color:"#000", fontWeight:"900", border:"none", padding:"8px 12px", borderRadius:"20px"}}>☰ Saved</button>
         <h2 style={{color:"#D4AF37", margin:0, fontSize:"18px", flex:1, textAlign:"center"}}>📝 WORTH NOTE$</h2>
-        <button onClick={onClose} style={{background:"#222", color:"#fff", border:"1px solid #D4AF37", padding:"8px 14px", borderRadius:"20px"}}>❌ Close</button>
+        <button onClick={requestClose} style={{background:"#222", color:"#fff", border:"1px solid #D4AF37", padding:"8px 14px", borderRadius:"20px"}}>❌ Close</button>
       </div>
       <input value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="Title..." style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#111", border:"1px solid #333", color:"#fff", margin:"12px 0 8px 0", boxSizing:"border-box", flexShrink:0}} />
       <textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Speak or type your idea..." style={{width:"100%", flex:1, minHeight:0, padding:"12px", borderRadius:"12px", background:"#111", border:"1px solid #333", color:"#fff", fontSize:"16px", boxSizing:"border-box", resize:"none"}} />
@@ -548,6 +593,7 @@ if (Cap?.isNativePlatform?.() && FS) {
         <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("saveNote");try{await saveNote();}finally{setBusy(null);}}} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#D4AF37", color:"#000", fontWeight:"900", border:"none"}}>{busy==="saveNote" ? (<DollarLoader />) : "💾 SAVE TO $SD"}</button>
         <button onClick={()=>{setActiveId(null); setTitle(""); setContent("");}} style={{padding:"12px", borderRadius:"10px", background:"#111", color:"#fff", border:"1px solid #333"}}>+ NEW</button>
       </div>
+      {showSaveConfirm && <div style={{position:"fixed",inset:0,zIndex:10020,background:"#000d",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}><div style={{width:"100%",maxWidth:340,background:"#111",border:"1px solid #D4AF37",borderRadius:16,padding:18,textAlign:"center"}}><h3 style={{color:"#D4AF37",marginTop:0}}>Save this note?</h3><div style={{display:"flex",flexDirection:"column",gap:9}}><button disabled={!!busy} onClick={saveAndClose} style={{padding:12,border:0,borderRadius:10,background:"#D4AF37",color:"#000",fontWeight:900}}>💾 SAVE</button><button onClick={()=>{stopNoteListening();setShowSaveConfirm(false);onClose();}} style={{padding:12,border:"1px solid #555",borderRadius:10,background:"#222",color:"white",fontWeight:900}}>🗑️ DISCARD</button><button onClick={()=>setShowSaveConfirm(false)} style={{padding:12,border:"1px solid #555",borderRadius:10,background:"#111",color:"white",fontWeight:900}}>✖ CANCEL</button></div></div></div>}
     </div>
   );
 }
@@ -569,6 +615,7 @@ function SideloadApp({myHandle,displayName,avatar,onBack,isBluetoothEnabled,game
   const [transfers,setTransfers]=useState<any[]>([]);
   const [history,setHistory]=useState<any[]>([]);
   const [incomingPreview,setIncomingPreview]=useState<any|null>(null);
+  useEffect(()=>{(window as any).__simSideloadBack=()=>{if(incomingPreview){URL.revokeObjectURL(incomingPreview.url);setIncomingPreview(null);return true;}if(remoteFolder){setRemoteFolder(null);return true;}if(browseFriend){setBrowseFriend(null);return true;}if(selectedFolder){setSelectedFolder(null);return true;}return false;};return()=>{delete (window as any).__simSideloadBack;};},[incomingPreview,remoteFolder,browseFriend,selectedFolder]);
   const [online,setOnline]=useState(typeof navigator!=="undefined"?navigator.onLine:false);
   const [scanBusy,setScanBusy]=useState(false);
   const [myPairCode,setMyPairCode]=useState("");
@@ -1090,6 +1137,9 @@ const [realNameInput, setRealNameInput] = useState("");
 const [realNameHint, setRealNameHint] = useState("");
 const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 const [voiceSecs, setVoiceSecs] = useState(0);
+const [pendingVoice, setPendingVoice] = useState<{blob:Blob;url:string;secs:number}|null>(null);
+const [voiceBusy, setVoiceBusy] = useState(false);
+const voiceCancelRef = useRef(false);
 const voiceRecorderRef = useRef<any>(null); const voiceChunksRef = useRef<any[]>([]); const voiceTargetRef = useRef<string>(""); const voiceTimerRef = useRef<any>(null); const voiceSecsRef = useRef(0);
 const uploadVoiceToR2 = async (blob:Blob)=>{
   const file = new File([blob], "voice_"+Date.now()+".webm", {type:"audio/webm"});
@@ -1476,14 +1526,11 @@ const stream = await navigator.mediaDevices.getUserMedia({audio:true});
     const chunks:any[]=[];
     voiceRecorderRef.current = rec;
     rec.ondataavailable = (e:any)=>{ if(e.data.size>0) chunks.push(e.data); };
-    rec.onstop = async ()=>{
-      const blob = new Blob(chunks, {type:"audio/webm"});
+    rec.onstop = ()=>{
+      const blob = new Blob(chunks, {type:rec.mimeType || "audio/webm"});
       const secs = voiceSecsRef.current;
-      try{
-        const up = await uploadVoiceToR2(blob);
-        await supabase.from("messages").insert({ from_handle:myHandle, to_handle:chatUser.handle, text:"", message_type:"voice", voice_url:up.url, voice_drive_file_id:up.id, voice_duration_sec:secs });
-        loadFeed();
-      }catch(e:any){ alert(e.message); }
+      if(!voiceCancelRef.current) setPendingVoice({blob,url:URL.createObjectURL(blob),secs});
+      voiceCancelRef.current=false;
       stream.getTracks().forEach((t:any)=>t.stop());
     };
     rec.start(250);
@@ -1492,6 +1539,18 @@ const stream = await navigator.mediaDevices.getUserMedia({audio:true});
     voiceSecsRef.current = 0;
     voiceTimerRef.current = setInterval(()=>setVoiceSecs((s:number)=>{ voiceSecsRef.current = s+1; return s+1; }),1000);
   }catch{ alert("Allow Mic bro"); }
+};
+const discardPendingVoice = () => { if(pendingVoice?.url) URL.revokeObjectURL(pendingVoice.url); setPendingVoice(null); };
+const sendPendingVoice = async () => {
+  if(!pendingVoice || voiceBusy || !chatUser) return;
+  setVoiceBusy(true);
+  try {
+    const up=await uploadVoiceToR2(pendingVoice.blob);
+    const {error}=await supabase.from("messages").insert({from_handle:myHandle,to_handle:chatUser.handle,text:"",message_type:"voice",voice_url:up.url,voice_drive_file_id:up.id,voice_duration_sec:pendingVoice.secs});
+    if(error) throw error;
+    loadFeed(); discardPendingVoice();
+  } catch(e:any) { alert(e?.message || "Voice note upload failed. Your preview is still here; retry Send."); }
+  finally { setVoiceBusy(false); }
 };
 const stopVoiceComment = async (targetId:string)=>{ voiceRecorderRef.current?.stop(); clearInterval(voiceTimerRef.current); setIsRecordingVoice(false); };
 const uploadVoiceComment = async (blob:Blob, targetId:string)=>{
@@ -1648,56 +1707,104 @@ const [myId, setMyId] = useState("");
 const [chatUser, setChatUser] = useState<any>(null);
 const [chatText, setChatText] = useState("");
 const [showChat, setShowChat] = useState(false);
+useEffect(()=>{if(!showChat&&pendingVoice){try{URL.revokeObjectURL(pendingVoice.url);}catch{}setPendingVoice(null);}},[showChat]);
   // ===== PHONE BACK BUTTON - ONE HANDLER ONLY, DON'T CLOSE APP, GO BACK IN APP =====
 const viewRef = useRef(view);
 viewRef.current = view;
 const layerRef = useRef<any>({});
-layerRef.current = { showImageModal, showChat, selectedUser, storePage };
-const navStack = useRef<string[]>([view]);
+const navStack = useRef<string[]>(view === "feed" ? [] : ["feed", view]);
 const isPopping = useRef(false);
 const backPushedRef = useRef<any>({});
-
-// Push one history entry when a layer OPENS — so Back has something to pop
-useEffect(()=>{ if(showImageModal && !backPushedRef.current.modal){ backPushedRef.current.modal = true; try{ window.history.pushState({sim:"modal"}, ""); }catch{} } if(!showImageModal) backPushedRef.current.modal = false; },[showImageModal]);
-useEffect(()=>{ if(selectedUser && !backPushedRef.current.profile){ backPushedRef.current.profile = true; try{ window.history.pushState({sim:"profile"}, ""); }catch{} } if(!selectedUser) backPushedRef.current.profile = false; },[selectedUser]);
-useEffect(()=>{ if(showChat && !backPushedRef.current.chat){ backPushedRef.current.chat = true; try{ window.history.pushState({sim:"chat"}, ""); }catch{} } if(!showChat) backPushedRef.current.chat = false; },[showChat]);
-useEffect(()=>{ if(storePage && !backPushedRef.current.store){ backPushedRef.current.store = true; try{ window.history.pushState({sim:"store"}, ""); }catch{} } if(!storePage) backPushedRef.current.store = false; },[storePage]);
-
+const isNativeBack = () => !!(window as any).Capacitor?.isNativePlatform?.();
+useEffect(()=>{ if(isNativeBack()) return; if(showImageModal && !backPushedRef.current.modal){ backPushedRef.current.modal=true;try{window.history.pushState({sim:"modal"},"");}catch{} } if(!showImageModal)backPushedRef.current.modal=false; },[showImageModal]);
+useEffect(()=>{ if(isNativeBack()) return; if(selectedUser && !backPushedRef.current.profile){backPushedRef.current.profile=true;try{window.history.pushState({sim:"profile"},"");}catch{}} if(!selectedUser)backPushedRef.current.profile=false; },[selectedUser]);
+useEffect(()=>{ if(isNativeBack()) return; if(showChat && !backPushedRef.current.chat){backPushedRef.current.chat=true;try{window.history.pushState({sim:"chat"},"");}catch{}} if(!showChat)backPushedRef.current.chat=false; },[showChat]);
+useEffect(()=>{ if(isNativeBack()) return; if(storePage && !backPushedRef.current.store){backPushedRef.current.store=true;try{window.history.pushState({sim:"store"},"");}catch{}} if(!storePage)backPushedRef.current.store=false; },[storePage]);
 const goBackInApp = ()=>{
-  // Layers FIRST, topmost first — modal, then chat, then profile, then $tore
-  const s = layerRef.current;
-  if(s.showImageModal){ setShowImageModal(false); setModalInfo(null); return true; }
-  if(s.showChat){ setShowChat(false); setChatUser(null); return true; }
-  if(s.selectedUser){ setSelectedUser(null); setView("feed"); return true; }
-  if(s.storePage){ setStorePage(null); setSearchTab(""); return true; }
-  // Then views — same stack as before
-  while(navStack.current.length > 1){
-    isPopping.current = true;
+  const s=layerRef.current;
+  // Close exactly one visible layer per press, ordered from highest z-index downward.
+  if(s.nowPlaying){closePlayer();return true;}
+  if(s.showSideloadOpen){const h=(window as any).__simSideloadBack;if(typeof h==="function"&&h())return true;setShowSideloadOpen(false);setStorePage(null);setSearchTab("");return true;}
+  if(s.avInvite){setAvInvite(null);return true;}
+  if(s.personalPage){setPersonalPage(null);return true;}
+  if(s.showAddressBook){setShowAddressBook(false);return true;}
+  if(s.reportTarget){setReportTarget(null);return true;}
+  if(s.worthAssetsOpen){setWorthAssetsOpen(null);return true;}
+  if(s.checkoutPage){setCheckoutPage(null);return true;}
+  if(s.adExpiredChoiceId){setAdExpiredChoiceId(null);return true;}
+  if(s.adPopupId){setAdPopupId(null);return true;}
+  if(s.showDeleteConfirm){setShowDeleteConfirm(false);setDeleteTargetId(null);return true;}
+  if(s.showSoldConfirm){setShowSoldConfirm(false);return true;}
+  if(s.avMode){void avCleanup(true);return true;}
+  if(s.showCalculator){setShowCalculator(false);return true;}
+  if(s.showChat){
+    if(isRecordingVoice){voiceCancelRef.current=true;try{voiceRecorderRef.current?.stop();}catch{}clearInterval(voiceTimerRef.current);setIsRecordingVoice(false);return true;}
+    if(pendingVoice){discardPendingVoice();return true;}
+    discardPendingVoice();setShowChat(false);setChatUser(null);return true;
+  }
+  if(s.showCommentsFull){setShowCommentsFull(false);return true;}
+  if(s.showImageModal){setShowImageModal(false);setModalInfo(null);return true;}
+  if(s.selectedQuadPost){setSelectedQuadPost(null);return true;}
+  if(s.showNotes){const h=(window as any).__simNotesBack;if(typeof h==="function")h();else setShowNotes(false);return true;}
+  if(s.showPinPrompt){setShowPinPrompt(false);setPinInput("");return true;}
+  if(s.showInvite){setShowInvite(false);return true;}
+  if(s.showPublicAbout){setShowPublicAbout(false);return true;}
+  if(s.showAboutBox){setShowAboutBox(false);return true;}
+  if(s.showWorthBox){setShowWorthBox(false);return true;}
+  if(s.showIdPhone){setShowIdPhone(false);return true;}
+  if(s.showForgot){setShowForgot(false);return true;}
+  if(s.showForgotPin){setShowForgotPin(false);return true;}
+  if(s.showResetPassword){setShowResetPassword(false);return true;}
+  if(s.showResetPin){setShowResetPin(false);return true;}
+  if(s.showJobForm){setShowJobForm(false);return true;}
+  if(s.showSkillForm){setShowSkillForm(false);return true;}
+  if(s.showCreateQuad){setShowCreateQuad(false);return true;}
+  if(s.showRematchBet){setShowRematchBet(false);return true;}
+  if(s.showAddPlayer){setShowAddPlayer(false);return true;}
+  if(s.showResultAddPlayer){setShowResultAddPlayer(false);return true;}
+  if(s.pendingLobbyGame){setPendingLobbyGame(null);return true;}
+  if(s.gameResult){setGameResult(null);return true;}
+  if(s.showSplash){setShowSplash(false);return true;}
+  if(s.showBancForSale){setShowBancForSale(false);return true;}
+  if(s.showBancPrivate){setShowBancPrivate(false);return true;}
+  if(s.activeProductId){setActiveProductId(null);return true;}
+  if(s.storePage){setStorePage(null);setSearchTab("");return true;}
+  if(s.selectedUser){setSelectedUser(null);if(navStack.current.length>1&&navStack.current[navStack.current.length-1]==="profile")navStack.current.pop();return true;}
+  while(navStack.current.length>1){
+    isPopping.current=true;
     navStack.current.pop();
-    const prev = navStack.current[navStack.current.length - 1];
-    if(viewRef.current === "storage" && prev === "privacy") continue;
+    const prev=navStack.current[navStack.current.length-1];
+    if(viewRef.current==="storage"&&prev==="privacy")continue;
+    if(prev==="feed")navStack.current=[];
     setView(prev);
     return true;
   }
-  if(viewRef.current !== "feed"){
-    isPopping.current = true;
-    navStack.current = ["feed"];
+  if(viewRef.current!=="feed"){
+    isPopping.current=true;
+    navStack.current=[];
     setView("feed");
     return true;
   }
   return false;
 };
-
 // Track every view change in OUR OWN stack, not browser history
 useEffect(()=>{
   if(isPopping.current){ isPopping.current = false; return; }
   const last = navStack.current[navStack.current.length - 1];
-  if(last !== view) navStack.current.push(view);
+  if(last !== view) {
+    if(view === "feed") navStack.current=[];
+    else {
+      if(navStack.current.length===0) navStack.current=["feed",view];
+      else navStack.current.push(view);
+      if(navStack.current.length>30) navStack.current=["feed",...navStack.current.slice(-29).filter((x:string)=>x!=="feed")];
+    }
+  }
 },[view]);
 
 // Catch ANDROID back button in APK
 useEffect(()=>{
   const Cap:any = (window as any).Capacitor;
+  if(!Cap?.isNativePlatform?.()) return;
   const AppPlugin = Cap?.Plugins?.App;
   if(!AppPlugin) return;
   let listener:any = null;
@@ -1722,10 +1829,8 @@ useEffect(()=>{
 
 // Catch WEB back button in browser / GitHub — ONE popstate listener only
 useEffect(()=>{
-  const onBack = (e:any)=>{
-    // Browser already popped history — do NOT pushState here, just close the layer / go back a view
-    goBackInApp();
-  };
+  if((window as any).Capacitor?.isNativePlatform?.()) return;
+  const onBack = ()=>{ goBackInApp(); };
   window.addEventListener("popstate", onBack);
   return ()=>window.removeEventListener("popstate", onBack);
 },[]);
@@ -4692,6 +4797,10 @@ const myCityFilter = cityDisplay || city || "";
 const availableMarketItems = feedProducts.filter(p=> !p.is_profile_post && !p.is_cover_post && (p.status==="for_sale" || p.status==="pending" || !p.status) && !isAdExpired(p) && (marketSearch==="" || (p.title||"").toLowerCase().includes(marketSearch.toLowerCase())) && (!myCityFilter || !p.city_display || p.city_display === myCityFilter) && !isHidden(profiles.find((pr:any)=>pr.handle===p.user_handle || pr.handle===p.owner_handle || (pr.email===p.owner_email && String(p.owner_email||"").includes("@") && String(p.owner_email||"").includes(".")))?.handle || p.owner_handle || ""));
 const trendingMarketItems = [...availableMarketItems].sort((a:any,b:any)=>(b.views||0)-(a.views||0));
 const displayMarketItems = marketView==="trending" ? trendingMarketItems : availableMarketItems;
+useEffect(()=>{
+  layerRef.current = { showImageModal, showChat, selectedUser, storePage, showNotes, showCalculator, showAddressBook, showPinPrompt, showInvite, reportTarget, worthAssetsOpen, checkoutPage, nowPlaying, adPopupId, adExpiredChoiceId, showSideloadOpen, showSplash, showCommentsFull, selectedQuadPost, personalPage, avInvite, avMode, showDeleteConfirm, showSoldConfirm, showForgot, showForgotPin, showResetPassword, showResetPin, showJobForm, showSkillForm, showCreateQuad, showRematchBet, showAddPlayer, showResultAddPlayer, pendingLobbyGame, gameResult, showBancForSale, showBancPrivate, activeProductId, showWorthBox, showAboutBox, showPublicAbout, showIdPhone };
+},[showImageModal,showChat,selectedUser,storePage,showNotes,showCalculator,showAddressBook,showPinPrompt,showInvite,reportTarget,worthAssetsOpen,checkoutPage,nowPlaying,adPopupId,adExpiredChoiceId,showSideloadOpen,showSplash,showCommentsFull,selectedQuadPost,personalPage,avInvite,avMode,showDeleteConfirm,showSoldConfirm,showForgot,showForgotPin,showResetPassword,showResetPin,showJobForm,showSkillForm,showCreateQuad,showRematchBet,showAddPlayer,showResultAddPlayer,pendingLobbyGame,gameResult,showBancForSale,showBancPrivate,activeProductId,showWorthBox,showAboutBox,showPublicAbout,showIdPhone]);
+
   if(!authReady || showSplash){
   return(
     <div style={{ height:'100vh', width:'100vw', background:'#000', display:'flex', alignItems:'center', justifyContent:'center', position:'fixed', top:0, left:0, zIndex:9999 }}>
@@ -4964,7 +5073,7 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 {showChat && chatUser && (
 <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:10000, display:"flex", flexDirection:"column", width:"100%", maxWidth:"100%", margin:"0 auto", boxSizing:"border-box"}}>
 <div style={{padding:"12px", borderBottom:"1px solid #222", display:"flex", alignItems:"center", gap:"10px", background:"#0a0a0a"}}>
-<div onClick={()=>setShowChat(false)} style={{fontSize:"20px", cursor:"pointer"}}>←</div>
+<div onClick={()=>{discardPendingVoice();setShowChat(false);setChatUser(null);}} style={{fontSize:"20px", cursor:"pointer"}}>←</div>
 <img src={chatUser.avatar} style={{width:"36px", height:"36px", borderRadius:"50%"}}/>
 <div style={{flex:1}}><div style={{fontWeight:"900", fontSize:"14px", display:"flex", gap:"6px", alignItems:"center"}}>{chatUser.handle} {isOfflineMode && <span style={{background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 6px", borderRadius:"10px"}}>BT 📡</span>}</div><div style={{fontSize:"11px", color: isOfflineMode ? "#0a84ff" : "#00ff88"}}>{isOfflineMode ? "📡 Bluetooth CHAT - Offline" : "● Online - Live ✓"}</div></div>
 <button onClick={()=> window.open(`https://wa.me/?text=Hi ${chatUser.handle} from $IM Worth!`, '_blank')} style={{background:"#25D366", color:"white", border:"none", padding:"6px 12px", borderRadius:"20px", fontWeight:"900", fontSize:"11px"}}>WhatsApp</button>
@@ -4982,11 +5091,12 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 </div>
 ))}
 </div>
+{pendingVoice && <div style={{padding:"8px 10px",background:"#111",borderTop:"1px solid #D4AF37",display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}><audio controls src={pendingVoice.url} style={{flex:"1 1 150px",minWidth:0,height:36}}/><span style={{color:"#D4AF37",fontSize:11,fontWeight:900}}>{pendingVoice.secs}s</span><button disabled={voiceBusy} onClick={()=>{discardPendingVoice();void toggleVoiceRecord();}} style={{background:"#222",color:"white",border:"1px solid #555",borderRadius:18,padding:"8px 10px"}}>🎙️ Re-speak</button><button disabled={voiceBusy} onClick={discardPendingVoice} style={{background:"#222",color:"#ff7777",border:"1px solid #555",borderRadius:18,padding:"8px 10px"}}>🗑️ Delete</button><button disabled={voiceBusy} onClick={sendPendingVoice} style={{background:"#D4AF37",color:"black",border:0,borderRadius:18,padding:"8px 12px",fontWeight:900}}>{voiceBusy ? <DollarLoader /> : "📤 Send"}</button></div>}
 <div style={{padding:"10px", borderTop:"1px solid #222", display:"flex", gap:"8px", background:"#0a0a0a", width:"100%", boxSizing:"border-box", alignItems:"center"}}>
-<button onClick={()=>chatImageRef.current?.click()} style={{background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px", flexShrink:0}}>📷</button>
+<button disabled={voiceBusy || !!pendingVoice} onClick={()=>chatImageRef.current?.click()} style={{background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px", flexShrink:0}}>📷</button>
 <input value={chatText} onChange={e=>setChatText(e.target.value)} onKeyDown={e=> e.key==="Enter" && sendChatMessage()} placeholder={`Message ${chatUser.handle}...`} style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"24px"}}/>
-<button onClick={toggleVoiceRecord} style={{background: isRecordingVoice ? "#ff4444" : "#222", border:"1px solid #333", color:"white", padding:"10px 14px", borderRadius:"24px", fontWeight:"900", flexShrink:0}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
-<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("sendChat");try{await sendChatMessage();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 14px", borderRadius:"24px", border:"none", flexShrink:0}}>{busy==="sendChat" ? (<DollarLoader />) : "Send"}</button>
+<button disabled={voiceBusy || !!pendingVoice} onClick={toggleVoiceRecord} style={{opacity:voiceBusy||pendingVoice?0.5:1,background: isRecordingVoice ? "#ff4444" : "#222", border:"1px solid #333", color:"white", padding:"10px 14px", borderRadius:"24px", fontWeight:"900", flexShrink:0}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
+<button disabled={!!busy || voiceBusy || !!pendingVoice} onClick={async()=>{if(busy || voiceBusy || pendingVoice)return;setBusy("sendChat");try{await sendChatMessage();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 14px", borderRadius:"24px", border:"none", flexShrink:0}}>{busy==="sendChat" ? (<DollarLoader />) : "Send"}</button>
 </div>
 <input ref={chatImageRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleChatImage}/>
 </div>
@@ -7253,11 +7363,11 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 
 
 <div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
-<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)) setView("offers"); }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
-<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)) setView("feed"); }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
-<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)) setView("accounts"); }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
-    <div onClick={()=>{ setCircleTab("hub"); setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
-<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)) setView("profile"); }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
+<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)){navStack.current=["feed","offers"];setView("offers");} }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
+<div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)){navStack.current=[];setView("feed");} }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
+<div onClick={()=>{ if(askPinForRoom("$tore", lockShop)){navStack.current=["feed","accounts"];setView("accounts");} }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
+    <div onClick={()=>{ setCircleTab("hub"); navStack.current=["feed","circle"]; setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
+<div onClick={()=>{ if(askPinForRoom("Banc", lockBanc)){navStack.current=["feed","profile"];setView("profile");} }} style={{color: view==="profile" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="profile" ? "900" : "400", background: view==="profile" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="profile" ? "1px solid #0a84ff" : "none"}}>🏛️ Banc {lockBanc ? "🔒" : ""}</div>
 </div>
 {adPopupId && (
 <div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}>
