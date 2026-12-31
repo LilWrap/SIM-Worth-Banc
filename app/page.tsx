@@ -22,7 +22,7 @@ const showSafeError = (friendlyMsg: string, error?: any) => {
   if (typeof window !== "undefined") window.alert(friendlyMsg);
 };
 
-type Product = { id: string; img: string; price: number; oldPrice: number; owner_email?: string; title?: string; status?: string; views?: number; likes?: number; city?: string; city_display?: string; };
+type Product = { id: string; img: string; price: number; oldPrice: number; owner_email?: string; owner_handle?: string; title?: string; status?: string; views?: number; likes?: number; city?: string; city_display?: string; };
 // ===== POLICY PLANS - SINGLE SOURCE OF TRUTH =====
 const POLICY_PLANS = {
   GOLD: { label:"Gold Plan", signup:600, monthly:100, payout:10000, maxMembers:30, status:"LIVE" },
@@ -474,7 +474,7 @@ if (Cap?.isNativePlatform?.() && FS) {
   // ===== SAVED NOTES PAGE - OWN PAGE, STICKY SEARCH =====
   if (showSaved) {
     return (
-      <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:9999, display:"flex", flexDirection:"column"}}>
+      <div style={{position:"fixed", inset:0, width:"100vw", height:"100dvh", boxSizing:"border-box", padding:"12px", paddingBottom:"calc(12px + env(safe-area-inset-bottom))", background:"black", zIndex:9999, display:"flex", flexDirection:"column", overflow:"hidden"}}>
         <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", padding:"15px", flexShrink:0}}>
           <h2 style={{color:"#D4AF37", margin:0}}>📝 SAVED NOTE$</h2>
           <button onClick={()=>setShowSaved(false)} style={{background:"#222", color:"#fff", border:"1px solid #D4AF37", padding:"8px 14px", borderRadius:"20px"}}>← Back</button>
@@ -484,7 +484,7 @@ if (Cap?.isNativePlatform?.() && FS) {
           <input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="🔍 Search note by name..." style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#111", border:"1px solid #D4AF37", color:"#fff", fontSize:"16px"}} />
           <div style={{color:"#888", fontSize:"12px", marginTop:"6px"}}>{filtered.length} note(s)</div>
         </div>
-        <div style={{flex:1, overflowY:"auto", padding:"0 15px 20px 15px"}}>
+        <div style={{flex:1, minHeight:0, overflowY:"auto", padding:"0 15px 20px 15px"}}>
           {filtered.map((n:any)=>(
             <div key={n?.id ?? `note-${filtered.indexOf(n)}`} onClick={()=>{setActiveId(n?.id ?? null); setTitle(typeof n?.title === "string" ? n.title : ""); setContent(typeof n?.content === "string" ? n.content : ""); setShowSaved(false);}} style={{border:"1px solid #333", borderRadius:"12px", padding:"12px", marginBottom:"8px", background:"#111", cursor:"pointer"}}>
                             <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}><b style={{color:"#fff"}}>{typeof n?.title === "string" && n.title ? n.title : "Untitled Note"}</b><div style={{display:"flex", gap:"6px"}}><span onClick={(e)=>{e.stopPropagation(); shareNote(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#25D366", padding:"4px 8px", borderRadius:"10px", fontSize:"11px"}}>📤 $hare</span><span onClick={(e)=>{e.stopPropagation(); saveAsPDF(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>📄 PDF</span><span onClick={(e)=>{e.stopPropagation(); saveAsImage(typeof n?.title === "string" ? n.title : "", typeof n?.content === "string" ? n.content : "");}} style={{background:"#222", padding:"4px 8px", borderRadius:"10px", fontSize:"11px", border:"1px solid #D4AF37"}}>🖼️ Image</span><span onClick={(e)=>{e.stopPropagation(); deleteNote(n?.id);}}>🗑️</span></div></div>
@@ -499,14 +499,14 @@ if (Cap?.isNativePlatform?.() && FS) {
 
   // ===== EDITOR - FULL SCREEN =====
   return (
-    <div style={{position:"fixed", top:0, left:0, right:0, bottom:0, background:"black", zIndex:9999, display:"flex", flexDirection:"column", padding:"15px", paddingBottom:"90px", boxSizing:"border-box"}}>
+    <div style={{position:"fixed", inset:0, width:"100vw", height:"100dvh", boxSizing:"border-box", padding:"12px", paddingBottom:"calc(12px + env(safe-area-inset-bottom))", background:"black", zIndex:9999, display:"flex", flexDirection:"column", overflow:"hidden"}}>
       <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", flexShrink:0}}>
         <button onClick={()=>setShowSaved(true)} style={{background:"#D4AF37", color:"#000", fontWeight:"900", border:"none", padding:"8px 12px", borderRadius:"20px"}}>☰ Saved</button>
         <h2 style={{color:"#D4AF37", margin:0, fontSize:"18px", flex:1, textAlign:"center"}}>📝 WORTH NOTE$</h2>
         <button onClick={onClose} style={{background:"#222", color:"#fff", border:"1px solid #D4AF37", padding:"8px 14px", borderRadius:"20px"}}>❌ Close</button>
       </div>
-      <input value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="Title..." style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#111", border:"1px solid #333", color:"#fff", margin:"12px 0 8px 0", boxSizing:"border-box"}} />
-      <textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Speak or type your idea..." style={{width:"100%", flex:1, minHeight:"200px", padding:"12px", borderRadius:"12px", background:"#111", border:"1px solid #333", color:"#fff", fontSize:"16px", boxSizing:"border-box", resize:"none"}} />
+      <input value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="Title..." style={{width:"100%", padding:"12px", borderRadius:"10px", background:"#111", border:"1px solid #333", color:"#fff", margin:"12px 0 8px 0", boxSizing:"border-box", flexShrink:0}} />
+      <textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Speak or type your idea..." style={{width:"100%", flex:1, minHeight:0, padding:"12px", borderRadius:"12px", background:"#111", border:"1px solid #333", color:"#fff", fontSize:"16px", boxSizing:"border-box", resize:"none"}} />
       <div style={{display:"flex", gap:"8px", marginTop:"10px", flexShrink:0}}>
         <button onClick={toggleListen} style={{flex:1, padding:"12px", borderRadius:"10px", background: isListening ? "#ff0000" : "#D4AF37", color:"#000", fontWeight:"900", border:"none"}}>{isListening ? "⏹️ $TOP - Listening..." : "🎤 $PEAK"}</button>
         <button onClick={speak} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#222", color:"#fff", fontWeight:"900", border:"1px solid #D4AF37"}}>{isSpeaking ? "⏹️ $TOP" : "🔊 READ ALOUD"}</button>
@@ -522,7 +522,7 @@ if (Cap?.isNativePlatform?.() && FS) {
             <select value={rMethod} onChange={(e)=>setRMethod(e.target.value)} style={{flex:1, padding:"10px", borderRadius:"8px", background:"#222", color:"#fff", border:"1px solid #333"}}><option>Cash</option><option>Capitec Pay</option><option>Bank Transfer</option><option>Other</option></select>
             <input type="date" value={rDate} onChange={(e)=>setRDate(e.target.value)} style={{flex:1, padding:"10px", borderRadius:"8px", background:"#222", color:"#fff", border:"1px solid #333"}} />
           </div>
-          <div style={{display:"flex", gap:"8px"}}>
+          <div style={{display:"flex", gap:"8px", flexShrink:0}}>
             <button onClick={insertReceipt} style={{flex:1, padding:"12px", borderRadius:"10px", background:"#D4AF37", color:"#000", fontWeight:"900", border:"none"}}>✅ INSERT RECEIPT INTO NOTE</button>
             <button onClick={()=>setShowReceipt(false)} style={{padding:"12px", borderRadius:"10px", background:"#222", color:"#fff", border:"1px solid #333"}}>Cancel</button>
           </div>
@@ -1259,7 +1259,7 @@ const deleteProductCascade = async (product:any)=>{
 const checkMediaIntegrity = async (post:any, table:"worth_proof"|"products")=>{
   if(!post?.drive_file_id) return "ok";
   // Only owner can check their own Drive — viewer has no token
-  if(post.owner_handle!==myHandle && post.owner_email!==email) return "skip";
+  if(post.owner_handle!==myHandle && !(post.owner_email===email && String(post.owner_email||"").includes("@") && String(post.owner_email||"").includes("."))) return "skip";
   const { data:{session} } = await supabase.auth.getSession();
   const token = session?.provider_token;
   if(!token) return "skip";
@@ -2226,7 +2226,7 @@ if(myProf && myProf.cover_url){ setProfileCover(myProf.cover_url); try{ localSto
     if(myProf && !profs?.find((p:any)=>p.handle===myProf.handle)) profs = [...(profs||[]), myProf];
         if(profs) setProfiles(profs.map((p:any)=>({ id: p.id, email: p.email || p.handle, handle: p.handle, created_at: p.created_at || null, name: p.display_name || p.handle?.replace('@',''), display_name: p.display_name || p.handle?.replace('@',''), search_text: p.search_text || "", display_name_changed_at: p.display_name_changed_at || null, avatar: p.avatar_url || p.avatar || "/avatar.png", avatar_url: p.avatar_url || p.avatar || "/avatar.png", total_worth: p.net_worth || p.total_worth || 0, bio: p.bio || "", about: p.about || "", skills: p.skills || "", location: p.location || p.city_display || "", latitude: p.latitude ?? null, longitude: p.longitude ?? null, pay_method: p.pay_method || "", pay_handle: p.pay_handle || "", pay_link: p.pay_link || "", profile_status: p.profile_status || "free", cover_url: p.cover_url || "", cover_key: p.cover_key || "", circle_covers: p.circle_covers || {}, quad_covers: p.quad_covers || {}, net_worth: p.net_worth || p.total_worth || 0 })));
     const { data: allProd } = await supabase.from("products").select("*").order("created_at",{ascending:false}).limit(100);
-if(allProd) setFeedProducts(allProd.filter((p:any)=> p.owner_email===email || p.status==="for_sale" || p.status==="pending" || p.status==="not_for_sale" || p.status==="draft").map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, title:p.title || "My Item", status: p.status || "for_sale", views: p.views || 0, likes: p.likes || 0, ad_expires_at:p.ad_expires_at, adExpiresAt:p.ad_expires_at})));
+if(allProd) setFeedProducts(allProd.filter((p:any)=> p.owner_email===email || p.status==="for_sale" || p.status==="pending" || p.status==="not_for_sale" || p.status==="draft").map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, owner_handle:p.user_handle || ("@" + String(p.owner_email||"").split("@")[0].toLowerCase()), title:p.title || "My Item", status: p.status || "for_sale", views: p.views || 0, likes: p.likes || 0, ad_expires_at:p.ad_expires_at, adExpiresAt:p.ad_expires_at})));
     const { data: fl } = await supabase.from("follows").select("*"); if(fl) setFollows(fl);
 const { data: bf } = await supabase.from("buyer_follows").select("*"); if(bf) setBuyerFollows(bf);
     const { data: lf } = await supabase.from("leader_follows").select("*"); if(lf) setLeaderFollows(lf);
@@ -2324,7 +2324,7 @@ useEffect(()=>{
 const loadMyData = async (em:string)=>{
   await loadPersonalInfo(em);
   const { data } = await supabase.from("products").select("*").eq("owner_email", em).order("created_at",{ascending:false});
-  if(data) setProducts(data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale"})));
+  if(data) setProducts(data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, owner_handle:p.user_handle || ("@" + String(p.owner_email||"").split("@")[0].toLowerCase()), title:p.title || "My Item", status: p.status || "for_sale"})));
   const handle = "@" + em.split("@")[0].toLowerCase().trim();
   const { data: prof } = await supabase.from("profiles").select("*").eq("handle", handle).maybeSingle();
   if(prof?.created_at) setAuthCreatedAt(prof.created_at);
@@ -2350,13 +2350,12 @@ const loadPublicUser = async (user:any)=>{
     if(publicError) console.log("Public personal info RPC failed", publicError);
     else setPublicPersonalInfo(publicData && typeof publicData === "object" ? publicData : {});
   }
-  const productQuery = targetEmail
-    ? supabase.from("products").select("*").eq("owner_email", targetEmail).order("created_at",{ascending:false})
-    : supabase.from("products").select("*").eq("user_handle", user.handle).order("created_at",{ascending:false});
-  const { data } = await productQuery;
+  const { data: handleProducts } = await supabase.from("products").select("*").eq("user_handle", user.handle).order("created_at",{ascending:false});
+  let data = handleProducts;
+  if((!data || data.length===0) && targetEmail){ const fallback = await supabase.from("products").select("*").eq("owner_email", targetEmail).order("created_at",{ascending:false}); data = fallback.data; }
   loadUserPage(user.handle);
   if(data){
-    const all = data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale", is_profile_post: p.is_profile_post, is_cover_post: p.is_cover_post}));
+    const all = data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, owner_handle:p.user_handle || ("@" + String(p.owner_email||"").split("@")[0].toLowerCase()), title:p.title || "My Item", status: p.status || "for_sale", is_profile_post: p.is_profile_post, is_cover_post: p.is_cover_post}));
     const unlocked = isSelf || canViewPrivate(user.handle);
     setSelectedUserProducts(unlocked ? all : all.filter((p:any)=> !isPrivateStatus(p.status)));
   }
@@ -2815,8 +2814,8 @@ const handleFollow = async (targetHandle:string)=>{
     else if(data){
       setFollows(prev => [...prev.filter(f=> !(f.follower_handle===myHandle && f.following_handle===targetHandle)), data]);
       if(selectedUser && selectedUser.handle===targetHandle){
-        const { data: prodData } = await supabase.from("products").select("*").eq("owner_email", selectedUser.email).order("created_at",{ascending:false});
-        if(prodData){ const showPrivate = getClout(targetHandle,"party_open"); setSelectedUserProducts(prodData.filter((p:any)=> !isPrivateStatus(p.status) || showPrivate).map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status:p.status || "for_sale"}))); }
+        const { data: prodData } = await supabase.from("products").select("*").eq("user_handle", selectedUser.handle).order("created_at",{ascending:false});
+        if(prodData){ const showPrivate = getClout(targetHandle,"party_open"); setSelectedUserProducts(prodData.filter((p:any)=> !isPrivateStatus(p.status) || showPrivate).map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, owner_handle:p.user_handle || ("@" + String(p.owner_email||"").split("@")[0].toLowerCase()), title:p.title || "My Item", status:p.status || "for_sale"}))); }
       }
     }
   }
@@ -2885,11 +2884,11 @@ const sendChatMessage = async ()=>{
 
 const openImageModal = async (img:string, info:any=null)=>{
     // No.7 - Private modal guard - pending stays visible, Private needs follow
-  if(info?.id && isPrivateStatus(info.status) && info.owner_email!==email && !info.isMine){
+  if(info?.id && isPrivateStatus(info.status) && !(info.owner_handle===myHandle || (info.owner_email===email && String(info.owner_email||"").includes("@") && String(info.owner_email||"").includes("."))) && !info.isMine){
     const ownerH = info.owner_handle || info.handle;
     if(!canViewPrivate(ownerH)){ alert("Private item — follow @" + (ownerH||"").replace("@","") + " to unlock 🔒"); return; }
   }
-  if(info?.id && info?.owner_email !== email){
+  if(info?.id && !(info?.owner_handle===myHandle || (info?.owner_email===email && String(info?.owner_email||"").includes("@") && String(info?.owner_email||"").includes(".")))){
     try{
       const { data: existing } = await supabase.from("product_views").select("id").eq("product_id", info.id).eq("viewer_handle", myHandle).maybeSingle();
       if(!existing){
@@ -4678,9 +4677,9 @@ return { text: "FREE! 💚", color: "black", bg: "#00ff88" };
 };
 // 🔒 SCAMMER LOCK: after 1 reaction / 1 comment / 1 offer, pic + price + description freeze, only delete whole post
 const isLocked = (reactions?.length || 0) > 0 || (comments?.length || 0) > 0 || (offers?.filter((o:any)=>o.product_id===modalInfo?.id)?.length || 0) > 0;
-const isMineModal = modalInfo && (modalInfo.owner_email===email || modalInfo.isMine);
+const isMineModal = modalInfo && (modalInfo.owner_handle===myHandle || (modalInfo.owner_email===email && String(modalInfo.owner_email||"").includes("@") && String(modalInfo.owner_email||"").includes(".")) || modalInfo.isMine);
 const myCityFilter = cityDisplay || city || "";
-const availableMarketItems = feedProducts.filter(p=> !p.is_profile_post && !p.is_cover_post && (p.status==="for_sale" || p.status==="pending" || !p.status) && !isAdExpired(p) && (marketSearch==="" || (p.title||"").toLowerCase().includes(marketSearch.toLowerCase())) && (!myCityFilter || !p.city_display || p.city_display === myCityFilter) && !isHidden(profiles.find((pr:any)=>pr.email===p.owner_email)?.handle || ""));
+const availableMarketItems = feedProducts.filter(p=> !p.is_profile_post && !p.is_cover_post && (p.status==="for_sale" || p.status==="pending" || !p.status) && !isAdExpired(p) && (marketSearch==="" || (p.title||"").toLowerCase().includes(marketSearch.toLowerCase())) && (!myCityFilter || !p.city_display || p.city_display === myCityFilter) && !isHidden(profiles.find((pr:any)=>pr.handle===p.user_handle || pr.handle===p.owner_handle || (pr.email===p.owner_email && String(p.owner_email||"").includes("@") && String(p.owner_email||"").includes(".")))?.handle || p.owner_handle || ""));
 const trendingMarketItems = [...availableMarketItems].sort((a:any,b:any)=>(b.views||0)-(a.views||0));
 const displayMarketItems = marketView==="trending" ? trendingMarketItems : availableMarketItems;
   if(!authReady || showSplash){
@@ -5037,7 +5036,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
   </div>
   
 </div>
-   {modalInfo && (modalInfo.owner_email===email || modalInfo.isMine) ? (
+   {modalInfo && (modalInfo.owner_handle===myHandle || (modalInfo.owner_email===email && String(modalInfo.owner_email||"").includes("@") && String(modalInfo.owner_email||"").includes(".")) || modalInfo.isMine) ? (
   <div style={{marginTop:"10px"}}>
   <div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>A$$ET $TATU$</div>
     <div style={{display:"flex", gap:"5px", marginTop:"8px", flexWrap:"nowrap", alignItems:"center"}}>
@@ -6154,10 +6153,10 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 
 <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px"}}>
 {displayMarketItems.map((p:any)=>{
-  const owner = profiles.find(pr=> pr.email===p.owner_email);
-  const isMine = p.owner_email===email;
+  const owner = profiles.find(pr=> pr.handle===p.user_handle || pr.handle===p.owner_handle || (pr.email===p.owner_email && String(p.owner_email||"").includes("@") && String(p.owner_email||"").includes(".")));
+  const isMine = p.owner_handle===myHandle || (p.owner_email===email && String(p.owner_email||"").includes("@") && String(p.owner_email||"").includes("."));
   return (
-  <div key={p.id} onClick={()=>{ setImageZoom(1); const ownerProfile = profiles.find(pr=> pr.email===p.owner_email); const ownerHandle = ownerProfile?.handle || p.owner_email; openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:p.owner_email, owner_handle: ownerHandle, isMine: p.owner_email===email, status:p.status, ad_expires_at:p.ad_expires_at, adExpiresAt:p.ad_expires_at}); }} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
+  <div key={p.id} onClick={()=>{ setImageZoom(1); const ownerProfile = profiles.find(pr=> pr.handle===p.user_handle || pr.handle===p.owner_handle || (pr.email===p.owner_email && String(p.owner_email||"").includes("@") && String(p.owner_email||"").includes("."))); const ownerHandle = ownerProfile?.handle || p.owner_handle || p.owner_email; openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:p.owner_email, owner_handle: ownerHandle, isMine: p.owner_handle===myHandle || (p.owner_email===email && String(p.owner_email||"").includes("@") && String(p.owner_email||"").includes(".")), status:p.status, ad_expires_at:p.ad_expires_at, adExpiresAt:p.ad_expires_at}); }} style={{background:"#111", borderRadius:"14px", overflow:"hidden", border: "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"220px"}}>
 <img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover"}}/>
 <div style={{position:"absolute", inset:0, background:"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 35%, transparent 55%)"}}/>
 <div style={{position:"absolute", bottom:"6px", left:"6px", background:"rgba(0,0,0,0.7)", color:"#D4AF37", fontSize:"10px", fontWeight:"900", padding:"3px 6px", borderRadius:"10px", zIndex:2}}>${Number(p.price).toFixed(2)}</div>
@@ -6341,14 +6340,14 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{flex:1, minWidth:0}}><div style={{fontWeight:"900", display:"flex", gap:"6px", alignItems:"center", flexWrap:"wrap"}}>{u.display_name || u.name} <span style={{background: getProfileBadge(u.profile_status).bg, color: getProfileBadge(u.profile_status).color, fontSize:"7px", padding:"2px 5px", borderRadius:"10px"}}>{getProfileBadge(u.profile_status).text}</span></div><div style={{fontSize:"11px", color:"#888"}}>{u.handle} • {u.followersCount} followers</div></div>
   {u.handle!==myHandle && <BlockReportBtn u={u} />}
 <div style={{textAlign:"right", minWidth:"78px"}}>
-<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px"}}>R {Number(feedProducts.filter((p:any)=> p.owner_email===u.email && p.status!=="sold").reduce((s:any,p:any)=> s+Number(p.price||0),0)).toFixed(2)} $IM</div>
-<div style={{color:"#888", fontSize:"10px", fontWeight:"700"}}>Net $ {(Number(feedProducts.filter((p:any)=> p.owner_email===u.email && p.status!=="sold").reduce((s:any,p:any)=> s+Number(p.price||0),0)) / Number(zarRate||17.41)).toFixed(2)}</div>
+<div style={{color:"#D4AF37", fontWeight:"900", fontSize:"13px"}}>R {Number(feedProducts.filter((p:any)=> (p.owner_handle===u.handle || p.owner_email===u.email) && p.status!=="sold").reduce((s:any,p:any)=> s+Number(p.price||0),0)).toFixed(2)} $IM</div>
+<div style={{color:"#888", fontSize:"10px", fontWeight:"700"}}>Net $ {(Number(feedProducts.filter((p:any)=> (p.owner_handle===u.handle || p.owner_email===u.email) && p.status!=="sold").reduce((s:any,p:any)=> s+Number(p.price||0),0)) / Number(zarRate||17.41)).toFixed(2)}</div>
 <div style={{color:"#00ff88", fontSize:"9px", fontWeight:"700"}}>● LIVE</div>
-<button onClick={(e)=>{e.stopPropagation(); setWorthAssetsOpen(u.handle);}} style={{background:"#222", color:"#D4AF37", border:"1px solid #D4AF37", padding:"4px 8px", borderRadius:"20px", fontSize:"10px", fontWeight:"900", marginTop:"4px"}}>📦 Assets ({feedProducts.filter((p:any)=>p.owner_email===u.email && p.status!=="sold").length})</button>
+<button onClick={(e)=>{e.stopPropagation(); setWorthAssetsOpen(u.handle);}} style={{background:"#222", color:"#D4AF37", border:"1px solid #D4AF37", padding:"4px 8px", borderRadius:"20px", fontSize:"10px", fontWeight:"900", marginTop:"4px"}}>📦 Assets ({feedProducts.filter((p:any)=>(p.owner_handle===u.handle || p.owner_email===u.email) && p.status!=="sold").length})</button>
 </div>
 </div>
 ))}
-{worthAssetsOpen && (()=>{ const au = profiles.find((p:any)=>p.handle===worthAssetsOpen); const al = feedProducts.filter((p:any)=>p.owner_email===au?.email && p.status!=="sold"); const aFor = al.filter((p:any)=>p.status==="for_sale" || p.status==="pending" || !p.status).reduce((s:any,p:any)=>s+Number(p.price||0),0); const aAssets = al.filter((p:any)=>p.status==="not_for_sale" || p.status==="draft").reduce((s:any,p:any)=>s+Number(p.price||0),0); const aTotal = aFor + aAssets; return (<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}><div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"16px", width:"100%", maxWidth:"360px", maxHeight:"80vh", overflow:"auto"}}><div style={{display:"flex", justifyContent:"space-between"}}><b>📦 {au?.display_name || au?.name} — Assets</b><button onClick={()=>setWorthAssetsOpen(null)} style={{background:"#222", color:"white", border:"1px solid #333", padding:"6px 10px", borderRadius:"20px", fontWeight:"900"}}>✕</button></div><div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"12px", marginTop:"10px", display:"flex", justifyContent:"space-between"}}><div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>$IM WORTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>R {aTotal.toFixed(2)}</div></div><div style={{textAlign:"right"}}><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>$ {(aTotal / Number(zarRate||17.41)).toFixed(2)}</div></div></div><div style={{fontSize:"12px", color:"#888", marginTop:"6px"}}>For Sale: R {aFor.toFixed(2)} • Assets: R {aAssets.toFixed(2)} • Total: R {aTotal.toFixed(2)}</div>{au?.handle===myHandle && <button onClick={()=>{setWorthAssetsOpen(null); setView("simBanc");}} style={{width:"100%", background:"#D4AF37", color:"black", padding:"10px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"8px"}}>⬆️ Upload / Edit Assets in $IM Banc</button>}{al.length===0 ? <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No assets yet</div> : <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginTop:"10px"}}>{al.map((p:any)=>(<div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:au?.email, owner_handle:au?.handle, isMine: au?.handle===myHandle, status:p.status})} style={{background:"#0a0a0a", borderRadius:"14px", overflow:"hidden", border: p.status==="not_for_sale" || p.status==="draft" ? "1px solid #FF7A00" : "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"180px"}}><img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover"}} /><div style={{position:"absolute", bottom:"6px", left:"6px", right:"6px", background:"rgba(0,0,0,0.75)", borderRadius:"8px", padding:"6px"}}><div style={{fontWeight:"900", fontSize:"11px", color:"white", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{p.title}</div><div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"2px"}}><span style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px"}}>R {Number(p.price||0).toFixed(2)}</span><span style={{fontSize:"9px", color:"#FF7A00", fontWeight:"900"}}>{p.status==="not_for_sale" || p.status==="draft" ? "📦 A$$ET$" : "🏷️ For Sale"}</span></div></div></div>))}</div>}</div></div>); })()}
+{worthAssetsOpen && (()=>{ const au = profiles.find((p:any)=>p.handle===worthAssetsOpen); const al = feedProducts.filter((p:any)=>(p.owner_handle===au?.handle || p.owner_email===au?.email) && p.status!=="sold"); const aFor = al.filter((p:any)=>p.status==="for_sale" || p.status==="pending" || !p.status).reduce((s:any,p:any)=>s+Number(p.price||0),0); const aAssets = al.filter((p:any)=>p.status==="not_for_sale" || p.status==="draft").reduce((s:any,p:any)=>s+Number(p.price||0),0); const aTotal = aFor + aAssets; return (<div style={{position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:99999, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px"}}><div style={{background:"#111", border:"1px solid #D4AF37", borderRadius:"16px", padding:"16px", width:"100%", maxWidth:"360px", maxHeight:"80vh", overflow:"auto"}}><div style={{display:"flex", justifyContent:"space-between"}}><b>📦 {au?.display_name || au?.name} — Assets</b><button onClick={()=>setWorthAssetsOpen(null)} style={{background:"#222", color:"white", border:"1px solid #333", padding:"6px 10px", borderRadius:"20px", fontWeight:"900"}}>✕</button></div><div style={{border:"1px solid #D4AF37", borderRadius:"12px", padding:"12px", marginTop:"10px", display:"flex", justifyContent:"space-between"}}><div><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>$IM WORTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>R {aTotal.toFixed(2)}</div></div><div style={{textAlign:"right"}}><div style={{color:"#E8E8E8", fontSize:"10px", fontWeight:"700", letterSpacing:"1.5px"}}>NET W0RTH</div><div style={{color:"#D4AF37", fontWeight:"900", fontSize:"20px"}}>$ {(aTotal / Number(zarRate||17.41)).toFixed(2)}</div></div></div><div style={{fontSize:"12px", color:"#888", marginTop:"6px"}}>For Sale: R {aFor.toFixed(2)} • Assets: R {aAssets.toFixed(2)} • Total: R {aTotal.toFixed(2)}</div>{au?.handle===myHandle && <button onClick={()=>{setWorthAssetsOpen(null); setView("simBanc");}} style={{width:"100%", background:"#D4AF37", color:"black", padding:"10px", borderRadius:"10px", border:"none", fontWeight:"900", marginTop:"8px"}}>⬆️ Upload / Edit Assets in $IM Banc</button>}{al.length===0 ? <div style={{color:"#666", textAlign:"center", padding:"20px"}}>No assets yet</div> : <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginTop:"10px"}}>{al.map((p:any)=>(<div key={p.id} onClick={()=>openImageModal(p.img, {id:p.id, img:p.img, price:p.price, title:p.title, owner_email:au?.email, owner_handle:au?.handle, isMine: au?.handle===myHandle, status:p.status})} style={{background:"#0a0a0a", borderRadius:"14px", overflow:"hidden", border: p.status==="not_for_sale" || p.status==="draft" ? "1px solid #FF7A00" : "1px solid #2a2a2a", cursor:"pointer", position:"relative", height:"180px"}}><img src={p.img} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover"}} /><div style={{position:"absolute", bottom:"6px", left:"6px", right:"6px", background:"rgba(0,0,0,0.75)", borderRadius:"8px", padding:"6px"}}><div style={{fontWeight:"900", fontSize:"11px", color:"white", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{p.title}</div><div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:"2px"}}><span style={{color:"#D4AF37", fontWeight:"900", fontSize:"12px"}}>R {Number(p.price||0).toFixed(2)}</span><span style={{fontSize:"9px", color:"#FF7A00", fontWeight:"900"}}>{p.status==="not_for_sale" || p.status==="draft" ? "📦 A$$ET$" : "🏷️ For Sale"}</span></div></div></div>))}</div>}</div></div>); })()}
 </div>
 </div>
 )}
@@ -7356,11 +7355,11 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
   {l:"kg→cup", c:"#1a1a3a", v:"KGCUP"},
   {l:"g→tsp", c:"#1a1a3a", v:"GTSP"},
 
-  {l:"C", c:"#333", v:"C"}, {l:"⌫", c:"#333", v:"⌫"}, {l:"%", c:"#333", v:"%"}, {l:"➗", c:"#D4AF37", v:"/"},
+  {l:"$→R", c:"#00c875", v:"$→R"}, {l:"0", c:"#222", v:"0"}, {l:"%", c:"#333", v:"%"}, {l:"➗", c:"#D4AF37", v:"/"},
   {l:"7", c:"#222", v:"7"}, {l:"8", c:"#222", v:"8"}, {l:"9", c:"#222", v:"9"}, {l:"✖️", c:"#D4AF37", v:"*"},
   {l:"4", c:"#222", v:"4"}, {l:"5", c:"#222", v:"5"}, {l:"6", c:"#222", v:"6"}, {l:"➖", c:"#D4AF37", v:"-"},
   {l:"1", c:"#222", v:"1"}, {l:"2", c:"#222", v:"2"}, {l:"3", c:"#222", v:"3"}, {l:"➕", c:"#D4AF37", v:"+"},
-  {l:"0", c:"#222", v:"0"}, {l:"●", c:"#222", v:"."}, {l:"$→R", c:"#00c875", v:"$→R"}, {l:"🟰", c:"#D4AF37", v:"="},
+  {l:"⌫", c:"#333", v:"⌫"}, {l:"C", c:"#333", v:"C"}, {l:"●", c:"#222", v:"."}, {l:"🟰", c:"#D4AF37", v:"="},
 ].map((b,i)=>{
   return (
   <button key={i} onClick={async()=>{
@@ -7423,7 +7422,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
     background:b.c, color: b.c==="#D4AF37" || b.c==="#00c875" ? "black" : "white", 
     border: b.c==="#1a1a3a" ? "1px solid #5555ff" : "1px solid #333", 
     padding: b.v==="CM"||b.v==="LB"||b.v==="KGCUP"||b.v==="GTSP" ? "10px 0" : "14px 0", 
-    borderRadius:"10px", fontWeight:"900", width:"100%", height:"100%", minWidth:0, minHeight:0, boxSizing:"border-box", fontSize:"clamp(20px, 6vw, 32px)", 
+    borderRadius:"10px", fontWeight:"900", width:"100%", height:"100%", minWidth:0, minHeight:0, boxSizing:"border-box", fontSize: (b.v==="CM"||b.v==="LB"||b.v==="KGCUP"||b.v==="GTSP") ? "clamp(13px, 3.8vw, 18px)" : b.v==="$→R" ? "clamp(18px, 5vw, 26px)" : "clamp(20px, 6vw, 32px)", whiteSpace:"nowrap", overflow:"hidden", letterSpacing:"-0.5px", 
     cursor:"pointer"
   }}>{b.l}</button>
   );
