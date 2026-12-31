@@ -1766,7 +1766,7 @@ const [offersTab, setOffersTab] = useState("received");
   const avFlushIce = async(handle:string,pc:RTCPeerConnection)=>{const queued=avPendingIceRef.current[handle]||[];delete avPendingIceRef.current[handle];for(const candidate of queued){try{await pc.addIceCandidate(new RTCIceCandidate(candidate));}catch(e){console.warn("Queued ICE",e);}}};
   const avCreatePeer = (handle:string, channel:any, stream:MediaStream)=>{
     if(!handle || handle===myHandle || avPeersRef.current[handle]) return avPeersRef.current[handle];
-    const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]});
+    const turnUrl=process.env.NEXT_PUBLIC_TURN_URL;const iceServers:any[]=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}];if(turnUrl){iceServers.push({urls:turnUrl.split(",").map((u:string)=>u.trim()),username:process.env.NEXT_PUBLIC_TURN_USERNAME,credential:process.env.NEXT_PUBLIC_TURN_CREDENTIAL});}const pc=new RTCPeerConnection({iceServers});
     avPeersRef.current[handle]=pc;
     stream.getTracks().forEach(track=>pc.addTrack(track,stream));
     pc.onicecandidate=(event)=>{if(event.candidate)channel.send({type:"broadcast",event:"signal",payload:{type:"ice",from:myHandle,to:handle,candidate:event.candidate.toJSON()}}).catch(()=>{});};
