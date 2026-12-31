@@ -405,7 +405,7 @@ if (Cap?.isNativePlatform?.() && FS) {
     async function toggleListen() {
     // STOP
     if (isListening) {
-      try { await (window as any).Capacitor?.Plugins?.SpeechRecognition?.stopListening(); } catch {}
+      try { const SR = (window as any).Capacitor?.Plugins?.SpeechRecognition; if (typeof SR?.stop === "function") await SR.stop(); else if (typeof SR?.stopListening === "function") await SR.stopListening(); } catch {}
       try { recognitionRef.current?.stop(); } catch {}
       try { (window as any).__micStream?.getTracks().forEach((t:any)=>t.stop()); (window as any).__micStream = null; } catch {}
       setIsListening(false); return;
@@ -426,15 +426,25 @@ if (Cap?.isNativePlatform?.() && FS) {
         }
         try { await SR.removeAllListeners(); } catch {}
         baseRef.current = content;
-        SR.addListener("partialResults", (d: any) => {
-          const heard = (d.matches || []).join(" ");
-          setContent(baseRef.current + (baseRef.current && !baseRef.current.endsWith(" ") ? " " : "") + heard);
-        });
-        await SR.startListening({ language: "en-US", maxResults: 5, prompt: "Speak your idea...", partialResults: true, popup: false });
+        if (typeof SR.addListener === "function") {
+          SR.addListener("partialResults", (d: any) => {
+            const heard = (d.matches || []).join(" ");
+            setContent(baseRef.current + (baseRef.current && !baseRef.current.endsWith(" ") ? " " : "") + heard);
+          });
+          SR.addListener("listeningState", (d: any) => {
+            if (d?.status === "stopped") setIsListening(false);
+          });
+        }
+        if (typeof SR.start === "function") {
+          const res:any = await SR.start({ language: "en-US", maxResults: 5, prompt: "Speak your idea...", partialResults: true, popup: false });
+          if (res?.matches?.length) setContent(baseRef.current + (baseRef.current && !baseRef.current.endsWith(" ") ? " " : "") + res.matches.join(" "));
+        } else if (typeof SR.startListening === "function") {
+          await SR.startListening({ language: "en-US", maxResults: 5, prompt: "Speak your idea...", partialResults: true, popup: false });
+        } else throw new Error("SpeechRecognition plugin has no start method");
         setIsListening(true); return;
       }
     } catch (e: any) {
-      alert("SpeechRecognition plugin failed: " + (e?.message || e) + "\n\nIt is probably not installed in the APK build. See plugin step below.");
+      alert(String(e?.message || e));
       return;
     }
 
@@ -2689,7 +2699,7 @@ const uploadToTheirCloudinary = async (file:any) => {
   form.append("file", file);
   form.append("upload_preset", preset);
   form.append("folder", "sim-worth");
-  const type = file.type?.startsWith("video/") ? "video" : "image";
+  const type = (file.type?.startsWith("video/") || file.type?.startsWith("audio/") || /\.(webm|mp3|m4a|ogg|wav|mp4|mov)$/i.test(file.name||"")) ? "video" : "image";
   const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/${type}/upload`, { method: "POST", body: form });
   const j:any = await res.json().catch(()=>({}));
   if (!res.ok) throw new Error("Cloudinary failed: " + (j.error?.message || res.status));
@@ -4972,11 +4982,11 @@ strong,[style*="total_worth"],[style*="fontWeight:900"]{text-shadow:0 0 8px rgba
 </div>
 ))}
 </div>
-<div style={{padding:"10px", borderTop:"1px solid #222", display:"flex", gap:"8px", background:"#0a0a0a"}}>
-<button onClick={()=>chatImageRef.current?.click()} style={{background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}>📷</button>
-<input value={chatText} onChange={e=>setChatText(e.target.value)} onKeyDown={e=> e.key==="Enter" && sendChatMessage()} placeholder={`Message ${chatUser.handle}...`} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"24px"}}/>
-<button onClick={toggleVoiceRecord} style={{background: isRecordingVoice ? "#ff4444" : "#222", border:"1px solid #333", color:"white", padding:"10px 14px", borderRadius:"24px", fontWeight:"900"}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
-<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("sendChat");try{await sendChatMessage();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 18px", borderRadius:"24px", border:"none"}}>{busy==="sendChat" ? (<DollarLoader />) : "Send"}</button>
+<div style={{padding:"10px", borderTop:"1px solid #222", display:"flex", gap:"8px", background:"#0a0a0a", width:"100%", boxSizing:"border-box", alignItems:"center"}}>
+<button onClick={()=>chatImageRef.current?.click()} style={{background:"#222", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px", flexShrink:0}}>📷</button>
+<input value={chatText} onChange={e=>setChatText(e.target.value)} onKeyDown={e=> e.key==="Enter" && sendChatMessage()} placeholder={`Message ${chatUser.handle}...`} style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"24px"}}/>
+<button onClick={toggleVoiceRecord} style={{background: isRecordingVoice ? "#ff4444" : "#222", border:"1px solid #333", color:"white", padding:"10px 14px", borderRadius:"24px", fontWeight:"900", flexShrink:0}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
+<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("sendChat");try{await sendChatMessage();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 14px", borderRadius:"24px", border:"none", flexShrink:0}}>{busy==="sendChat" ? (<DollarLoader />) : "Send"}</button>
 </div>
 <input ref={chatImageRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleChatImage}/>
 </div>
@@ -5055,7 +5065,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <div style={{marginTop:"10px"}}>
 {modalInfo?.status==="pending" ? <div style={{background:"#FF3B30", color:"white", padding:"10px", borderRadius:"8px", textAlign:"center", fontWeight:"900"}}>🔴 PENDING</div>
 : modalInfo?.status==="not_for_sale" ? <div style={{background:"#FF7A00", color:"black", padding:"10px", borderRadius:"8px", textAlign:"center", fontWeight:"900"}}>💎 NOT FOR SALE</div>
-: <div><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("placeOffer");try{await placeOffer();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>{busy==="placeOffer" ? (<DollarLoader />) : "💰 Offer"}</button></div></div>}
+: <div><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("placeOffer");try{await placeOffer();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none", flexShrink:0}}>{busy==="placeOffer" ? (<DollarLoader />) : "💰 Offer"}</button></div></div>}
 </div>
 )}
 </>
@@ -5064,7 +5074,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
   <div style={{fontWeight:"bold", color:"#D4AF37", fontSize:"16px"}}>{modalInfo?.is_cover_post ? "Cover Photo" : (modalInfo?.handle || "Profile Photo")} - <span style={{background: getProfileBadge(modalInfo?.profile_status || profileStatus).bg, color: getProfileBadge(modalInfo?.profile_status || profileStatus).color, padding:"4px 10px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>{getProfileBadge(modalInfo?.profile_status || profileStatus).text}</span></div>
   {modalEditingTitle ? (<div style={{display:"flex", gap:"6px", marginTop:"10px"}}><input value={tempTitle} onChange={e=>setTempTitle(e.target.value)} autoFocus style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>{ if(!modalInfo?.is_cover_post) setBio(tempTitle); setModalEditingTitle(false); }} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>Save</button><button onClick={()=>setModalEditingTitle(false)} style={{background:"#222", color:"white", padding:"8px 12px", borderRadius:"8px", border:"1px solid #333"}}>Cancel</button></div>) : (<div style={{fontSize:"13px", color:"white", marginTop:"8px", wordBreak:"break-all", overflowWrap:"anywhere"}}>{modalInfo?.title || modalInfo?.bio || ""}</div>)}
   {modalEditingPrice ? (<div style={{display:"flex", gap:"6px", marginTop:"10px", justifyContent:"center"}}><input value={tempPrice} onChange={e=>setTempPrice(e.target.value)} autoFocus type="number" placeholder="Price R" style={{width:"120px", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"8px", borderRadius:"8px"}}/><button onClick={()=>setModalEditingPrice(false)} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"8px 12px", borderRadius:"8px", border:"none"}}>OK</button></div>) : (<div onClick={()=>{ if(isLocked){ alert("🔒 Price locked"); return; } setTempPrice(""); setModalEditingPrice(true); }} style={{color:"#D4AF37", fontWeight:"900", fontSize:"18px", marginTop:"8px", cursor:"pointer"}}>{tempPrice ? `R ${tempPrice}  = $${(Number(tempPrice)/Number(zarRate||17.41)).toFixed(2)}` : "R Price"} ✏️</div>)}
-  {isMineModal ? (<div style={{marginTop:"12px"}}><div style={{display:"flex", gap:"5px", justifyContent:"center"}}><button onClick={()=>setProfileStatusDirect("free")} style={{flex:1, background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>✅ FREE</button><button onClick={()=>setProfileStatusDirect("searching")} style={{flex:1, background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>❤️ $earching</button><button onClick={()=>setProfileStatusDirect("taken")} style={{flex:1, background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>💍 Taken</button></div>{modalInfo?.status==="draft" && <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("postProfile");try{await confirmProfilePost();}finally{setBusy(null);}}} style={{width:"100%", background:"#00FF88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>{busy==="postProfile" ? (<DollarLoader />) : "✅ PO$T"}</button>}{isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}</div>) : (<div style={{marginTop:"12px"}}><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("placeOffer");try{await placeOffer();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none"}}>{busy==="placeOffer" ? (<DollarLoader />) : "💰 Offer"}</button></div></div>)}
+  {isMineModal ? (<div style={{marginTop:"12px"}}><div style={{display:"flex", gap:"5px", justifyContent:"center"}}><button onClick={()=>setProfileStatusDirect("free")} style={{flex:1, background: profileStatus==="free" ? "#00ff88" : "#222", color: profileStatus==="free" ? "black" : "white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>✅ FREE</button><button onClick={()=>setProfileStatusDirect("searching")} style={{flex:1, background: profileStatus==="searching" ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>❤️ $earching</button><button onClick={()=>setProfileStatusDirect("taken")} style={{flex:1, background: profileStatus==="taken" ? "#555" : "#222", color:"white", border:"1px solid #333", padding:"8px 4px", borderRadius:"8px", fontWeight:"900", fontSize:"10px"}}>💍 Taken</button></div>{modalInfo?.status==="draft" && <button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("postProfile");try{await confirmProfilePost();}finally{setBusy(null);}}} style={{width:"100%", background:"#00FF88", color:"black", border:"none", padding:"12px", borderRadius:"8px", fontWeight:"900", fontSize:"12px", marginTop:"10px"}}>{busy==="postProfile" ? (<DollarLoader />) : "✅ PO$T"}</button>}{isLocked && <div style={{color:"#888", fontSize:"10px", marginTop:"6px"}}>🔒 Locked - 1 reaction / comment / offer. Can only delete whole post.</div>}</div>) : (<div style={{marginTop:"12px"}}><div style={{color:"#D4AF37", fontSize:"11px", fontWeight:"bold"}}>PLACE AN OFFER</div><div style={{display:"flex", gap:"6px", marginTop:"8px"}}><input value={offerAmount} onChange={e=>setOfferAmount(e.target.value)} type="number" placeholder="Your offer $" style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#222", border:"1px solid #D4AF37", color:"white", padding:"10px", borderRadius:"8px"}}/><button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("placeOffer");try{await placeOffer();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"10px 16px", borderRadius:"8px", border:"none", flexShrink:0}}>{busy==="placeOffer" ? (<DollarLoader />) : "💰 Offer"}</button></div></div>)}
 </div>
 )}
 </div>
@@ -6328,7 +6338,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🏆 W0RTH 👑 LI$T 🏆</h2>
 <div style={{display:"flex", gap:"8px", marginTop:"8px", alignItems:"center"}}>
 <div onClick={loadFeed} style={{background: isMarketRefreshing ? "#0a84ff" : "#D4AF37", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", color: isMarketRefreshing ? "white" : "black", fontWeight:"900", cursor:"pointer", whiteSpace:"nowrap"}}>{isMarketRefreshing ? "↻ Syncing Live..." : "↻ Refresh Real-Time"}</div>
-<input placeholder="🔍 Search name or @handle..." value={worthSearch} onChange={e=>setWorthSearch(e.target.value)} style={{flex:1, background:"#111", border:"1px solid #D4AF37", color:"white", padding:"10px 12px", borderRadius:"20px", fontSize:"13px"}}/>
+<input placeholder="🔍 Search name or @handle..." value={worthSearch} onChange={e=>setWorthSearch(e.target.value)} style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#111", border:"1px solid #D4AF37", color:"white", padding:"10px 12px", borderRadius:"20px", fontSize:"13px"}}/>
 {worthSearch && <div onClick={()=>setWorthSearch("")} style={{color:"#D4AF37", fontWeight:"900", cursor:"pointer", fontSize:"16px"}}>✕</div>}
 </div>
 </div>
@@ -7209,7 +7219,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{display:"flex", gap:"10px", marginTop:"14px"}}><button onClick={()=>setSimBancBlock("statement")} style={{flex:1, background:"#222", color:"white", padding:"14px", borderRadius:"12px", border:"1px solid #333", fontWeight:"900"}}>🧾 View $tatement</button><button disabled={!!busy} onClick={async()=>{ if(busy) return; setBusy("withdraw"); try{ await requestWithdraw(); }finally{ setBusy(null); } }} style={{flex:1, background: busy==="withdraw" ? "#333" : "#D4AF37", color: busy==="withdraw" ? "white" : "black", padding:"14px", borderRadius:"12px", border:"none", fontWeight:"900", cursor: busy==="withdraw" ? "wait" : "pointer"}}>{busy==="withdraw" ? (<DollarLoader />) : "💸 Withdraw"}</button></div>
 <div style={{color:"#888", fontSize:"11px", textAlign:"center", marginTop:"10px"}}>Transfer from $IM Banc</div></div>)}
 {simBancBlock==="statement" && (<div><div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}><button onClick={()=>setSimBancBlock("hub")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Banc</button><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>🧾 $tatement</h2><button onClick={downloadStatementPDF} style={{marginLeft:"auto", background:"#222", color:"white", border:"1px solid #D4AF37", padding:"8px 12px", borderRadius:"20px", fontSize:"11px", fontWeight:"900"}}>⬇️ PDF</button></div>
-<div style={{display:"flex", gap:"8px", marginBottom:"12px"}}><input placeholder="🔍 Search by handle / category" value={stmtSearch} onChange={e=>setStmtSearch(e.target.value)} style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}/><select value={stmtFilter} onChange={e=>setStmtFilter(e.target.value)} style={{background:"#111", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"12px"}}><option value="all">All</option><option value="in">Received</option><option value="out">Withdrawn</option></select></div>
+<div style={{display:"flex", gap:"8px", marginBottom:"12px"}}><input placeholder="🔍 Search by handle / category" value={stmtSearch} onChange={e=>setStmtSearch(e.target.value)} style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#111", border:"1px solid #333", color:"white", padding:"10px", borderRadius:"12px"}}/><select value={stmtFilter} onChange={e=>setStmtFilter(e.target.value)} style={{background:"#111", color:"white", border:"1px solid #333", padding:"10px", borderRadius:"12px", flexShrink:0}}><option value="all">All</option><option value="in">Received</option><option value="out">Withdrawn</option></select></div>
 {filteredWallet.length===0 ? (<div style={{color:"#666", textAlign:"center", background:"#111", padding:"20px", borderRadius:"12px"}}>No transactions yet — sell a sub, your Statement fills itself</div>) : filteredWallet.map((t:any)=>(<div key={t.id} style={{display:"flex", justifyContent:"space-between", background:"#111", padding:"12px", borderRadius:"12px", marginBottom:"8px", border:"1px solid #222"}}><div><div style={{fontWeight:"900", fontSize:"13px"}}>{t.type==="withdraw" ? "💸 Withdraw" : "💰 Sub — "+(t.category||"Worth Hub")}</div><div style={{fontSize:"11px", color:"#888"}}>{t.from_handle ? "From "+t.from_handle+" • " : ""}{new Date(t.created_at).toLocaleDateString()} • {t.peach_ref||"Peach"}</div></div><div style={{fontWeight:"900", color: t.type==="withdraw" ? "#ff4444" : "#00ff88"}}>{t.type==="withdraw" ? "- R"+Number(t.amount_creator||0).toFixed(2) : "+ R"+Number(t.amount_creator||0).toFixed(2)}</div></div>))}
 </div>)} 
 </div>
@@ -7326,9 +7336,9 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 })}
 </div>
 <div style={{flex:"none", padding:"12px", paddingBottom:"20px", borderTop:"1px solid #222", background: theme.cardBg, display:"flex", gap:"8px"}}>
-<input value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Add a comment... @handle" style={{flex:1, background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"20px"}} onKeyDown={(e:any)=> e.key==='Enter' && handleAddComment()} />
-<button onClick={()=>startVoiceComment(modalInfo?.id)} style={{background: isRecordingVoice ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"12px", borderRadius:"20px", fontWeight:"900"}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
-<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("postComment");try{await handleAddComment();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px 20px", borderRadius:"20px", border:"none"}}>{busy==="postComment" ? (<DollarLoader />) : "Post"}</button>
+<input value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Add a comment... @handle" style={{flex:1, minWidth:0, boxSizing:"border-box", background:"#111", border:"1px solid #333", color:"white", padding:"12px", borderRadius:"20px"}} onKeyDown={(e:any)=> e.key==='Enter' && handleAddComment()} />
+<button onClick={()=>startVoiceComment(modalInfo?.id)} style={{background: isRecordingVoice ? "#ff4444" : "#222", color:"white", border:"1px solid #333", padding:"12px", borderRadius:"20px", fontWeight:"900", flexShrink:0}}>{isRecordingVoice ? "⏹️ "+voiceSecs+"s" : "🎙️"}</button>
+<button disabled={!!busy} onClick={async()=>{if(busy)return;setBusy("postComment");try{await handleAddComment();}finally{setBusy(null);}}} style={{background:"#D4AF37", color:"black", fontWeight:"900", padding:"12px 20px", borderRadius:"20px", border:"none", flexShrink:0}}>{busy==="postComment" ? (<DollarLoader />) : "Post"}</button>
 </div>
 </div>
 )}
