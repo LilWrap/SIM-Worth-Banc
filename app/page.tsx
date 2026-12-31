@@ -808,7 +808,7 @@ const [globalCloudUsers, setGlobalCloudUsers] = useState(0);
 const [wizardStep, setWizardStep] = useState(0);
  const loadGlobalStorage = async ()=>{
   // 1. Supabase truth: sum of all R2 users
-  const { data: profs } = await supabase.from("profiles").select("storage_used_bytes,storage_provider");
+  const { data: profs } = await supabase.from("profiles_public").select("*");
   const r2Used = (profs||[]).filter((p:any)=>p.storage_provider!=="cloudinary").reduce((s:any,p:any)=>s+Number(p.storage_used_bytes||0),0);
   const cloudUsers = (profs||[]).filter((p:any)=>p.storage_provider==="cloudinary").length;
   // 2. Supabase files truth
@@ -2219,12 +2219,12 @@ const loadFeed = async ()=>{
   setIsMarketRefreshing(true);
   setIsLiveRefreshing(true);
   try{
-    let { data: profs } = await supabase.from("profiles").select("*").order("net_worth", {ascending:false}).limit(100);
+    let { data: profs } = await supabase.from("profiles_public").select("*").order("net_worth", {ascending:false}).limit(100);
     // ALSO fetch ME, even if not top 100
 const { data: myProf } = await supabase.from("profiles").select("*").eq("email", email).maybeSingle();
 if(myProf && myProf.cover_url){ setProfileCover(myProf.cover_url); try{ localStorage.setItem("sim_profile_cover", myProf.cover_url); }catch{} }
     if(myProf && !profs?.find((p:any)=>p.handle===myProf.handle)) profs = [...(profs||[]), myProf];
-        if(profs) setProfiles(profs.map((p:any)=>({ id: p.id, email: p.email || p.handle, handle: p.handle, created_at: p.created_at || null, name: p.display_name || p.handle?.replace('@',''), display_name: p.display_name || p.handle?.replace('@',''), search_text: p.search_text || "", display_name_changed_at: p.display_name_changed_at || null, avatar: p.avatar_url || "/avatar.png", avatar_url: p.avatar_url || "/avatar.png", total_worth: p.net_worth || 0, bio: p.bio, about: p.about, skills: p.skills, location: p.location, latitude: p.latitude, longitude: p.longitude, pay_method: p.pay_method, pay_handle: p.pay_handle, pay_link: p.pay_link, profile_status: p.profile_status || "free", cover_url: p.cover_url || "", cover_key: p.cover_key || "", circle_covers: p.circle_covers || {}, quad_covers: p.quad_covers || {}, net_worth: p.net_worth || 0 })));
+        if(profs) setProfiles(profs.map((p:any)=>({ id: p.id, email: p.email || p.handle, handle: p.handle, created_at: p.created_at || null, name: p.display_name || p.handle?.replace('@',''), display_name: p.display_name || p.handle?.replace('@',''), search_text: p.search_text || "", display_name_changed_at: p.display_name_changed_at || null, avatar: p.avatar_url || p.avatar || "/avatar.png", avatar_url: p.avatar_url || p.avatar || "/avatar.png", total_worth: p.net_worth || p.total_worth || 0, bio: p.bio || "", about: p.about || "", skills: p.skills || "", location: p.location || p.city_display || "", latitude: p.latitude ?? null, longitude: p.longitude ?? null, pay_method: p.pay_method || "", pay_handle: p.pay_handle || "", pay_link: p.pay_link || "", profile_status: p.profile_status || "free", cover_url: p.cover_url || "", cover_key: p.cover_key || "", circle_covers: p.circle_covers || {}, quad_covers: p.quad_covers || {}, net_worth: p.net_worth || p.total_worth || 0 })));
     const { data: allProd } = await supabase.from("products").select("*").order("created_at",{ascending:false}).limit(100);
 if(allProd) setFeedProducts(allProd.filter((p:any)=> p.owner_email===email || p.status==="for_sale" || p.status==="pending" || p.status==="not_for_sale" || p.status==="draft").map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, owner_email:p.owner_email, title:p.title || "My Item", status: p.status || "for_sale", views: p.views || 0, likes: p.likes || 0, ad_expires_at:p.ad_expires_at, adExpiresAt:p.ad_expires_at})));
     const { data: fl } = await supabase.from("follows").select("*"); if(fl) setFollows(fl);
@@ -2336,22 +2336,28 @@ const loadPublicUser = async (user:any)=>{
   setSelectedUser(user);
   setPublicPersonalInfo({});
   setBancTab("forSale");
-  const { data: fresh } = await supabase.from("profiles").select("*").eq("handle", user.handle).maybeSingle();
-  if(fresh) setSelectedUser((prev:any)=>({...prev, ...fresh, bio: fresh.bio, about: fresh.about, skills: fresh.skills, location: fresh.location, latitude: fresh.latitude, longitude: fresh.longitude, pay_link: fresh.pay_link, pay_handle: fresh.pay_handle, profile_status: fresh.profile_status, cover_url: fresh.cover_url, cover_key: fresh.cover_key, avatar_url: fresh.avatar_url, avatar: fresh.avatar, display_name: fresh.display_name, name: fresh.name, net_worth: fresh.net_worth}));
+  const { data: fresh } = await supabase.from("profiles_public").select("*").eq("handle", user.handle).maybeSingle();
+  if(fresh) setSelectedUser((prev:any)=>({...prev, ...fresh, bio: fresh.bio || "", about: fresh.about || "", skills: fresh.skills || "", location: fresh.location || fresh.city_display || "", latitude: fresh.latitude ?? null, longitude: fresh.longitude ?? null, pay_link: fresh.pay_link || "", pay_handle: fresh.pay_handle || "", profile_status: fresh.profile_status || "free", cover_url: fresh.cover_url || "", cover_key: fresh.cover_key || "", avatar_url: fresh.avatar_url || fresh.avatar || "/avatar.png", avatar: fresh.avatar_url || fresh.avatar || "/avatar.png", display_name: fresh.display_name || fresh.display_name || fresh.handle?.replace("@",""), name: fresh.name || fresh.display_name || fresh.handle?.replace("@",""), net_worth: fresh.net_worth ?? fresh.total_worth ?? 0}));
   setPublicPersonalInfo({});
-  const targetEmail = String(fresh?.email || user.email || "").trim().toLowerCase();
-  if(targetEmail && targetEmail === String(email || "").trim().toLowerCase()){
+  const ownHandle = "@" + String(email || "").split("@")[0].toLowerCase().trim();
+  const isSelf = String(user?.handle || fresh?.handle || "").toLowerCase() === ownHandle.toLowerCase();
+  const possibleEmail = String(fresh?.email || user?.email || "").trim().toLowerCase();
+  const targetEmail = possibleEmail.includes("@") ? possibleEmail : "";
+  if(isSelf){
     setPublicPersonalInfo(personalInfo);
   } else if(targetEmail){
     const { data: publicData, error: publicError } = await supabase.rpc("get_public_personal_info", { p_email: targetEmail });
     if(publicError) console.log("Public personal info RPC failed", publicError);
     else setPublicPersonalInfo(publicData && typeof publicData === "object" ? publicData : {});
   }
-  const { data } = await supabase.from("products").select("*").eq("owner_email", fresh?.email || user.email).order("created_at",{ascending:false});
+  const productQuery = targetEmail
+    ? supabase.from("products").select("*").eq("owner_email", targetEmail).order("created_at",{ascending:false})
+    : supabase.from("products").select("*").eq("user_handle", user.handle).order("created_at",{ascending:false});
+  const { data } = await productQuery;
   loadUserPage(user.handle);
   if(data){
     const all = data.map((p:any)=>({id:p.id, img:p.img, price:p.price, oldPrice:p.old_price, title:p.title || "My Item", status: p.status || "for_sale", is_profile_post: p.is_profile_post, is_cover_post: p.is_cover_post}));
-    const unlocked = (fresh?.email || user.email)===email || canViewPrivate(user.handle);
+    const unlocked = isSelf || canViewPrivate(user.handle);
     setSelectedUserProducts(unlocked ? all : all.filter((p:any)=> !isPrivateStatus(p.status)));
   }
   setView("publicProfile");
@@ -2483,8 +2489,8 @@ const doLogin = async ()=>{
     if(authMode==="signup"){
       // 1. Check if handle already exists in profiles table
       const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
-      const { data: existingHandle } = await supabase.from("profiles").select("handle").eq("handle", wantedHandle).maybeSingle();
-      if(existingHandle){
+      const { data: handleFree } = await supabase.rpc("handle_available", { p_handle: wantedHandle });
+      if(handleFree === false){
         setErr("❌ Handle unavailable - pick different email or Login");
         return;
       }
@@ -2503,7 +2509,6 @@ const doLogin = async ()=>{
         setAuthMode("login");
         return;
       }
-      await syncProfile(email, 0, avatarPreview, worthPin, data.user?.id);
       if(!data.session){ 
         setErr("✅ Verification email sent! Check your inbox & spam to confirm, then LOGIN."); 
         setAuthMode("login"); 
@@ -2521,29 +2526,21 @@ await loadFeed();
     } else {
             // LOGIN with 5min lockout check — REAL TIME from DB
       const wantedHandle = "@" + email.split("@")[0].toLowerCase().trim();
-      const { data: profileCheck } = await supabase.from("profiles").select("failed_attempts, lockout_until").eq("handle", wantedHandle).maybeSingle();
-      if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) > new Date()){
-        const secsLeft = Math.ceil((new Date(profileCheck.lockout_until).getTime() - Date.now())/1000);
+      const { data: lockoutUntil } = await supabase.rpc("login_lockout_until", { p_handle: wantedHandle });
+      if(lockoutUntil && new Date(lockoutUntil) > new Date()){
+        const secsLeft = Math.ceil((new Date(lockoutUntil).getTime() - Date.now())/1000);
         const minsLeft = Math.ceil(secsLeft/60);
         setErr(`⏳ Too many tries. Try again in ${minsLeft} min (${secsLeft}s)`);
         return;
       }
-      // BRO — lockout expired? Reset counter, so 1 fail doesn't re-lock instantly
-      if(profileCheck?.lockout_until && new Date(profileCheck.lockout_until) <= new Date() && (profileCheck?.failed_attempts || 0) >= 5){
-        await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", wantedHandle);
-      }
-
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: password });
       if(error){
-        // Increment failed_attempts
-        const fails = (profileCheck?.failed_attempts || 0) + 1;
-        const lockout = fails >= 5 ? new Date(Date.now() + 5*60*1000).toISOString() : null;
-        await supabase.from("profiles").update({ failed_attempts: fails, lockout_until: lockout }).eq("handle", wantedHandle);
-        if(fails >=5) throw new Error("5 attempts failed - 5 min lock!");
+        const { data: fails } = await supabase.rpc("record_failed_login", { p_handle: wantedHandle });
+        if(fails >= 5) throw new Error("5 attempts failed - 5 min lock!");
         throw error;
       }
       // Reset on success
-      await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", wantedHandle);
+      await supabase.rpc("reset_login_lockout");
 
       if(!data.user?.email_confirmed_at){ setErr("⚠️ Email not verified. Check inbox & spam."); await supabase.auth.signOut(); return; }
              
@@ -2574,7 +2571,7 @@ console.log("[SIM-WORTH-ERROR]", e);
     if(error) throw error;
     window.history.replaceState({}, "", window.location.pathname);
     const handle = "@" + email.split("@")[0].toLowerCase().trim();
-    await supabase.from("profiles").update({ failed_attempts: 0, lockout_until: null }).eq("handle", handle);
+    await supabase.rpc("reset_login_lockout");
     setShowResetPassword(false);
     setNewPassword(""); setNewPasswordConfirm("");
     localStorage.removeItem("worth_reset_mode");
