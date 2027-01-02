@@ -1964,6 +1964,7 @@ const yellowDirectory = [
 ];
 const yellowCategories = ["All",...Array.from(new Set(yellowDirectory.map((x:any)=>x.category)))];
 const yellowFiltered = yellowDirectory.filter((x:any)=>(yellowCategory==="All"||x.category===yellowCategory) && (yellowSearch===""||[x.name,x.category,x.area,x.number,x.detail].join(" ").toLowerCase().includes(yellowSearch.toLowerCase())));
+  const [showInvite, setShowInvite] = useState(false);
 useEffect(()=>{
   (window as any).__simOffersBack=()=>{
     if(yellowSelected){setYellowSelected(null);return true;}
@@ -1976,7 +1977,6 @@ useEffect(()=>{
   // ===== No.2 - WHATSAPP INVITE + APK LINK PLACEHOLDER =====
   const APK_DOWNLOAD_LINK = "YOUR_APK_LINK_HERE"; // <-- PASTE YOUR APK LINK HERE LATER, e.g. https://drive.google.com/...
   const [inviteSelected, setInviteSelected] = useState<string[]>([]);
-  const [showInvite, setShowInvite] = useState(false);
   // ===== EYE$ / EAR$ REALTIME WEBRTC ROOMS =====
   type AVMember = { handle:string; stream:MediaStream; isMe?:boolean; speaking?:boolean };
   const [avMode,setAvMode] = useState<"eyes"|"ears"|null>(null);
