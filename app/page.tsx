@@ -615,7 +615,7 @@ function SideloadApp({myHandle,displayName,avatar,onBack,isBluetoothEnabled,game
   const [transfers,setTransfers]=useState<any[]>([]);
   const [history,setHistory]=useState<any[]>([]);
   const [incomingPreview,setIncomingPreview]=useState<any|null>(null);
-  useEffect(()=>{(window as any).__simSideloadBack=()=>{if(incomingPreview){URL.revokeObjectURL(incomingPreview.url);setIncomingPreview(null);return true;}if(remoteFolder){setRemoteFolder(null);return true;}if(browseFriend){setBrowseFriend(null);return true;}if(selectedFolder){setSelectedFolder(null);return true;}return false;};return()=>{delete (window as any).__simSideloadBack;};},[incomingPreview,remoteFolder,browseFriend,selectedFolder]);
+  useEffect(()=>{(window as any).__simSideloadBack=()=>{if(incomingPreview){URL.revokeObjectURL(incomingPreview.url);setIncomingPreview(null);return true;}if(remoteFolder){setRemoteFolder(null);return true;}if(browseFriend){setBrowseFriend(null);return true;}if(selectedFolder){setSelectedFolder(null);return true;}if(tab!=="home"){setTab("home");return true;}return false;};return()=>{delete (window as any).__simSideloadBack;};},[incomingPreview,remoteFolder,browseFriend,selectedFolder,tab]);
   const [online,setOnline]=useState(typeof navigator!=="undefined"?navigator.onLine:false);
   const [scanBusy,setScanBusy]=useState(false);
   const [myPairCode,setMyPairCode]=useState("");
@@ -993,8 +993,16 @@ const [bancTab, setBancTab] = useState("forSale"); // "forSale" | "worthhub"
 
     // ===== $IM BANC - 4 BLOCKS - REAL SUPABASE =====
   const [simBancBlock, setSimBancBlock] = useState<"hub"|"gold"|"silver"|"bronze"|"will"|"memory"|"assets"|"policy"|"shop"|"balance"|"statement">("hub");
+useEffect(()=>{
+  (window as any).__simBancBack=()=>{
+    if(simBancBlock!=="hub"){setSimBancBlock("hub");return true;}
+    return false;
+  };
+  return ()=>{delete (window as any).__simBancBack;};
+},[simBancBlock]);
   const [bancOrder, setBancOrder] = useState<string[]>(["gold","silver","bronze","will","memory","assets","balance","statement"]);
 const [circleOrder, setCircleOrder] = useState<string[]>(["family","friends","leaders","leading","myquads","joinedquads","supporters","page"]);
+const [simOrder, setSimOrder] = useState<string[]>(["eyes","ears","bluetooth","invite","chat","games","sideload","yellow"]);
     const [storeOrder, setStoreOrder] = useState<string[]>(["buyers","sellers","shop","statement","forsale","worthhub","jobs","skills"]);
 const [settingsOrder, setSettingsOrder] = useState<string[]>(["about","clout","privacy","blocked","tones","storage","bank","worth"]);
   const displayNameOf = (handle:string)=>{ const p=profiles.find((x:any)=>x.handle===handle); return p?.display_name || p?.name || handle; };
@@ -1037,8 +1045,8 @@ const filteredSkillsRaw = skillsList.filter((s:any)=> (skillCat==="All" || s.cat
 const filteredSkills = filteredSkillsRaw.map(skillShow); 
 const [spinKey, setSpinKey] = useState(0);
 const rotateTimerRef = useRef<any>(null);
-const rotateOnce = (which:"banc"|"circle"|"store"|"settings", dir:1|-1)=>{ if(which==="banc") setBancOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="store") setStoreOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="settings") setSettingsOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else setCircleOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); setSpinKey(k=>k+1); };
-const startRotateHold = (which:"banc"|"circle"|"store"|"settings", dir:1|-1)=>{ rotateOnce(which, dir); rotateTimerRef.current=setTimeout(()=>{ rotateTimerRef.current=setInterval(()=>rotateOnce(which, dir), 320); }, 450); };
+const rotateOnce = (which:"banc"|"circle"|"store"|"settings"|"sim", dir:1|-1)=>{ if(which==="sim") setSimOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="banc") setBancOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="store") setStoreOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else if(which==="settings") setSettingsOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); else setCircleOrder(prev=> dir===1 ? [prev[prev.length-1], ...prev.slice(0,-1)] : [...prev.slice(1), prev[0]]); setSpinKey(k=>k+1); };
+const startRotateHold = (which:"banc"|"circle"|"store"|"settings"|"sim", dir:1|-1)=>{ rotateOnce(which, dir); rotateTimerRef.current=setTimeout(()=>{ rotateTimerRef.current=setInterval(()=>rotateOnce(which, dir), 320); }, 450); };
 const stopRotateHold = ()=>{ if(rotateTimerRef.current){ clearTimeout(rotateTimerRef.current); clearInterval(rotateTimerRef.current); rotateTimerRef.current=null; } };
 const rotateBtnStyle:any = {width:"60px", height:"60px", borderRadius:"50%", fontSize:"26px", fontWeight:"900", cursor:"pointer", touchAction:"none", userSelect:"none", WebkitUserSelect:"none"};
 const smoothGridStyle:any = {transition:"all 0.35s ease"};
@@ -1727,7 +1735,7 @@ const goBackInApp = ()=>{
   if(s.showSideloadOpen){const h=(window as any).__simSideloadBack;if(typeof h==="function"&&h())return true;setShowSideloadOpen(false);setStorePage(null);setSearchTab("");return true;}
   if(s.avInvite){setAvInvite(null);return true;}
   if(s.personalPage){setPersonalPage(null);return true;}
-  if(s.showAddressBook){setShowAddressBook(false);return true;}
+  if(s.showAddressBook){if(bookTab!=="recent"){setBookTab("recent");return true;}setShowAddressBook(false);return true;}
   if(s.reportTarget){setReportTarget(null);return true;}
   if(s.worthAssetsOpen){setWorthAssetsOpen(null);return true;}
   if(s.checkoutPage){setCheckoutPage(null);return true;}
@@ -1769,7 +1777,11 @@ const goBackInApp = ()=>{
   if(s.showBancPrivate){setShowBancPrivate(false);return true;}
   if(s.activeProductId){setActiveProductId(null);return true;}
   if(s.storePage){setStorePage(null);setSearchTab("");return true;}
-  if(s.selectedUser){setSelectedUser(null);if(navStack.current.length>1&&navStack.current[navStack.current.length-1]==="profile")navStack.current.pop();return true;}
+  if(viewRef.current==="blocked" && blockedTab!=="blocked"){setBlockedTab("blocked");return true;}
+  if(s.selectedUser){if(bancTab!=="forSale"){setBancTab("forSale");return true;}setSelectedUser(null);if(navStack.current.length>1&&navStack.current[navStack.current.length-1]==="profile")navStack.current.pop();return true;}
+  if(viewRef.current==="simBanc"){const h=(window as any).__simBancBack;if(typeof h==="function"&&h())return true;}
+  if(viewRef.current==="offers"){const h=(window as any).__simOffersBack;if(typeof h==="function"&&h())return true;}
+  if(viewRef.current==="circle"){const h=(window as any).__simCircleBack;if(typeof h==="function"&&h())return true;}
   while(navStack.current.length>1){
     isPopping.current=true;
     navStack.current.pop();
@@ -1835,6 +1847,132 @@ useEffect(()=>{
   return ()=>window.removeEventListener("popstate", onBack);
 },[]);
 const [offersTab, setOffersTab] = useState("received");
+const [simBlock, setSimBlock] = useState("hub");
+const [yellowSearch, setYellowSearch] = useState("");
+const [yellowCategory, setYellowCategory] = useState("All");
+const [yellowSelected, setYellowSelected] = useState<any>(null);
+const yellowDirectory = [
+  {name:'Police Emergency (SAPS)',category:'Emergency',area:'National',number:'10111',detail:'SAPS 24-hour police emergency line'},
+  {name:'Ambulance / Fire Emergency',category:'Emergency',area:'National',number:'10177',detail:'National ambulance and fire emergency'},
+  {name:'Cellphone Emergency',category:'Emergency',area:'National',number:'112',detail:'Emergency number from a mobile phone'},
+  {name:'SAPS Crime Stop',category:'Safety',area:'National',number:'0860010111',detail:'Anonymous crime tip-offs; 24/7'},
+  {name:'Childline South Africa',category:'Health & Support',area:'National',number:'116',detail:'24-hour child counselling helpline'},
+  {name:'Gender-Based Violence Command Centre',category:'Health & Support',area:'National',number:'0800428428',detail:'24-hour GBV support; *120*7867# also listed by government'},
+  {name:'SASSA Grant Enquiries',category:'Government',area:'National',number:'0800601011',detail:'National SASSA grants hotline'},
+  {name:'Department of Home Affairs',category:'Government',area:'National',number:'0800601190',detail:'National Home Affairs call centre'},
+  {name:'SARS National Call Centre',category:'Government',area:'National',number:'0800007277',detail:'Tax, VAT, PAYE and customs enquiries'},
+  {name:'Public Protector South Africa',category:'Government',area:'National',number:'0800112040',detail:'Public Protector government directory hotline'},
+  {name:'SAQA Career Advice Helpline',category:'Education',area:'National',number:'0860111673',detail:'National career advice helpline'},
+  {name:'National Crisis Line',category:'Health & Support',area:'National',number:'0861322322',detail:'National 24-hour counselling line'},
+  {name:'Arrive Alive Call Centre',category:'Emergency',area:'National',number:'0861400800',detail:'Road safety call centre'},
+  {name:'ER24 Emergency',category:'Emergency',area:'National',number:'084124',detail:'ER24 national emergency number'},
+  {name:'Netcare 911',category:'Emergency',area:'National',number:'082911',detail:'Netcare 911 emergency number'},
+  {name:'AA Roadside Assistance',category:'Transport',area:'National',number:'0861000234',detail:'AA emergency roadside assistance'},
+  {name:'Presidential Hotline',category:'Government',area:'National',number:'17737',detail:'Unresolved government service-delivery complaints'},
+  {name:'UIF Call Centre',category:'Government',area:'National',number:'0800030007',detail:'Unemployment Insurance Fund call centre'},
+  {name:'COIDA / Compensation Fund',category:'Government',area:'National',number:'0800321322',detail:'Compensation Fund contact centre'},
+  {name:'Eskom Customer Care',category:'Utilities',area:'National',number:'0860037566',detail:'Eskom national call centre'},
+  {name:'Vodacom Customer Care',category:'Networks',area:'National',number:'082135',detail:'Vodacom customer care'},
+  {name:'Cell C Customer Care',category:'Networks',area:'National',number:'135',detail:'From Cell C line; 084 135 from other networks'},
+  {name:'MTN Customer Care',category:'Networks',area:'National',number:'135',detail:'MTN official contact: dial 135 from an MTN line; 083135 from other networks.'},
+  {name:'Telkom Customer Care',category:'Networks',area:'National',number:'10210',detail:'Telkom official fixed-line support; mobile support 081180.'},
+  {name:'FNB Customer Care',category:'Banks',area:'National',number:'0875759408',detail:'FNB contact centre'},
+  {name:'Standard Bank Call Centre',category:'Banks',area:'National',number:'0860123000',detail:'Personal client call centre'},
+  {name:'ABSA General Enquiries',category:'Banks',area:'National',number:'0860008600',detail:'Absa personal banking general enquiries'},
+  {name:'Nedbank Contact Centre',category:'Banks',area:'National',number:'0800555111',detail:'Nedbank 24/7 contact centre'},
+  {name:'ICASA Contact Centre',category:'Government',area:'National',number:'0125683000',detail:'Consumer complaints and communications regulator'},
+  {name:'Legal Aid SA Advice Line',category:'Legal',area:'National',number:'0800110110',detail:'Legal Aid South Africa toll-free advice line'},
+  {name:'SAPS Upington',category:'Emergency',area:'Upington',number:'0543373452',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'SAPS Rosedale',category:'Emergency',area:'Upington',number:'0543370126',detail:'Official SAPS station number; secondary 0543370132.'},
+  {name:'Dawid Kruiper Municipality Switchboard',category:'Municipality',area:'Upington',number:'0543387000',detail:'Municipality switchboard.'},
+  {name:'Dawid Kruiper Water / Sewerage Faults',category:'Municipality',area:'Upington',number:'0543387000',detail:'Municipality switchboard; request fault logging.'},
+  {name:'Dawid Kruiper Electricity Faults',category:'Municipality',area:'Upington',number:'0543387000',detail:'Municipality switchboard; request fault logging.'},
+  {name:'Ambulance Upington',category:'Emergency',area:'Upington',number:'10177',detail:'National ambulance emergency line; local dispatch number not verified'},
+  {name:'Paballelo SAPS',category:'Emergency',area:'Upington',number:'0543385452',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Paballelo Clinic',category:'Health',area:'Upington',number:'0543313467',detail:'Latest public listing (Lingelethu Clinic/Pabalello), may change. Alt: 0543325911 (Cylex listing).'},
+  {name:'Rosedale Clinic',category:'Health',area:'Upington',number:'0543393844',detail:'Latest public listing (Sarah Strauss Clinic, Rosedale), may change.'},
+  {name:'Louisvale Clinic',category:'Health',area:'Upington',number:'0543340281',detail:'Latest public listing (Medpages/NGO Finder), may change.'},
+  {name:'Harry Surtie Hospital Upington',category:'Health',area:'Upington',number:'0543329000',detail:'Official hospital contact supplied for this directory.'},
+  {name:'Gordonia Hospital',category:'Health',area:'Upington',number:'0543370600',detail:'Latest public listing for ZF Mgcawu District Health Office at the former Gordonia Hospital site, may change.'},
+  {name:'SASSA Upington Office',category:'Government',area:'Upington',number:'0800601011',detail:'SASSA official national grants enquiry line; ask for Upington office.'},
+  {name:'Home Affairs Upington Office',category:'Government',area:'Upington',number:'0543375700',detail:'Upington office contact number supplied for this directory.'},
+  {name:'Upington Magistrate Court',category:'Legal',area:'Upington',number:'0543375300',detail:'Department of Justice official court contact.'},
+  {name:'ZF Mgcawu District Municipality',category:'Municipality',area:'Upington',number:'0543372800',detail:'Municipality contact number supplied for this directory.'},
+  {name:'Keimoes SAPS',category:'Emergency',area:'Keimoes',number:'0543328217',detail:'Latest official SAPS station listing, may change. Alt: 0544616600 (SAPS Info Gov listing).'},
+  {name:'Keimoes Municipality / Local Authority',category:'Municipality',area:'Keimoes',number:'0544616700',detail:'Kai !Garib Municipality switchboard.'},
+  {name:'Keimoes Clinic / Hospital',category:'Health',area:'Keimoes',number:'0544616413',detail:'National Department of Health facility listing: Keimoes.'},
+  {name:'Kakamas SAPS',category:'Emergency',area:'Kakamas',number:'0544316800',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Kakamas Municipality / Local Authority',category:'Municipality',area:'Kakamas',number:'0544316300',detail:'Kai !Garib Municipality Kakamas office.'},
+  {name:'Kenhardt SAPS',category:'Emergency',area:'Kenhardt',number:'0543328323',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Kenhardt Municipality / Local Authority',category:'Municipality',area:'Kenhardt',number:'0544616700',detail:'Kai !Garib Municipality switchboard.'},
+  {name:'Groblershoop SAPS',category:'Emergency',area:'Groblershoop',number:'0548339300',detail:'SAPS official station directory.'},
+  {name:'Groblershoop Municipality / Local Authority',category:'Municipality',area:'Groblershoop',number:'0548339500',detail:'!Kheis Municipality switchboard.'},
+  {name:'Groblershoop Clinic / Hospital',category:'Health',area:'Groblershoop',number:'0548330231',detail:'National Department of Health facility listing: Groblershoop.'},
+  {name:'Augrabies SAPS',category:'Emergency',area:'Augrabies',number:'0544510391',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Augrabies Municipality / Local Authority',category:'Municipality',area:'Augrabies',number:'0544616700',detail:'Kai !Garib Municipality switchboard.'},
+  {name:'Kanoneiland SAPS',category:'Emergency',area:'Kanoneiland',number:'0544911206',detail:'Verified against official SAPS station directory.'},
+  {name:'Kanoneiland Municipality / Local Authority',category:'Municipality',area:'Kanoneiland',number:'0544616700',detail:'Kai !Garib Municipality switchboard.'},
+  {name:'Riemvasmaak SAPS',category:'Emergency',area:'Riemvasmaak',number:'0543328243',detail:'SAPS Northern Cape provincial station directory.'},
+  {name:'Pofadder SAPS',category:'Emergency',area:'Pofadder',number:'0549331126',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Khâi-ma Local Municipality (Pofadder)',category:'Municipality',area:'Pofadder',number:'0549331000',detail:'Latest public listing for Khâi-ma Local Municipality switchboard, may change. Alt: 0549330040.'},
+  {name:'Pofadder Clinic / Hospital',category:'Health',area:'Pofadder',number:'0549310098',detail:'National Department of Health facility listing: Pofadder CHC.'},
+  {name:'Springbok SAPS',category:'Emergency',area:'Springbok',number:'0277189120',detail:'Official SAPS station number; secondary 0277189124.'},
+  {name:'Nama Khoi Local Municipality (Springbok)',category:'Municipality',area:'Springbok',number:'0277188100',detail:'Latest public listing for Nama Khoi Local Municipality switchboard, may change.'},
+  {name:'Springbok Clinic / Hospital',category:'Health',area:'Springbok',number:'0277122018',detail:'Springbok Hospital contact supplied for this directory.'},
+  {name:'Calvinia SAPS',category:'Emergency',area:'Calvinia',number:'0273418600',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Hantam Local Municipality (Calvinia)',category:'Municipality',area:'Calvinia',number:'0273418500',detail:'Latest official Hantam Local Municipality switchboard, may change.'},
+  {name:'Calvinia Clinic / Hospital',category:'Health',area:'Calvinia',number:'0273411868',detail:'National Department of Health facility listing: Calvinia facility.'},
+  {name:'Brandvlei SAPS',category:'Emergency',area:'Brandvlei',number:'0546030007',detail:'SAPS official station directory.'},
+  {name:'Hantam Local Municipality (Brandvlei)',category:'Municipality',area:'Brandvlei',number:'0546038400',detail:'Latest official Hantam Municipality Brandvlei office listing, may change.'},
+  {name:'Williston SAPS',category:'Emergency',area:'Williston',number:'0533913373',detail:'SAPS official station directory.'},
+  {name:'Karoo Hoogland Local Municipality (Williston)',category:'Municipality',area:'Williston',number:'0532850998',detail:'Latest official Karoo Hoogland Municipality contact page, may change. Alt: 0533913003 (Medpages listing).'},
+  {name:'Carnarvon SAPS',category:'Emergency',area:'Carnarvon',number:'0533823009',detail:'SAPS official station directory.'},
+  {name:'Kareeberg Local Municipality (Carnarvon)',category:'Municipality',area:'Carnarvon',number:'0533823012',detail:'Latest official Kareeberg Local Municipality switchboard, may change.'},
+  {name:'Van Wyksvlei SAPS',category:'Emergency',area:'Van Wyksvlei',number:'0533833033',detail:'SAPS official station directory.'},
+  {name:'Postmasburg SAPS',category:'Emergency',area:'Postmasburg',number:'0533139300',detail:'SAPS official station directory.'},
+  {name:'Postmasburg Municipality / Local Authority',category:'Municipality',area:'Postmasburg',number:'0533137300',detail:'Tsantsabane Municipality switchboard.'},
+  {name:'Kathu SAPS',category:'Emergency',area:'Kathu',number:'0537239119',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Kathu Clinic / Hospital',category:'Health',area:'Kathu',number:'0871582740',detail:'Latest Lenmed Kathu Private Hospital public listing (hospital used; clinic number not found), may change. Alt: 0871582700.'},
+  {name:'Kuruman SAPS',category:'Emergency',area:'Kuruman',number:'0537129800',detail:'Official SAPS station number supplied for this directory.'},
+  {name:'Kuruman Clinic / Hospital',category:'Health',area:'Kuruman',number:'0537128100',detail:'Latest public listing for Kuruman Provincial Hospital, may change.'},
+  {name:'Olifantshoek SAPS',category:'Emergency',area:'Olifantshoek',number:'0533312303',detail:'SAPS official station directory.'},
+  {name:'Danielskuil Clinic / Hospital',category:'Health',area:'Danielskuil',number:'0533840934',detail:'Latest public listing for Danielskuil CHC, may change. Alt: 0533840930.'},
+  {name:'Kimberley SAPS',category:'Emergency',area:'Kimberley',number:'0538385500',detail:'SAPS official station directory.'},
+  {name:'Kimberley Municipality / Local Authority',category:'Municipality',area:'Kimberley',number:'0538306111',detail:'Sol Plaatje Municipality switchboard.'},
+  {name:'Kimberley Fire Services',category:'Emergency',area:'Kimberley',number:'0538324211',detail:'Kimberley Fire Services contact supplied for this directory.'},
+  {name:'Northern Cape High Court',category:'Legal',area:'Kimberley',number:'0534923500',detail:'South African Government official court directory.'},
+  {name:'Robert Mangaliso Sobukwe Hospital',category:'Health',area:'Kimberley',number:'0538029111',detail:'Latest public listing for Robert Mangaliso Sobukwe Hospital, may change. Alt: 0538022148 (switchboard listing).'},
+  {name:'Corruption Hotline',category:'Government',area:'National',number:'0800601011',detail:'Government fraud hotline listed by South African Government.'},
+  {name:'National Health System Ethics Line',category:'Health & Support',area:'National',number:'0800201414',detail:'Official national contact number'},
+  {name:'Women Abuse Helpline',category:'Health & Support',area:'National',number:'0800150150',detail:'Official national contact number'},
+  {name:'National Human Trafficking Helpline',category:'Health & Support',area:'National',number:'0800222777',detail:'Official national contact number'},
+  {name:'National AIDS Helpline',category:'Health & Support',area:'National',number:'0800012322',detail:'Official national contact number'},
+  {name:'National Traffic Call Centre',category:'Transport',area:'National',number:'0861400800',detail:'Official national contact number'},
+  {name:'SASSA National',category:'Government',area:'National',number:'0800601011',detail:'National grants hotline'},
+  {name:'Home Affairs National',category:'Government',area:'National',number:'0800601190',detail:'National call centre'},
+  {name:'SARS',category:'Government',area:'National',number:'0800007277',detail:'National call centre'},
+  {name:'UIF',category:'Government',area:'National',number:'0800030007',detail:'UIF call centre'},
+  {name:'COIDA Compensation Fund',category:'Government',area:'National',number:'0800321322',detail:'Compensation Fund call centre'},
+  {name:'Eskom',category:'Utilities',area:'National',number:'0860037566',detail:'National call centre'},
+  {name:'Capitec Bank',category:'Banks',area:'National',number:'0860102043',detail:'Capitec official personal banking client-care number.'},
+  {name:'MTN',category:'Networks',area:'National',number:'135',detail:'MTN official contact: dial 135 from an MTN line; 083135 from other networks.'},
+  {name:'Telkom',category:'Networks',area:'National',number:'10210',detail:'Telkom official fixed-line support; mobile support 081180.'},
+  {name:'Vodacom',category:'Networks',area:'National',number:'082135',detail:'Customer care'},
+  {name:'Cell C',category:'Networks',area:'National',number:'135',detail:'From a Cell C line'},
+  {name:'Clicks Upington',category:'Stores',area:'Upington',number:'0543312644',detail:'Clicks official Upington store listing.'},
+  {name:'Cashbuild Upington',category:'Stores',area:'Upington',number:'0543321121',detail:'Cashbuild official Upington store locator.'}
+];
+const yellowCategories = ["All",...Array.from(new Set(yellowDirectory.map((x:any)=>x.category)))];
+const yellowFiltered = yellowDirectory.filter((x:any)=>(yellowCategory==="All"||x.category===yellowCategory) && (yellowSearch===""||[x.name,x.category,x.area,x.number,x.detail].join(" ").toLowerCase().includes(yellowSearch.toLowerCase())));
+useEffect(()=>{
+  (window as any).__simOffersBack=()=>{
+    if(yellowSelected){setYellowSelected(null);return true;}
+    if(showInvite){setShowInvite(false);return true;}
+    if(simBlock!=="hub"){setSimBlock("hub");return true;}
+    return false;
+  };
+  return ()=>{delete (window as any).__simOffersBack;};
+},[simBlock,yellowSelected,showInvite]);
   // ===== No.2 - WHATSAPP INVITE + APK LINK PLACEHOLDER =====
   const APK_DOWNLOAD_LINK = "YOUR_APK_LINK_HERE"; // <-- PASTE YOUR APK LINK HERE LATER, e.g. https://drive.google.com/...
   const [inviteSelected, setInviteSelected] = useState<string[]>([]);
@@ -3547,9 +3685,9 @@ const pollIncomingGame = async ()=>{
 };
 useEffect(()=>{
   if(!myHandle)return;
-  const t=setInterval(()=>{if(circleTab==="games"&&gameMode==="online"){loadGameInvites();pollIncomingGame();}},5000);
+  const t=setInterval(()=>{if(simBlock==="games"&&gameMode==="online"){loadGameInvites();pollIncomingGame();}},5000);
   return ()=>clearInterval(t);
-},[myHandle,circleTab,gameMode,activeGame?.id]);
+},[myHandle,circleTab,simBlock,gameMode,activeGame?.id]);
 const sendGameUserSignal = async (handle:string,event:string,payload:any)=>{
   if(!handle)return;
   const ch=supabase.channel(`game-user-${handle}`);
@@ -4679,6 +4817,21 @@ const [quadPollVotes, setQuadPollVotes] = useState<any[]>([]);
 const [openQuad, setOpenQuad] = useState<any>(null);
 const [quadTab, setQuadTab] = useState<"mine"|"joined">("mine");
 const [quadInnerTab, setQuadInnerTab] = useState("feed");
+useEffect(()=>{
+  (window as any).__simCircleBack=()=>{
+    if(circleTab==="hub") return false;
+    if(circleTab==="quads" && openQuad){
+      if(quadInnerTab!=="feed"){setQuadInnerTab("feed");return true;}
+      const backTab=openQuad.creator_handle===myHandle?"myquads":"joinedquads";
+      setOpenQuad(null);
+      setCircleTab(backTab);
+      return true;
+    }
+    setCircleTab("hub");
+    return true;
+  };
+  return ()=>{delete (window as any).__simCircleBack;};
+},[circleTab,openQuad,quadInnerTab,myHandle]);
 const [showCreateQuad, setShowCreateQuad] = useState(false);
 const [quadName, setQuadName] = useState("");
 const [quadDesc, setQuadDesc] = useState("");
@@ -5198,18 +5351,402 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <input ref={productInputRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleProductImageChange}/>
 
 {view==="offers" && (
-<div>
-<div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
-<button onClick={()=>void avStartRoom("eyes")} style={{flex:1,padding:"12px",borderRadius:"12px",background:"black",color:"#D4AF37",fontWeight:"900",border:"1px solid #D4AF37"}}>👁️ EYE$</button>
-<button onClick={()=>void avStartRoom("ears")} style={{flex:1,padding:"12px",borderRadius:"12px",background:"black",color:"#00ff88",fontWeight:"900",border:"1px solid #00ff88"}}>👂 EAR$</button>
-</div>
-      {/* ===== No.2 - BT TOGGLE + WHATSAPP INVITE - $IM TAB ONLY, NOT SHOP ===== */}
-      <div style={{display:"flex", gap:"8px", padding:"10px 10px 0 10px"}}>
-        <button onClick={handleBluetoothToggle} style={{flex:1, padding:"12px", borderRadius:"12px", background: isBluetoothEnabled ? "#0a84ff" : "#111", color:"#fff", fontWeight:"900", border: isBluetoothEnabled ? "none" : "1px solid #0a84ff"}}>{isBluetoothEnabled ? "📡 BT ON - Tap OFF" : "📡 BT OFF — Tap ON (Offline Chat)"}</button>
-        <button onClick={()=>setShowInvite(!showInvite)} style={{flex:1, padding:"12px", borderRadius:"12px", background:"#25D366", color:"#fff", fontWeight:"900", border:"none"}}>💚 INVITE {inviteSelected.length>0 ? `(${inviteSelected.length})` : ""}</button>
+<div style={{paddingBottom:"90px"}}>
+{simBlock==="hub" && <div style={{padding:"15px",minHeight:"calc(100dvh - 90px)",boxSizing:"border-box",display:"flex",flexDirection:"column"}}>
+  {(() => {
+    const tile:any={eyes:{icon:"👁️",label:"EYE$",sub:"Live video",run:()=>{setSimBlock("eyes");void avStartRoom("eyes");}},ears:{icon:"👂",label:"EAR$",sub:"Live audio",run:()=>{setSimBlock("ears");void avStartRoom("ears");}},bluetooth:{icon:"📡",label:"Bluetooth",sub:isBluetoothEnabled?"BT ON":"BT OFF",subColor:isBluetoothEnabled?"#00ff88":"#ff5555",run:()=>{handleBluetoothToggle();}},invite:{icon:"💚",label:"INVITE",sub:"WhatsApp",run:()=>{setShowInvite(true);setSimBlock("invite");}},chat:{icon:"💬",label:"CHAT",sub:"Offers & messages",run:()=>{setOffersTab("received");setSimBlock("chat");}},games:{icon:"🎲",label:"GAME$",sub:"Online or Offline",run:()=>{setSimBlock("games");}},sideload:{icon:"📂",label:"$ideLoad",sub:"$end Files",run:()=>setShowSideloadOpen(true)},yellow:{icon:"📒",label:"YELLOW PAGE",sub:"South Africa directory",run:()=>setSimBlock("yellow")}};
+    const first=tile[simOrder[0]];
+    return <>
+      <div key={spinKey} style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px",marginTop:"auto",...smoothGridStyle}}>
+        {simOrder.map((k:string)=>{const t=tile[k];return <button key={k} onClick={t.run} style={{background:"#111",color:"white",border:"1px solid #D4AF37",borderRadius:"16px",padding:"28px 10px",fontWeight:"900",fontSize:"16px",minHeight:"110px",position:"relative",...smoothGridStyle}}>{t.icon}<br/>{t.label}<br/><span style={{fontSize:"11px",color:t.subColor||"#aaa"}}>{t.sub}</span>{k==="chat"&&myOffersReceived.length>0&&<span style={{position:"absolute",top:7,right:9,minWidth:22,height:22,padding:"0 5px",borderRadius:20,background:"#ff2222",color:"#fff",fontSize:11,fontWeight:1000,display:"grid",placeItems:"center",border:"1px solid #fff"}}>{myOffersReceived.length}</span>}</button>;})}
       </div>
-      {isBluetoothEnabled && <div style={{padding:"6px 10px 0 10px", color:"#0a84ff", fontSize:"11px", fontWeight:"900"}}>📡 BT is ON — nearby users will show under Chats below 👇 {isBluetoothScanning ? "(Scanning...)" : ""}</div>}
-      {showInvite && (
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",marginTop:"12px",flexShrink:0}}>
+        <button onPointerDown={()=>startRotateHold("sim",-1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onPointerCancel={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle,background:"#222",color:"white",border:"2px solid #D4AF37"}}>↺</button>
+        <button onClick={first.run} style={{flex:1,minWidth:0,background:"#D4AF37",color:"black",border:"none",borderRadius:"12px",padding:"12px 8px",fontWeight:"900",fontSize:"16px"}}>{first.icon} {first.label}</button>
+        <button onPointerDown={()=>startRotateHold("sim",1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onPointerCancel={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle,background:"#D4AF37",color:"black",border:"none"}}>↻</button>
+      </div>
+    </>;
+  })()}
+</div>}
+{simBlock!=="hub" && <div style={{padding:"10px 12px 0"}}><button onClick={()=>{setSimBlock("hub");setShowInvite(false);}} style={{background:"#222",color:"white",border:"1px solid #444",borderRadius:"20px",padding:"8px 14px",fontWeight:"900"}}>← $IM MENU</button><div style={{color:"#D4AF37",fontWeight:"900",fontSize:"18px",marginTop:"8px"}}>{simBlock==="yellow"?"📒 YELLOW PAGE":simBlock==="chat"?"💬 CHAT":simBlock==="invite"?"💚 INVITE":simBlock.toUpperCase()}</div></div>}
+
+{simBlock==="eyes" && <div style={{padding:"12px",color:"#D4AF37"}}>👁️ EYE$ room starting…</div>}
+{simBlock==="ears" && <div style={{padding:"12px",color:"#00ff88"}}>👂 EAR$ room starting…</div>}
+{simBlock==="games" && (<div>
+  {!(activeGame?.status==="playing"||activeGame?.status==="finished") && (<div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"14px"}}>
+    <button onClick={()=>setSimBlock("hub")} style={{background:"#222",color:"white",padding:"8px 12px",borderRadius:"8px",border:"1px solid #333",fontWeight:"900"}}>← $IM MENU</button>
+    <div style={{fontWeight:"900",fontSize:"21px",color:"#D4AF37"}}>🎲 GAME$</div>
+    {(!activeGame||activeGame.status!=="playing")&&<div style={{display:"flex",gap:5,marginLeft:"auto",alignItems:"center",flexWrap:"wrap",justifyContent:"flex-end"}}>
+      <button onClick={()=>setGameMode("online")} style={{background:gameMode==="online"?"#00aa55":"#222",color:"white",padding:"6px 10px",borderRadius:20,border:"1px solid #00ff88",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>ONLINE</button>
+      <button onClick={()=>{setGameMode("offline");if(!isBluetoothEnabled)handleBluetoothToggle();}} style={{background:gameMode==="offline"?"#0a84ff":"#222",color:"white",padding:"6px 10px",borderRadius:20,border:"1px solid #0a84ff",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>WIRELE$$</button>
+      {!["poker","dominoes"].includes(gameTab)&&<button onClick={()=>{setGameMode("local");setGameBet("0");}} style={{background:gameMode==="local"?"#D4AF37":"#222",color:gameMode==="local"?"#000":"white",padding:"6px 10px",borderRadius:20,border:"1px solid #D4AF37",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>OFFLINE</button>}
+    </div>}
+    {activeGame?.status==="playing" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#00ff88",fontWeight:"900"}}>LIVE</span> : activeGame?.status==="finished" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#D4AF37",fontWeight:"900"}}>FINISHED</span> : null}
+    {activeGame?.status==="playing"&&activeGame.game_mode!=="local"&&activeGame.type==="ludo"&&activeGame.host_handle===myHandle&&(activeGame.players||[]).length<4&&<button onClick={()=>{const h=prompt("Type @handle to add to this Ludo game");if(h)void inviteLudoPlayer(h);}} style={{background:"#17351f",color:"#00ff88",border:"1px solid #00aa55",borderRadius:7,padding:"5px 8px",fontSize:10,fontWeight:900}}>+ ADD</button>}
+  </div>)}
+  {(activeGame?.status==="playing"||activeGame?.status==="finished") ? (<div style={{width:"100%",maxWidth:"430px",height:"calc(100dvh - 155px)",minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column"}}>
+    <div style={{display:"flex",gap:4,overflowX:"auto",padding:"3px 2px",flex:"0 0 auto"}}>{(activeGame.players||[]).map((h:string)=><span key={`winner-strip-${h}`} style={{whiteSpace:"nowrap",fontSize:9,fontWeight:900,padding:"4px 7px",borderRadius:12,border:activeGame.winner_handle===h?"1px solid #FFD700":"1px solid #555",color:activeGame.winner_handle===h?"#FFD700":"#ddd",background:activeGame.winner_handle===h?"#332600":"#151515"}}>{displayGamePlayer(h)}{activeGame.winner_handle===h?" 💲 WINNER 💲":""}</span>)}</div>
+    {true && (
+      <div style={{width:"100%",height:34,flex:"0 0 34px",display:"flex",alignItems:"center",gap:4,padding:"3px 5px",marginBottom:3,boxSizing:"border-box",background:"#111",border:"1px solid #D4AF37",borderRadius:7,overflow:"hidden"}}>
+        <b style={{flex:"0 1 auto",minWidth:0,fontSize:10,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:"#D4AF37"}}>{String(activeGame.type||"GAME").toUpperCase()}</b>
+        {!isLocalGame&&<b style={{flex:"0 0 auto",fontSize:9,whiteSpace:"nowrap",color:"#D4AF37",background:"#241d08",border:"1px solid #8a7024",borderRadius:5,padding:"4px 5px"}}>{activeGame.status==="finished"?"POT LOCKED":"POT"} ${Number(gameResult?.pot||activeGame.pot||gamePot).toFixed(2)}</b>}
+        <span title={`Turn: ${isLocalGame?displayGamePlayer(gameTurn):(gameTurn||"—")}`} style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,fontWeight:900,color:gameTurn===actingHandle?"#00ff88":"#bbb"}}>{isLocalGame?"Turn: "+displayGamePlayer(gameTurn):"Turn: "+(gameTurn||"—")}{gameTurn===actingHandle?" ✓":""} • {activeGame.type==="poker"?(gameBoard?.phase||"Draw"):activeGame.type==="dominoes"?(gameBoard?.firstMove?"Double Six":"Play"):activeGame.type==="morris"?(gameBoard?.phase||"Place / Slide"):activeGame.type==="ludo"?(gameDice!==null?"Move":"Roll") : "Play"}</span>
+        <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:8,fontWeight:900,color:"#fff",whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12,lineHeight:1}}>●</span>{activeGame.game_mode==="online"?"ONLINE":activeGame.game_mode==="local"?"OFFLINE":"WIRELE$$"}</span>
+        <button onClick={()=>quitGame()} disabled={!activeGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:6,padding:"4px 6px",fontWeight:900,fontSize:10,whiteSpace:"nowrap"}}>Quit ✕</button>
+      </div>
+    )}
+    <style>{`@keyframes ludoDiceRoll{from{transform:translate(-50%,-50%) rotate(-12deg) scale(.9)}to{transform:translate(-50%,-50%) rotate(12deg) scale(1.08)}} @keyframes ludoBottomDiceRoll{from{transform:rotate(-12deg) scale(.9)}to{transform:rotate(12deg) scale(1.08)}} @keyframes ludoLegalPulse{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}} @keyframes ludoChipBounce{0%,100%{transform:scale(1.15) translateY(0)}50%{transform:scale(1.15) translateY(-5px)}}`}</style>
+    <div style={{width:"100%",maxWidth:"430px",flex:1,minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:["poker","dominoes","checkers","chess","morris","ludo"].includes(activeGame.type)?"transparent":"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:0,borderRadius:0}}>
+    {activeGame.type==="ludo" ? (()=>{
+      const colors=["red","green","yellow","blue"];
+      const ludoPlayers=activeGame.players||[];
+      const activeColors=ludoPlayers.map((h:string,i:number)=>ludoPlayers.length===2?getLudoPlayerColor(i,2):(activeGame.player_colors?.[h]||getLudoPlayerColor(i,ludoPlayers.length))).filter((c:string)=>colors.includes(c));
+      const lanes:any={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],blue:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]]};
+      const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,10],[10,12],[12,10],[12,12]],blue:[[10,2],[10,4],[12,2],[12,4]]};
+      const palette:any={
+        red:{bg:"radial-gradient(circle at 28% 22%,#FF6B6B 0%,#FF0000 58%,#8B0000 100%)",fg:"#fff",dollar:"#FFD700"},
+        green:{bg:"radial-gradient(circle at 28% 22%,#7CFC00 0%,#00AA00 58%,#006400 100%)",fg:"#fff",dollar:"#FFD700"},
+        yellow:{bg:"radial-gradient(circle at 28% 22%,#FFFF99 0%,#FFD700 58%,#B8860B 100%)",fg:"#111",dollar:"#111"},
+        blue:{bg:"radial-gradient(circle at 28% 22%,#87CEEB 0%,#0066FF 58%,#00008B 100%)",fg:"#fff",dollar:"#FFD700"},
+        gold:{bg:"radial-gradient(circle at 28% 22%,#FFF8DC 0%,#FFD700 58%,#8B6914 100%)",fg:"#111",dollar:"#111"},
+        silver:{bg:"radial-gradient(circle at 28% 22%,#FFFFFF 0%,#C0C0C0 58%,#707070 100%)",fg:"#111",dollar:"#111"}
+      };
+      const piecesByCell:any={};
+      Object.entries(gameBoard?.pieces||{}).filter(([col]:any)=>activeColors.includes(String(col))).forEach(([col,arr]:any)=>{
+        const ci=colors.indexOf(String(col));
+        (arr as number[]).forEach((pos:number,n:number)=>{
+          let cell:any=null;
+          if(pos===-1)cell=homes[col]?.[n];
+          else if(pos>=0&&pos<52)cell=GAME_TRACK[(pos+Math.max(0,ci)*13)%52];
+          else if(pos>=52&&pos<=56)cell=lanes[col]?.[pos-52];
+          else if(pos===57)cell=[7,7];
+          if(!cell)return;
+          const key=`${cell[0]}-${cell[1]}`;
+          (piecesByCell[key] ||= []).push({col:String(col),n,pos});
+        });
+      });
+      const myColor=ludoPlayers.length===2?getLudoPlayerColor(Math.max(0,ludoPlayers.indexOf(actingHandle)),2):(activeGame.player_colors?.[actingHandle]||getLudoPlayerColor(Math.max(0,ludoPlayers.indexOf(actingHandle)),ludoPlayers.length)||"red");
+       const localDiceDock=isLocalGame?myColor:"yellow";
+      const selectedPos=(gameBoard?.pieces?.[myColor]||[])[(gameSelectedPiece||1)-1];
+      let legalCell:any=null;
+      if(gameTurn===actingHandle&&gameDice&&gameSelectedPiece&&selectedPos!==undefined&&selectedPos>=-1){
+        const target=selectedPos===-1?0:selectedPos+gameDice;
+        if(target<=57){if(target<52)legalCell=GAME_TRACK[(target+Math.max(0,colors.indexOf(myColor))*13)%52];else if(target<=56)legalCell=lanes[myColor]?.[target-52];else legalCell=[7,7];}
+      }
+      const starCells=new Set(["2-6","6-1","6-2","8-1","1-8","6-13","13-6","8-13","13-8"]);
+      const inactiveQuadrant="#D9DDE1";
+      const activeColor=(color:string)=>true;
+      const getLudoCellColor=(r:number,c:number)=>{
+        if(r<=5&&c<=5)return r>=1&&r<=4&&c>=1&&c<=4?(activeColor("red")?"#FFFFFF":inactiveQuadrant):(activeColor("red")?"#FF4444":inactiveQuadrant);
+        if(r<=5&&c>=9)return r>=1&&r<=4&&c>=10&&c<=13?(activeColor("green")?"#FFFFFF":inactiveQuadrant):(activeColor("green")?"#00CC66":inactiveQuadrant);
+        if(r>=9&&c<=5)return r>=10&&r<=13&&c>=1&&c<=4?(activeColor("blue")?"#FFFFFF":inactiveQuadrant):(activeColor("blue")?"#3399FF":inactiveQuadrant);
+        if(r>=9&&c>=9)return r>=10&&r<=13&&c>=10&&c<=13?(activeColor("yellow")?"#FFFFFF":inactiveQuadrant):(activeColor("yellow")?"#FFD700":inactiveQuadrant);
+        if(r===7&&c>=1&&c<=5)return activeColor("red")?"#FF4444":inactiveQuadrant;
+        if(c===7&&r>=1&&r<=5)return activeColor("green")?"#00CC66":inactiveQuadrant;
+        if(c===7&&r>=9&&r<=13)return activeColor("blue")?"#3399FF":inactiveQuadrant;
+        if(r===7&&c>=9&&c<=13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
+        if(r===6&&c===1)return activeColor("red")?"#FF4444":inactiveQuadrant;
+        if(r===1&&c===8)return activeColor("green")?"#00CC66":inactiveQuadrant;
+        if(r===8&&c===13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
+        if(r===13&&c===6)return activeColor("blue")?"#3399FF":inactiveQuadrant;
+        return "#FFFFFF";
+      };
+      const renderToken=(token:any)=>{
+        const skin=palette[token.col]||palette.red;
+        const selected=gameSelectedPiece===token.n+1&&gameTurn===actingHandle&&myColor===token.col;
+        const placement=ludoPlacements(gameBoard).find((p:any)=>p.color===token.col);
+        return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==actingHandle||myColor!==token.col||diceAnim==="rolling"||gameDiceRolling||ludoIsFinished(actingHandle,gameBoard)} onClick={()=>onLudoChipTap(token.col,token.n)} style={{width:"92%",height:"92%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:gameTurn===actingHandle&&myColor===token.col&&!ludoIsFinished(actingHandle,gameBoard)?"pointer":"default",transform:selected?"scale(1.15)":"scale(1)",animation:selected?"ludoChipBounce .45s ease-in-out infinite":undefined,zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"clamp(10px,3.1vw,18px)",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"clamp(7px,1.8vw,11px)",lineHeight:1,color:skin.dollar}}>$</span>{placement&&<span style={{position:"absolute",top:-7,right:-8,background:"#111",color:"#FFD700",border:"1px solid #FFD700",borderRadius:8,padding:"2px 4px",fontSize:8,fontWeight:1000,whiteSpace:"nowrap"}}>{["","1ST","2ND","3RD","4TH"][Number(placement.place)]||placement.place}</span>}</button>;
+      };
+      return <div style={{width:"min(96vw,calc(100dvh - 190px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"1 1 auto",minHeight:0,maxHeight:"100%",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
+        {Array.from({length:225},(_,idx)=>{
+          const r=Math.floor(idx/15),c=idx%15,key=`${r}-${c}`;
+          if(r>=6&&r<=8&&c>=6&&c<=8)return null;
+          const tokens=piecesByCell[key]||[];
+          const star=starCells.has(key);
+          return <div key={key} style={{gridRow:r+1,gridColumn:c+1,position:"relative",display:"flex",alignItems:"center",justifyContent:"center",background:getLudoCellColor(r,c),borderRight:c===14?0:"1px solid #000",borderBottom:r===14?0:"1px solid #000",boxSizing:"border-box",minWidth:0,minHeight:0}}>
+            {star&&<span style={{position:"absolute",fontSize:"14px",color:"#888",lineHeight:1,zIndex:1,pointerEvents:"none"}}>★</span>}
+            {legalCell&&legalCell[0]===r&&legalCell[1]===c&&<span style={{position:"absolute",width:"22%",height:"22%",borderRadius:"50%",background:"#FFD700",boxShadow:"0 0 8px #FFD700",animation:"ludoLegalPulse 1s infinite",zIndex:4,pointerEvents:"none"}}/>}
+            {tokens.length===1&&renderToken(tokens[0])}
+            {tokens.length>1&&<div style={{width:"100%",height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:"1%"}}>{tokens.map((token:any)=> <div key={`${token.col}-${token.n}`} style={{width:"48%",height:"92%",display:"flex",alignItems:"center",justifyContent:"center"}}>{renderToken(token)}</div>)}</div>}
+          </div>;
+        })}
+        <div style={{gridColumn:"7 / 10",gridRow:"7 / 10",position:"relative",overflow:"hidden",border:"1px solid #000",background:"#fff",boxSizing:"border-box"}}>
+          <div style={{position:"absolute",inset:0,background:activeColor("green")?"#00CC66":inactiveQuadrant,clipPath:"polygon(0 0,100% 0,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:activeColor("yellow")?"#FFD700":inactiveQuadrant,clipPath:"polygon(100% 0,100% 100%,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:activeColor("blue")?"#3399FF":inactiveQuadrant,clipPath:"polygon(0 100%,100% 100%,50% 50%)"}}/>
+          <div style={{position:"absolute",inset:0,background:activeColor("red")?"#FF4444":inactiveQuadrant,clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
+          {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"44%",height:"44%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
+        </div>
+        <div aria-label={`Board dice showing ${syncedDice??"🎲"}`} style={{position:"absolute",left:diceAnim==="docked"&&isLocalGame&&(localDiceDock==="red"||localDiceDock==="blue")?6:diceAnim==="docked"&&!isLocalGame?undefined:"50%",top:diceAnim==="docked"&&isLocalGame&&(localDiceDock==="red"||localDiceDock==="green")?6:diceAnim==="docked"&&!isLocalGame?undefined:"50%",right:diceAnim==="docked"&&(!isLocalGame||localDiceDock==="yellow"||localDiceDock==="green")?6:undefined,bottom:diceAnim==="docked"&&(!isLocalGame||localDiceDock==="yellow"||localDiceDock==="blue")?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",transition:"left .45s ease, right .45s ease, top .45s ease, bottom .45s ease",zIndex:30,width:diceAnim==="docked"?76:92,height:diceAnim==="docked"?76:92,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?42:48,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{syncedDice!==null&&ludoDicePips(syncedDice,16)}<span style={{position:"absolute",inset:0,display:"grid",placeItems:"center",fontSize:42,fontWeight:1000,color:"#111",textShadow:"0 1px 2px #fff",background:"#ffffff55"}}>{syncedDice??"🎲"}</span>{diceAnim==="showing"&&syncedDice!==null&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {syncedDice}</span>}</div>
+      </div>;
+    })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(96vw,calc(100dvh - 190px))",maxWidth:"100%",height:"100%",margin:"0 auto",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",minHeight:0,flex:"1 1 auto"}}>
+       <div style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:0}}>
+         <div style={{width:"100%",maxWidth:"100%",flex:"0 1 auto",minWidth:0,height:"auto",maxHeight:"100%",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:10,boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
+           {Array.from({length:64},(_,idx)=>{
+             // The board state always remains in canonical coordinates. Only this
+             // player's view is rotated, and taps are mapped back before game logic.
+             const r=Math.floor(idx/8),c=idx%8;
+             const isFlipped=activeGame?.players?.[1]===myHandle;
+             const displayR=isFlipped?7-r:r,displayC=isFlipped?7-c:c;
+             const piece=gameBoard?.squares?.[displayR]?.[displayC]||"";
+             const selected=gameBoard?.selected?.[0]===displayR&&gameBoard?.selected?.[1]===displayC;
+             const legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===displayR&&m[1]===displayC);
+             const checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
+             const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===displayR&&last.from?.[1]===displayC)||(last.to?.[0]===displayR&&last.to?.[1]===displayC));
+             const realR=displayR,realC=displayC;
+             const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
+             const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
+             const handleSquareTap=()=>activeGame.type==="chess"?chessTapSquare(realR,realC):checkersTapSquare(realR,realC);
+             return <React.Fragment key={idx}>
+               {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
+               {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
+               {piece&&<button onClick={handleSquareTap} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
+                 {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
+               </button>}
+               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} onClick={handleSquareTap} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
+             </React.Fragment>;
+           })}
+         </div>
+       </div>
+     </div>) : activeGame.type==="morris" ? (()=> {
+       const players=activeGame.players||[];
+       const p0=players[0]||myHandle,p1=players[1]||"Opponent";
+       const localViewHandle=isLocalGame?actingHandle:myHandle; const opponentHandle=localViewHandle===p0?p1:p0;
+       const myProfile=profiles.find((p:any)=>p.handle===localViewHandle);
+       const opponentProfile=profiles.find((p:any)=>p.handle===opponentHandle);
+       const myAvatar=myProfile?.avatar_url||myProfile?.avatar||avatarPreview||"/avatar.png";
+       const opponentAvatar=opponentProfile?.avatar_url||opponentProfile?.avatar||"/avatar.png";
+       const markerPos=Number(gameBoard?.markerPos??3);
+       const visualMarkerPos=localViewHandle===p0?markerPos:6-markerPos;
+       const points=[{x:12,y:12},{x:50,y:12},{x:88,y:12},{x:12,y:50},{x:50,y:50},{x:88,y:50},{x:12,y:88},{x:50,y:88},{x:88,y:88}];
+       const edges=[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[3,6],[1,4],[4,7],[2,5],[5,8],[0,4],[4,8],[2,4],[4,6]];
+       const selected=Number.isInteger(gameBoard?.selected)?Number(gameBoard.selected):-1;
+       const round=Number(gameBoard?.roundNumber||1);
+       const endpoint=visualMarkerPos===1||visualMarkerPos===5;
+       return <div style={{width:"100%",flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"space-evenly",gap:3,overflow:"hidden",padding:"0 3px",boxSizing:"border-box"}}>
+         <style>{`@keyframes morrisCoinShine{0%{transform:translateX(-160%) rotate(20deg);opacity:0}35%{opacity:.95}100%{transform:translateX(160%) rotate(20deg);opacity:0}} @keyframes morrisFinalGlow{0%,100%{filter:drop-shadow(0 0 7px #FFD700);transform:scale(1)}50%{filter:drop-shadow(0 0 18px #FFF176) drop-shadow(0 0 11px #FFD700);transform:scale(1.13)}}`}</style>
+         {/* Five-circle tug track. Marker state is shared host-relative; the track is oriented to the local player. */}
+         <div style={{width:"100%",height:"clamp(58px,10vh,78px)",position:"relative",flex:"0 0 auto",boxSizing:"border-box",padding:"0 2px"}}>
+           <div style={{position:"absolute",left:"6%",right:"6%",top:23,height:5,borderRadius:9,background:"linear-gradient(90deg,#8B6914,#FFD700,#8B6914)",boxShadow:"0 1px 4px #000"}}/>
+           <div style={{position:"absolute",inset:"0 0 auto",display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+             {[0,1,2,3,4].map((n)=>{
+               const endpointCircle=n===0||n===4;
+               const image=n===0?myAvatar:n===4?opponentAvatar:"";
+               const handle=n===0?(isLocalGame?"Player 1":myHandle):n===4?(isLocalGame?"Player 2":opponentHandle):"";
+               return <div key={n} style={{width:"12%",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",gap:4,position:"relative"}}>
+                 <div style={{width:44,height:44,borderRadius:"50%",boxSizing:"border-box",border:"3px solid #D4AF37",background:endpointCircle?"#17251a":"radial-gradient(circle at 30% 25%,#555,#111)",display:"grid",placeItems:"center",overflow:"hidden",boxShadow:"0 2px 5px #000b"}}>
+                   {endpointCircle?<img src={image} alt={handle} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:<span style={{width:20,height:20,borderRadius:"50%",border:"2px solid #aaa",opacity:.55}}/>}
+                 </div>
+                 {endpointCircle&&<span style={{fontSize:8,fontWeight:900,color:"#fff",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{handle}</span>}
+               </div>;
+             })}
+           </div>
+           <div style={{position:"absolute",top:-2,left:`${6+(visualMarkerPos-1)*22}%`,width:56,height:56,marginLeft:-28,borderRadius:"50%",zIndex:6,transition:"left .5s cubic-bezier(.22,.8,.25,1)",background:"radial-gradient(circle at 28% 20%,#FFFDE7 0%,#FFD700 34%,#D4AF37 68%,#8B6914 100%)",border:"2px solid #FFF1A8",boxShadow:"0 2px 7px #000c,inset 0 2px 5px #fff",display:"grid",placeItems:"center"}}>
+             <span style={{fontSize:39,lineHeight:1,fontWeight:1000,color:"#FFD700",WebkitTextStroke:"1px #251700",background:"linear-gradient(180deg,#FFF176 0%,#FFD700 42%,#D4AF37 78%,#FFF176 100%)",backgroundClip:"text",WebkitBackgroundClip:"text",textShadow:"1px 2px 1px #111,0 0 7px #fff9",position:"relative",animation:endpoint?"morrisFinalGlow .65s ease-in-out infinite":"none"}}>$</span>
+             <span style={{position:"absolute",top:7,left:10,width:20,height:8,borderRadius:"50%",background:"#fff",filter:"blur(3px)",opacity:.9}}/>
+             <span style={{position:"absolute",inset:0,borderRadius:"50%",overflow:"hidden",pointerEvents:"none"}}><i key={markerPos} style={{display:"block",width:"35%",height:"150%",background:"linear-gradient(90deg,transparent,#fff9,transparent)",transform:"rotate(20deg)",animation:"morrisCoinShine 1.1s ease-out"}}/></span>
+           </div>
+         </div>
+         {/* Morris board fills the remaining screen space. */}
+         <div style={{width:"min(96vw,430px,calc(100dvh - 205px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"1 1 auto",minHeight:0,maxHeight:"calc(100dvh - 205px)",position:"relative",border:"7px solid #6a3c18",borderRadius:8,boxSizing:"border-box",background:"linear-gradient(145deg,#245d36,#103c25 58%,#0b2b1c)",boxShadow:"inset 0 0 0 2px #d6ae57,0 5px 13px #000b"}}>
+           <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}>
+             {edges.map(([a,b],i)=><line key={i} x1={points[a].x} y1={points[a].y} x2={points[b].x} y2={points[b].y} stroke="#D4AF37" strokeWidth="2.2" strokeLinecap="round"/>)}
+           </svg>
+           {points.map((pt,i)=>{
+             const owner=gameBoard?.squares?.[i]||null;
+             const own=owner===(isLocalGame?actingHandle:myHandle);
+             const selectedHere=selected===i;
+             const enabled=gameTurn===actingHandle&&activeGame.status==="playing";
+             return <button key={i} aria-label={`Morris point ${i+1}${owner?` occupied by ${owner}`:" empty"}`} disabled={!enabled} onClick={()=>morrisTapPoint(i)} style={{position:"absolute",left:`${pt.x}%`,top:`${pt.y}%`,width:"15%",height:"15%",transform:"translate(-50%,-50%)",border:0,padding:0,background:"transparent",display:"grid",placeItems:"center",zIndex:3,cursor:enabled?"pointer":"default"}}>
+               {owner?<div style={{width:"78%",height:"78%",borderRadius:"50%",background:own?"radial-gradient(circle at 28% 22%,#FFF8DC,#FFD700 42%,#8B6914 100%)":"radial-gradient(circle at 28% 22%,#fff,#c0c0c0 48%,#606060)",border:`3px solid ${selectedHere?"#FFF176":own?"#8B6914":"#444"}`,boxShadow:selectedHere?"0 0 0 4px #FFD700,0 0 15px #FFD700":"0 3px 5px #000b,inset 0 2px 4px #fff9",display:"grid",placeItems:"center",color:own?"#3b2900":"#222",fontSize:"clamp(16px,5vw,30px)",fontWeight:1000,textShadow:"0 1px 1px #fff8"}}>{own?"₿":"$"}</div>:<span style={{width:"27%",height:"27%",borderRadius:"50%",background:"#d6b45b",boxShadow:"0 0 0 2px #35230c,0 1px 3px #000"}}/>}
+             </button>;
+           })}
+         </div>
+         <div style={{fontSize:10,lineHeight:1.1,color:"#fff2c2",fontWeight:900,textAlign:"center",flex:"0 0 auto"}}>Round {round} - Win 2 in a row to take it all</div>
+       </div>;
+     })() : null}
+    </div>
+    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"100%",minHeight:0,maxHeight:"100%",flex:"1 1 auto",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
+      <div style={{display:"grid",gridTemplateColumns:(activeGame.players||[]).length===4?"repeat(2,minmax(0,1fr))":`repeat(${Math.max(2,(activeGame.players||[]).length)},minmax(0,1fr))`,gap:4,flex:"0 0 auto",minWidth:0}}>
+        {(activeGame.players||[]).map((h:string,i:number)=><div key={h} style={{minWidth:0,background:"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:5,padding:"4px 5px"}}>
+          <div style={{fontSize:10,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div>
+          <div style={{fontSize:9,color:"#e2f3e5",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{(gameBoard?.hands?.[h]||[]).length} cards • {gameBoard?.status?.[h]||"Draw"}</div>
+        </div>)}
+      </div>
+      <div style={{flex:"1 1 auto",minHeight:100,position:"relative",display:"grid",placeItems:"center",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:14,padding:8,width:"100%"}}>
+          <button onClick={pokerTakeDeck} disabled={gameTurn!==myHandle||pokerPending!==null} style={{background:"transparent",border:0,color:"white",display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:5,cursor:gameTurn===myHandle&&pokerPending===null?"pointer":"not-allowed",opacity:gameTurn===myHandle&&pokerPending===null?1:.55}}>
+            <div style={{position:"relative",width:58,height:72}}><div style={{position:"absolute",left:0,top:7,width:45,height:60,background:"#102b4d",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/><div style={{position:"absolute",left:5,top:3,width:45,height:60,background:"#173e68",border:"2px solid #fff",borderRadius:4,transform:"rotate(-3deg)"}}/><div style={{position:"absolute",left:10,top:0,width:45,height:60,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:23,color:"#fff"}}>♠</div></div>
+            <b style={{fontSize:10,letterSpacing:.4}}>DRAW DECK</b><span style={{fontSize:10,color:"#d7f0dc"}}>{gameBoard?.deck?.length??0} cards</span>
+          </button>
+          <button onClick={pokerTakeFaceup} disabled={gameTurn!==myHandle||pokerPending!==null||(gameBoard?.discards||[]).length===0} style={{background:"transparent",border:0,color:"white",display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:5,cursor:gameTurn===myHandle&&pokerPending===null?"pointer":"not-allowed",opacity:gameTurn===myHandle&&pokerPending===null?1:.55}}>
+            <div style={{width:54,height:72,display:"grid",placeItems:"center"}}>{(gameBoard?.discards||[]).length>0?(()=>{const c=gameBoard.discards[gameBoard.discards.length-1];return <div style={{width:48,height:66,background:"#fff",border:"2px solid #222",borderRadius:5,color:c.s==="♥"||c.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:22,fontWeight:900}}>{pokerCardLabel(c.r)}<br/>{c.s}</div>;})():<div style={{width:48,height:66,border:"1px dashed #b9d9bf",borderRadius:5,display:"grid",placeItems:"center",fontSize:11,color:"#d7f0dc"}}>Empty</div>}</div>
+            <b style={{fontSize:9}}>FACE-UP • {(gameBoard?.discards||[]).length}</b>
+          </button>
+        </div>
+        {pokerPending!==null&&<div style={{position:"absolute",inset:0,background:"#061b0ddd",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:7,zIndex:2}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12}}><div style={{width:68,height:94,background:"#fff",border:"2px solid #D4AF37",borderRadius:7,color:pokerPending.s==="♥"||pokerPending.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:30,fontWeight:900,boxShadow:"0 4px 12px #0009"}}>{pokerCardLabel(pokerPending.r)}<br/>{pokerPending.s}</div><button onClick={pokerLeave} style={{background:"#8B0000",color:"#fff",border:"2px solid #ff7777",borderRadius:9,padding:"13px 17px",fontSize:16,fontWeight:1000}}>LEAVE ↩</button></div>
+          <b style={{fontSize:11}}>Your card - hidden from opponents</b><span style={{fontSize:9,textAlign:"center",padding:"0 8px"}}>{pokerDrawArmed?"Now tap 1 of your 5 cards to swap, or tap PA$$ to put this card face-up":"Tap DRAW to arm this card, or LEAVE to return it to its pile"}</span>
+        </div>}
+      </div>
+      {pokerReplaceMode&&pokerPending!==null&&<div style={{flex:"0 0 auto",textAlign:"center",fontSize:10,fontWeight:900,color:"#fff2a8"}}>Now tap 1 of your 5 cards to swap, or tap PA$$ to put this card face-up</div>}
+      <div style={{flex:"0 0 auto",display:"flex",gap:4,justifyContent:"space-between",alignItems:"stretch"}}>
+        <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle||pokerPending===null||!pokerDrawArmed||!pokerReplaceMode} onClick={pokerPass} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?1:.55}}>PA$$</button>
+        <button disabled={activeGame?.status!=="playing"} onClick={()=>setPokerFlipped(v=>!v)} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:"#D4AF37",color:"#111"}}>FLIP</button>
+        <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle||pokerPending===null} onClick={pokerDraw} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null?1:.55}}>DRAW</button>
+      </div>
+      <div style={{flex:"0 0 auto",display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%",alignItems:"flex-end",paddingBottom:0}}>
+        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSwap=gameTurn===myHandle&&pokerReplaceMode&&pokerDrawArmed&&pokerPending!==null&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSwap} onClick={()=>pokerSwapCard(i)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:"1px solid #ddd",borderRadius:6,background:pokerFlipped?"linear-gradient(145deg,#173e68,#102b4d)":"#fff",color:pokerFlipped?"#fff":card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,boxShadow:"0 2px 4px #0008",cursor:canSwap?"pointer":"default",opacity:canSwap?1:.96}}>{pokerFlipped?<span style={{fontSize:24}}>$IM<br/>♠</span>:<>{pokerCardLabel(card.r)}<br/>{card.s}</>}</button>;})}
+      </div>
+    </div>}
+    {activeGame.type==="dominoes" && (()=>{
+      const hand=gameBoard?.hands?.[myHandle]||[];
+      const turn=gameTurn===myHandle&&currentCardGameCheck.ok;
+      const canPlay=(t:any)=>gameBoard?.firstMove?(t?.a===6&&t?.b===6):(t?.a===gameBoard?.leftEnd||t?.b===gameBoard?.leftEnd||t?.a===gameBoard?.rightEnd||t?.b===gameBoard?.rightEnd);
+      const hasPlayable=hand.some((t:any)=>canPlay(t));
+      const selected=dominoSelected===null?null:hand[dominoSelected];
+      const firstHandSix=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6;
+      const pendingMatchesTop=!!dominoPending&&(gameBoard?.firstMove?dominoPending.a===6&&dominoPending.b===6:(dominoPending.a===gameBoard?.leftEnd||dominoPending.b===gameBoard?.leftEnd));
+      const pendingMatchesBottom=!!dominoPending&&(gameBoard?.firstMove?dominoPending.a===6&&dominoPending.b===6:(dominoPending.a===gameBoard?.rightEnd||dominoPending.b===gameBoard?.rightEnd));
+      const canPlayTop=turn&&(firstHandSix||dominoPending!==null&&dominoDrawArmed&&dominoReplaceMode);
+      const canPlayBottom=turn&&(firstHandSix||dominoPending!==null&&dominoDrawArmed&&dominoReplaceMode);
+      const tiles=gameBoard?.chain||[];
+      const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:9,fontWeight:900,borderRadius:6,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;
+      return <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"100%",minHeight:0,flex:"1 1 auto",margin:"0 auto",padding:"5px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:7,flex:"0 0 auto",minHeight:70}}>
+          {dominoPending!==null?<><div style={{width:52,height:70,display:"flex",flexDirection:"column",background:"#fff",color:"#000",border:"3px solid #D4AF37",borderRadius:5,overflow:"hidden",boxShadow:"0 3px 9px #0009"}}>{dominoHalf(dominoPending.a,true)}<div style={{height:3,background:"#111"}}/>{dominoHalf(dominoPending.b,true)}</div><button onClick={dominoLeave} style={{background:"#8B0000",color:"#fff",border:"2px solid #ff7777",borderRadius:9,padding:"12px 17px",fontSize:15,fontWeight:1000}}>LEAVE ↩</button></>:<><button onClick={dominoDraw} disabled={!turn||!gameBoard?.boneyard?.length} style={{background:"#173e73",color:"#fff",border:"3px solid #fff",borderRadius:8,padding:"7px 12px",fontWeight:900,opacity:turn&&gameBoard?.boneyard?.length?1:.5,display:"flex",alignItems:"center",gap:8}}><span style={{width:30,height:42,display:"grid",placeItems:"center",background:"linear-gradient(145deg,#315d91,#102b4d)",border:"2px solid #fff",borderRadius:4,fontSize:22}}>▦</span><span>DRAW TILE<br/><small>{gameBoard?.boneyard?.length||0} LEFT</small></span></button>{gameBoard?.firstMove&&<span style={{fontSize:10,color:"#ffe08a",fontWeight:900}}>PLAY DOUBLE SIX FROM YOUR HAND</span>}</>}
+        </div>
+        <div style={{flex:"1 1 auto",minHeight:0,position:"relative",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflowY:"auto",overflowX:"hidden",display:"flex",alignItems:"center",justifyContent:"center"}}>
+          {!tiles.length?<div style={{display:"flex",alignItems:"center",justifyContent:"center",width:"100%",height:"100%"}}><div style={{width:86,height:56,display:"flex",flexDirection:"row",background:"#fff",border:"3px solid #111",borderRadius:4,overflow:"hidden",boxShadow:"0 3px 8px #0009"}}><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(6,true)}</div><div style={{width:3,background:"#111"}}/><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(6,true)}</div></div></div>:
+            (()=>{
+              const centre=tiles.find((t:any)=>t.side==="centre")||tiles.find((t:any)=>t.a===6&&t.b===6)||tiles[0];
+              const topTiles=tiles.filter((t:any)=>t!==centre&&t.side==="left");
+              const bottomTiles=tiles.filter((t:any)=>t!==centre&&t.side==="right");
+              const renderChainTile=(t:any,key:string)=>{
+                const isDoubleSix=t===centre&&t.a===6&&t.b===6;
+                return <div key={key} style={{width:isDoubleSix?84:44,height:isDoubleSix?54:62,flex:`0 0 ${isDoubleSix?54:62}px`,display:"flex",flexDirection:isDoubleSix?"row":"column",background:"#fff",border:"2px solid #111",borderRadius:4,overflow:"hidden",boxShadow:"0 1px 3px #0008"}}>{isDoubleSix?<><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(t.flip?t.b:t.a,true)}</div><div style={{width:2,background:"#111"}}/><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(t.flip?t.a:t.b,true)}</div></>:<>{dominoHalf(t.flip?t.b:t.a,true)}<div style={{height:2,background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.flip?t.a:t.b,true)}</>}</div>;
+              };
+              return <div style={{width:"100%",height:"100%",minHeight:0,display:"grid",gridTemplateRows:"minmax(0,1fr) auto minmax(0,1fr)",alignItems:"stretch",justifyItems:"center",gap:2,padding:"4px 0",boxSizing:"border-box"}}>
+                <div style={{width:"100%",minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",gap:4}}>{topTiles.map((t:any,i:number)=>renderChainTile(t,`top-${i}-${dominoTileKey(t)}`))}</div>
+                <div style={{display:"flex",justifyContent:"center",alignItems:"center",minHeight:54}}>{renderChainTile(centre,`centre-${dominoTileKey(centre)}`)}</div>
+                <div style={{width:"100%",minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:4}}>{bottomTiles.map((t:any,i:number)=>renderChainTile(t,`bottom-${i}-${dominoTileKey(t)}`))}</div>
+              </div>;
+            })()}
+          {dominoPending!==null&&<div style={{position:"sticky",bottom:4,alignSelf:"flex-end",marginLeft:"auto",marginRight:5,fontSize:10,color:"#ffe08a",fontWeight:900,background:"#061b0ddd",padding:5,borderRadius:5}}>Pending tile held locally</div>}
+        </div>
+        <div style={{display:"flex",gap:4,flex:"0 0 auto"}}>
+          {btn("DRAW",turn&&dominoPending!==null&&!dominoDrawArmed,dominoArmDraw)}
+          {btn("PA$$ TOP TAIL",canPlayTop,()=>dominoMove("left"))}
+          {btn("PA$$ BOTTOM TAIL",canPlayBottom,()=>dominoMove("right"))}
+        </div>
+        <div style={{flex:"0 0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:3,alignItems:"end",paddingBottom:0}}>
+          {hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&(gameBoard?.firstMove?t.a===6&&t.b===6:!dominoPending);return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{width:"100%",maxWidth:44,height:"clamp(55px,9vh,68px)",minWidth:0,justifySelf:"center",display:"flex",flexDirection:"column",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",transform:dominoSelected===i?"translateY(-5px)":"none"}}>{dominoHalf(t.a,true)}<div style={{height:2,width:"100%",background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.b,true)}</button>;})}
+        </div>
+      </div>;
+    })()}
+    {activeGame.type==="ludo" && <div style={{width:"100%",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",flex:"0 0 auto"}}>
+      <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==actingHandle||gameDice!==null||gameDiceRolling||ludoIsFinished(actingHandle,gameBoard)} aria-label="Roll dice" style={{width:80,height:80,flex:"0 0 80px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===actingHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",position:"relative",fontSize:48,fontWeight:900,cursor:gameTurn===actingHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===actingHandle&&gameDice===null?1:.65,animation:diceAnim==="rolling"?"ludoBottomDiceRoll .12s infinite alternate":gameTurn===actingHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}><span style={{position:"absolute",inset:0}}>{syncedDice!==null&&ludoDicePips(syncedDice,14)}</span><span style={{position:"relative",fontSize:34,fontWeight:1000,color:"#111",textShadow:"0 1px 2px #fff"}}>{syncedDice??"🎲"}</span></button></div>
+      {gameTurn===actingHandle&&gameDice!==null&&!gameDiceRolling&&diceAnim!=="rolling"&&!canAnyChipMove(getMyLudoColor(),gameDice,gameBoard)&&<button onClick={()=>void passLudoTurn("Manual pass — no legal chip can move",gameBoard,gameDice)} style={{alignSelf:"center",marginTop:6,background:"#8B0000",color:"#fff",border:"1px solid #ff7777",borderRadius:8,padding:"8px 18px",fontWeight:900,fontSize:12}}>PASS TURN</button>}
+      <div style={{fontSize:10,color:"#999",textAlign:"center",marginTop:5,whiteSpace:"nowrap"}}>Tap dice → Tap your chip → Tap again to MOVE</div>
+    </div>}
+    {gameResult && activeGame?.status==="finished" && <div onClick={e=>e.stopPropagation()} style={{position:"fixed",inset:0,zIndex:999,background:"rgba(0,0,0,0.88)",display:"flex",alignItems:"center",justifyContent:"center",padding:12,boxSizing:"border-box",overflow:"hidden"}}>
+      <style>{`@keyframes dollarFall{from{transform:translateY(-20vh) rotate(-20deg);opacity:1}to{transform:translateY(110vh) rotate(20deg);opacity:0}}`}</style>
+      {!isLocalGame&&Array.from({length:gameResult.winner===myHandle?28:12},(_,i)=><span key={`dollar-${i}`} style={{position:"absolute",top:"-8vh",left:`${(i*37)%100}%`,fontSize:(gameResult.winner===myHandle?18:14)+(i*7)%(gameResult.winner===myHandle?16:9),color:i%2?"#00FF66":"#FFD700",animation:`dollarFall ${2.5+(i%4)*0.5}s ${(i%5)*0.4}s linear infinite`,pointerEvents:"none",zIndex:0}}>{["$","💲","💵"][i%3]}</span>)}
+      <div style={{position:"relative",zIndex:1,width:"100%",maxWidth:430,maxHeight:"94dvh",overflowY:"auto",background:"linear-gradient(145deg,#17130a,#050505)",border:"2px solid #D4AF37",borderRadius:18,padding:16,boxShadow:"0 0 35px rgba(212,175,55,.35)",textAlign:"center"}}>
+        <div style={{fontSize:27,fontWeight:900,color:"#FFD700"}}>🏆 WINNER 🏆</div>
+        <div style={{fontSize:28,fontWeight:900,color:"#FFD700",marginTop:8}}>💲💲 {displayGamePlayer(gameResult.winner)} 💲💲</div>
+        <span style={{display:"inline-block",marginTop:5,padding:"4px 12px",border:"1px solid #FFD700",borderRadius:20,color:"#FFD700",fontWeight:900,letterSpacing:2}}>WINNER</span>
+        <div style={{fontSize:20,fontWeight:900,color:"#00FF88",marginTop:12}}>{isLocalGame?`${displayGamePlayer(gameResult.winner)} WON`:gameResult.winner===myHandle?"YOU WON BRO 💰":`${gameResult.winner} WON`}</div>
+        {!isLocalGame&&<div style={{fontSize:18,fontWeight:900,color:"#FFD700",marginTop:6}}>Pot Locked: ${Number(gameResult.pot||activeGame.pot||gamePot).toFixed(2)}</div>}{isLocalGame&&<div style={{fontSize:14,fontWeight:900,color:"#00FF88",marginTop:6}}>LOCAL GAME • NO BETS • NO PAYOUT</div>}
+        {!isLocalGame&&<div style={{fontSize:13,color:"#eee",marginTop:5}}>{payoutPending?"Payout pending — retry when the server is available.":gameResult.winner===myHandle?"Payout sent to your $IM Banc":"Better luck next game bro"}</div>}
+        <div style={{color:"#bbb",fontSize:11,marginTop:10}}>{String(gameResult.gameType||activeGame.type).toUpperCase()} • Reason: {String(gameResult.reason||"finished")}{!isLocalGame?` • Pot: $${Number(gameResult.pot||activeGame.pot||gamePot).toFixed(2)}`:" • LOCAL"}</div>
+        <div style={{color:"#aaa",fontSize:10,marginTop:8}}>Players: {(gameResult.players||activeGame.players||[]).map((h:string)=>displayGamePlayer(h)).join(" • ")}</div>
+        {String(gameResult.gameType||activeGame.type)==="ludo"&&<div style={{marginTop:12,padding:9,border:"1px solid #80651f",borderRadius:10,background:"#0c0b08",textAlign:"left"}}>
+          <div style={{color:"#FFD700",fontWeight:1000,fontSize:13,textAlign:"center",marginBottom:7}}>FINAL LUDO PLACEMENTS</div>
+          {[...(gameResult.placements||gameBoard?.placements||[])].sort((a:any,b:any)=>Number(a.place)-Number(b.place)).map((p:any)=><div key={`${p.handle}-${p.place}`} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 2px",borderBottom:"1px solid #332a16",color:"#fff",fontSize:12}}><span style={{width:38,color:"#FFD700",fontWeight:1000}}>{["","1ST","2ND","3RD","4TH"][Number(p.place)]||p.place}</span><span style={{width:10,height:10,borderRadius:"50%",background:({red:"#FF3333",green:"#00CC66",yellow:"#FFD700",blue:"#3399FF"} as any)[p.color]||"#aaa"}}/><span>{displayGamePlayer(p.handle)}</span></div>)}
+        </div>}
+        {payoutPending&&<div style={{marginTop:10,color:"#ffb36b",fontWeight:900,fontSize:13}}>Payout pending — the game is finished.</div>}
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:15}}>
+          {String(gameResult.gameType||activeGame.type)==="ludo"&&<button onClick={replayFinishedGame} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:10,padding:12,fontWeight:1000}}>↻ REPLAY</button>}
+          {String(gameResult.gameType||activeGame.type)!=="ludo"&&!isLocalGame&&<button onClick={()=>castRematchVote(Number(gameResult.bet)||0)} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:10,padding:12,fontWeight:900}}>🔁 REMATCH</button>}
+          {payoutPending&&<button disabled={payoutRetrying} onClick={retryGamePayout} style={{background:payoutRetrying?"#555":"#174d2b",color:"#fff",border:"1px solid #55cc77",borderRadius:10,padding:12,fontWeight:900,opacity:payoutRetrying?.6:1}}>{payoutRetrying?"RETRYING…":"RETRY PAYOUT"}</button>}
+          <button onClick={leaveFinishedGame} style={{background:"#641414",color:"#fff",border:"1px solid #ff5555",borderRadius:10,padding:12,fontWeight:900}}>✕ LEAVE / CLOSE</button>
+        </div>
+        {!isLocalGame&&<><div style={{marginTop:9,color:"#ffcc55",fontSize:12,fontWeight:900}}>{Object.keys(rematchVotes).length?`Waiting for rematch votes... ${Object.keys(rematchVotes).length}/${(gameResult.players||activeGame.players||[]).length}`:"Vote the same bet to start the rematch."}</div>
+        <div style={{display:"flex",gap:7,marginTop:8}}>
+          <input type="number" min="0" step="0.01" value={rematchBetInput} onChange={e=>setRematchBetInput(e.target.value)} placeholder="Rematch bet" style={{flex:1,minWidth:0,background:"#222",color:"#fff",border:"1px solid #555",borderRadius:8,padding:10}}/>
+          <button onClick={()=>castRematchVote(Number(rematchBetInput))} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:8,padding:"8px 10px",fontWeight:900}}>VOTE</button>
+        </div></>}
+        {!isLocalGame&&Object.keys(rematchVotes).length>0&&<div style={{color:"#ffcc55",fontSize:11,marginTop:6}}>Votes: {Object.entries(rematchVotes).map(([h,b])=>`${h}: $${Number(b).toFixed(2)}`).join(" • ")}</div>}
+        {!isLocalGame&&(<div style={{marginTop:14,borderTop:"1px solid #55451c",paddingTop:12}}>
+          <div style={{color:"#FFD700",fontWeight:900,fontSize:13}}>INVITE NEW HANDLES</div>
+          <div style={{display:"flex",gap:7,marginTop:8}}>
+            <input value={addPlayerHandle} onChange={e=>setAddPlayerHandle(e.target.value)} placeholder="Enter @handle to invite" style={{flex:1,minWidth:0,background:"#222",color:"#fff",border:"1px solid #555",borderRadius:8,padding:10}}/>
+            <button onClick={async()=>{await createSpecialGameInvite(addPlayerHandle,"rematch",activeGame,Number(gameResult.bet)||0);setAddPlayerHandle("");}} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:8,padding:"8px 12px",fontWeight:900}}>INVITE</button>
+          </div>
+          <div style={{textAlign:"left",fontSize:11,color:"#ddd",marginTop:8}}>Current players: {(gameResult.players||activeGame.players||[]).map((h:string)=>displayGamePlayer(h)).join(", ")||"—"}</div>
+          <div style={{textAlign:"left",fontSize:11,color:"#9f9",marginTop:5}}>Invites: {gameInvites.filter((x:any)=>x.game_id===activeGame.id||specialGameInvites?.[x.id]?.gameId===activeGame.id).map((x:any)=>`${x.to_handle} ${x.status==="accepted"?"✓":x.status==="declined"?"declined":"⏳"}`).join(", ")||"None sent yet"}</div>
+        </div>)}
+      </div>
+    </div>}
+  </div>) : (<div>
+    {pendingLobbyGame && pendingLobbyGame.status==="playing" && (
+      <div style={{background:"#241d08",border:"1px solid #D4AF37",borderRadius:"12px",padding:"12px",marginBottom:"12px"}}>
+        <div style={{color:"#D4AF37",fontWeight:"900",marginBottom:"8px"}}>You have a playing {String(pendingLobbyGame.type||pendingLobbyGame.game_type||"game").toUpperCase()} game.</div>
+        <div style={{display:"flex",gap:"8px"}}>
+          <button onClick={()=>{const g=pendingLobbyGame;setActiveGame(g);setGameMode("online");setGameTab(g.type||g.game_type||"ludo");setGameBoard(g.board_state);setGamePlayers(g.players||[]);setGamePot(Number(g.pot)||0);setGameTurn(g.turn_handle||"");setGameLastSeen(Object.fromEntries((g.players||[]).map((h:string)=>[h,Date.now()])));setPendingLobbyGame(null);setShowGameLobby(false);addGameLog(`Resumed ${String(g.type||g.game_type).toUpperCase()} game • Pot $${Number(g.pot||0).toFixed(2)}`);}} style={{flex:1,background:"#00aa55",color:"#fff",border:"none",borderRadius:"8px",padding:"10px",fontWeight:"900"}}>Resume</button>
+          <button onClick={()=>quitGame(pendingLobbyGame)} style={{flex:1,background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:"8px",padding:"10px",fontWeight:"900"}}>Quit &amp; Forfeit - Lose Bet</button>
+        </div>
+      </div>
+    )}
+
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gridTemplateRows:"repeat(3,minmax(70px,auto))",gap:"10px",width:"100%",marginBottom:"12px"}}>
+      {([{id:"ludo",label:"🎲 LUDO",sub:"Up to 4 players"},{id:"chess",label:"♟️ CHESS",sub:"2 players"},{id:"checkers",label:"🔴 CHECKERS",sub:"2 players"},{id:"poker",label:"♠️ POKER",sub:"Up to 4 players"},{id:"dominoes",label:"🁢 DOMINOES",sub:"Up to 4 players"},{id:"morris",label:"🟡 MORRIS",sub:"2 players"}] as any[]).map((g:any)=><button key={g.id} onClick={()=>{setGameTab(g.id);if(gameMode==="local"&&["poker","dominoes"].includes(g.id))setGameMode("online");}} style={{minHeight:70,background:gameTab===g.id?"#332900":"#111",color:"white",border:gameTab===g.id?"2px solid #D4AF37":"1px solid #333",borderRadius:"12px",padding:"10px 6px",fontWeight:"900",fontSize:"12px"}}>{g.label}<div style={{fontSize:"9px",color:"#aaa",marginTop:"4px"}}>{g.sub}</div></button>)}
+    </div>
+    {gameMode==="local" ? <div style={{background:"#111",border:"1px solid #D4AF37",borderRadius:12,padding:14,marginBottom:12,textAlign:"center"}}>
+      <div style={{color:"#D4AF37",fontWeight:900,fontSize:16}}>ONE PHONE • {gameTab==="ludo"?localLudoPlayerCount:2} PLAYERS</div>
+      {gameTab==="ludo"&&<div style={{display:"flex",justifyContent:"center",gap:8,margin:"9px 0"}}>
+        {[2,3,4].map((n:number)=><button key={n} onClick={()=>setLocalLudoPlayerCount(n)} style={{background:localLudoPlayerCount===n?"#D4AF37":"#222",color:localLudoPlayerCount===n?"#000":"#fff",border:"1px solid #D4AF37",borderRadius:8,padding:"8px 16px",fontWeight:900}}>{n} PLAYERS</button>)}
+      </div>}
+      <div style={{color:"#ddd",fontSize:12,margin:"9px 0"}}>{gameTab==="ludo"?`Player 1 to Player ${localLudoPlayerCount} take turns on this phone.`:"Player 1 and Player 2 take turns on this phone."} No internet, Bluetooth, invites, bets or pot.</div>
+      <button onClick={()=>void startGame()} disabled={!["ludo","chess","checkers","morris"].includes(gameTab)} style={{width:"100%",background:"#D4AF37",color:"#000",border:0,borderRadius:10,padding:13,fontWeight:900}}>▶ START LOCAL GAME</button>
+    </div> :     <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginBottom:"12px"}}>
+      <div style={{fontWeight:"900",color:"#D4AF37",marginBottom:"8px"}}>CREATE GAME GROUP • {gameName}</div>
+      <div style={{fontSize:"11px",color:"#aaa",marginBottom:"8px"}}>Your balance: ${gameBalance.toFixed(2)} • Max players: {gameMaxPlayers} including you</div>
+      <label style={{fontSize:"12px",color:"#ddd"}}>Bet $ <input value={gameBet} onChange={(e)=>setGameBet(e.target.value)} type="number" min="0" step="0.01" style={{width:"120px",marginLeft:"8px",background:"#222",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"8px"}}/></label>
+      <div style={{fontSize:"12px",color:"#00ff88",fontWeight:"900",marginTop:"8px"}}>Pot = ${(Math.max(0,Number(gameBet)||0)*(1+gameInvitesAccepted.length)).toFixed(2)} • Winner takes ALL</div>
+      <div style={{fontSize:"11px",color:"#888",marginTop:"10px"}}>Pick from Friends / Family:</div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"6px"}}>{Array.from(new Set([...circleFriendsAccepted,...circleFamilyAccepted])).map((h:string)=><button key={h} onClick={()=>sendGameInvite(h)} style={{background:"#222",color:"#D4AF37",border:"1px solid #665522",borderRadius:"20px",padding:"6px 10px",fontSize:"10px"}}>+ {h}</button>)}</div>
+      <button onClick={()=>{const h=prompt("Type @handle to invite");if(h)sendGameInvite(h);}} style={{width:"100%",background:"#222",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"10px",marginTop:"8px",fontWeight:"900"}}>+ TYPE @HANDLE</button>
+      <div style={{marginTop:"10px",fontSize:"11px",color:"#aaa"}}>Invites:</div>
+      {gameInvites.filter((x:any)=>x.from_handle===myHandle).map((inv:any)=><div key={inv.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px",background:"#090909",borderRadius:"8px",marginTop:"5px",fontSize:"11px"}}><span>{inv.to_handle}</span><b style={{color:inv.status==="accepted"?"#00ff88":inv.status==="declined"?"#ff5555":"#ffcc55"}}>{inv.status==="accepted"?"✓ Accepted":inv.status==="declined"?"✕ Declined":"⏳ Waiting"}</b><button onClick={()=>cancelGameInvite(inv)} style={{background:"#441111",color:"#ff7777",border:"1px solid #773333",borderRadius:"8px",padding:"5px 8px",fontWeight:"900"}}>✕ Cancel</button></div>)} 
+      {gameInvites.some((x:any)=>x.from_handle===myHandle) && <button onClick={clearAllOutgoingGameInvites} style={{width:"100%",marginTop:"7px",background:"#222",color:"#ff9999",border:"1px solid #773333",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>Clear All</button>}
+      {["ludo","poker","dominoes"].includes(gameTab) && <div style={{marginTop:8}}>
+        {gameInvitesAccepted.length+1>=4 ? <div style={{color:"#ffcc55",fontWeight:900}}>Full - 4/4</div> : <button onClick={()=>setShowAddPlayer(v=>!v)} style={{width:"100%",background:"#17351f",color:"#00ff88",border:"1px solid #00aa55",borderRadius:8,padding:9,fontWeight:900}}>+ ADD PLAYER</button>}
+        {showAddPlayer && <div style={{display:"flex",gap:6,marginTop:7}}>
+          <input value={addPlayerHandle} onChange={e=>setAddPlayerHandle(e.target.value)} placeholder="@handle" style={{flex:1,minWidth:0,background:"#222",color:"white",border:"1px solid #555",borderRadius:8,padding:9}}/>
+          <button onClick={()=>{if(gameInvitesAccepted.length+1>=4)return alert("Full bro - 4 max");void sendGameInvite(addPlayerHandle);setAddPlayerHandle("");setShowAddPlayer(false);}} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:8,padding:"8px 10px",fontWeight:900}}>Invite</button>
+        </div>}
+      </div>}
+      {gameInvites.filter((x:any)=>x.to_handle===myHandle&&x.status==="pending").map((inv:any)=><div key={inv.id} style={{padding:"9px",background:"#101010",border:"1px solid #665522",borderRadius:"8px",marginTop:"7px",fontSize:"11px"}}><div>{getGameInviteText(inv)}</div><div style={{display:"flex",gap:"8px",marginTop:"7px"}}><button onClick={()=>respondGameInvite(inv,"accepted")} style={{flex:1,background:"#00aa55",color:"white",border:"none",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✓ Accept</button><button onClick={()=>respondGameInvite(inv,"declined")} style={{flex:1,background:"#333",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✕ Decline</button></div></div>)}
+      <button onClick={startGame} disabled={gameInvitesAccepted.length<1||Number(gameBet)<0||Number(gameBet)>gameBalance||gameInvites.some((x:any)=>x.from_handle===myHandle&&x.status==="pending")} style={{width:"100%",background:"#D4AF37",color:"black",border:"none",borderRadius:"12px",padding:"13px",marginTop:"12px",fontWeight:"900",opacity:gameInvitesAccepted.length<1||Number(gameBet)>gameBalance?0.45:1}}>▶ START GAME — LOCK BETS</button>
+    </div>}
+
+  </div>)}
+</div>)}
+{simBlock==="invite" && null}
+{simBlock==="yellow" && <div style={{padding:"12px"}}>
+  <div style={{position:"sticky",top:0,zIndex:30,background:"#000",paddingBottom:"8px"}}>
+    <input value={yellowSearch} onChange={e=>setYellowSearch(e.target.value)} placeholder="🔎 Search name, service or number..." style={{width:"100%",boxSizing:"border-box",background:"#111",color:"white",border:"1px solid #D4AF37",borderRadius:"12px",padding:"12px",marginBottom:"6px"}} />
+    <div style={{fontSize:"10px",color:"#777",margin:"0 2px 5px"}}>Numbers from latest public listings, may change. Emergency: 10111 / 112</div>
+    <div style={{display:"flex",gap:"6px",overflowX:"auto",background:"#000",padding:"6px 0",marginBottom:"4px"}}>{yellowCategories.map((c:string)=><button key={c} onClick={()=>setYellowCategory(c)} style={{whiteSpace:"nowrap",background:yellowCategory===c?"#D4AF37":"#222",color:yellowCategory===c?"black":"white",border:"1px solid #444",borderRadius:"18px",padding:"7px 11px",fontWeight:"900",fontSize:"10px"}}>{c}</button>)}</div>
+  </div>
+  {yellowCategories.filter((c:string)=>c!=="All"&&yellowFiltered.some((x:any)=>x.category===c)).map((c:string)=><div key={c}><div style={{color:"#D4AF37",fontWeight:"900",fontSize:"13px",padding:"10px 2px 7px"}}>{c.toUpperCase()}</div>{yellowFiltered.filter((x:any)=>x.category===c).map((x:any)=><div key={x.name+"-"+x.area} onClick={()=>setYellowSelected(x)} style={{width:"100%",textAlign:"left",display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",background:"#111",color:"white",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginBottom:"8px",cursor:"pointer"}}><span style={{minWidth:0}}><b>{x.name}</b><br/><span style={{color:"#D4AF37",fontSize:"10px"}}>{x.area}</span><br/><span style={{color:"#888",fontSize:"11px"}}>{x.detail}</span><br/><span style={{color:x.number?"#00ff88":"#ffbb55",fontSize:"11px",fontWeight:"800"}}>{x.number||"Number not verified yet"}</span></span><button disabled={!x.number} onClick={(e:any)=>{e.stopPropagation();if(x.number)window.location.href="tel:"+x.number;}} style={{flex:"0 0 auto",background:"transparent",border:0,color:x.number?"#00ff88":"#555",fontSize:"21px",padding:"6px",opacity:x.number?1:.4}} aria-label={x.number?"Call "+x.name:"Number not verified"}>{x.number?"📞":"—"}</button></div>)}</div>)}
+  {yellowFiltered.length===0&&<div style={{color:"#888",textAlign:"center",padding:"24px"}}>No matching directory entries.</div>}
+  <div style={{fontSize:"10px",color:"#777",marginTop:"8px"}}>National South African numbers only. Verify availability with the service; local numbers are not added unless confirmed.</div>
+</div>}
+{yellowSelected && <div onClick={()=>setYellowSelected(null)} style={{position:"fixed",inset:0,zIndex:100000,background:"rgba(0,0,0,.85)",display:"flex",alignItems:"center",justifyContent:"center",padding:"20px"}}><div onClick={(e:any)=>e.stopPropagation()} style={{width:"100%",maxWidth:"340px",background:"#111",border:"1px solid #D4AF37",borderRadius:"18px",padding:"18px",textAlign:"center"}}><div style={{fontSize:"18px",fontWeight:"900",color:"#D4AF37"}}>{yellowSelected.name}</div><div style={{fontSize:"24px",fontWeight:"900",margin:"12px 0"}}>{yellowSelected.number||"Number not verified yet"}</div><div style={{fontSize:"10px",color:"#777",marginBottom:"8px"}}>Numbers from latest public listings, may change. Emergency: 10111 / 112</div><div style={{fontSize:"11px",color:"#888",marginBottom:"14px"}}>{yellowSelected.area} • {yellowSelected.detail}</div><div style={{display:"flex",gap:"8px"}}><button disabled={!yellowSelected.number} onClick={()=>{if(yellowSelected.number)window.location.href="tel:"+yellowSelected.number;}} style={{flex:1,background:yellowSelected.number?"#25D366":"#333",color:"white",border:0,borderRadius:"10px",padding:"12px",fontWeight:"900",opacity:yellowSelected.number?1:.45}}>📞 CALL NOW</button><button disabled={!yellowSelected.number} onClick={async()=>{if(!yellowSelected.number)return;try{await navigator.clipboard.writeText(yellowSelected.number);alert("Number copied");}catch{alert("Copy unavailable on this device");}}} style={{flex:1,background:yellowSelected.number?"#D4AF37":"#333",color:yellowSelected.number?"black":"#888",border:0,borderRadius:"10px",padding:"12px",fontWeight:"900",opacity:yellowSelected.number?1:.45}}>📋 COPY NUMBER</button></div><button onClick={()=>setYellowSelected(null)} style={{marginTop:"10px",background:"#222",color:"white",border:"1px solid #444",borderRadius:"10px",padding:"9px 18px"}}>Close</button></div></div>}
+      {simBlock==="invite" && showInvite && (
         <div style={{margin:"10px", background:"#111", border:"1px solid #25D366", borderRadius:"12px", padding:"12px"}}>
           <div style={{color:"#25D366", fontWeight:"900", marginBottom:"4px"}}>💚 Invite Friends to $IM Worth</div>
           <div style={{color:"#888", fontSize:"11px", marginBottom:"8px"}}>$ent invitations to your What$app Circle.</div>
@@ -5225,12 +5762,12 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
           <div style={{color:"#888", fontSize:"10px", marginTop:"6px", textAlign:"center"}}>WhatsApp doesn't let apps auto-send to many numbers — it opens the picker, you tap Send. That's the safe way, no ban.</div>
         </div>
       )}
-<div style={{display:"flex", padding:"10px", gap:"8px"}}>
+{simBlock==="chat" && <div style={{display:"flex", padding:"10px", gap:"8px"}}>
 <button onClick={()=>setOffersTab("received")} style={{flex:1, background: offersTab==="received" ? "#D4AF37" : "#111", color: offersTab==="received" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #D4AF37", fontWeight:"900", fontSize:"12px"}}>Received ({myOffersReceived.length})</button>
 <button onClick={()=>setOffersTab("sent")} style={{flex:1, background: offersTab==="sent" ? "#D4AF37" : "#111", color: offersTab==="sent" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>Sent ({myOffersSent.length})</button>
 <button onClick={()=>setOffersTab("chats")} style={{flex:1, background: offersTab==="chats" ? "#D4AF37" : "#111", color: offersTab==="chats" ? "black" : "white", padding:"8px", borderRadius:"20px", border:"1px solid #333", fontWeight:"900", fontSize:"12px"}}>Chats ({conversations.length})</button>
-</div>
-<div style={{padding:"12px"}}>
+</div>}
+{simBlock==="chat" && <div style={{padding:"12px"}}>
 {offersTab==="chats" && (
 <div>
 {/* BT CHAT - SHAREit OFFLINE - START */}
@@ -5302,7 +5839,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
   </div>
   );
 })}
-</div>
+</div>}
 </div>
 )}
 {view==="publicProfile" && selectedUser && (
@@ -5564,7 +6101,7 @@ onClick={()=>setImageZoom(imageZoom===1 ? 2 : 1)}>
 <div style={{display:"flex", alignItems:"center", gap:"10px", marginBottom:"15px"}}>
 <button onClick={()=>setView("profile")} style={{background:"#222", color:"white", border:"1px solid #333", padding:"8px 12px", borderRadius:"8px", fontWeight:"900"}}>← Back</button>
 <h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>⚙️ $ETTING$</h2>
-<div style={{color:"#888", fontSize:"12px", marginLeft:"auto"}}>8 Pages</div><button onClick={()=>setIsLightMode(!isLightMode)} style={{background: theme.cardBg, border:"1px solid "+theme.cardBorder, color: theme.text, padding:"6px 10px", borderRadius:"20px", fontSize:"11px"}}>{isLightMode ? "☯︎ Dark" : "☯︎ Light"}</button>
+<button onClick={()=>setIsLightMode(!isLightMode)} style={{background: theme.cardBg, border:"1px solid "+theme.cardBorder, color: theme.text, padding:"6px 10px", borderRadius:"20px", fontSize:"11px"}}>{isLightMode ? "☯︎ Dark" : "☯︎ Light"}</button>
 </div>
 
 
@@ -6190,7 +6727,7 @@ window.location.reload();
   return (<button key="worthhub" onClick={()=>{setSearchTab("worthhub"); setStorePage("worthhub");}} style={{background:"#111", color:"white", border: searchTab==="worthhub" ? "2px solid #D4AF37" : "1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", cursor:"pointer", minHeight:"110px", ...smoothGridStyle}}>👑<br/>Worth Hub<br/><span style={{fontSize:"11px"}}>({worthProof.length})</span></button>);
 })}
 </div>
-<div style={{display:"flex",alignItems:"center",gap:"8px",marginTop:"12px"}}><button onPointerDown={()=>startRotateHold("store", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle,flex:"0 0 60px",background:"#222",color:"white",border:"2px solid #D4AF37"}}>↺</button><button onClick={()=>{setShowSideloadOpen(true);setStorePage(null);setSearchTab("");}} style={{flex:1,height:"60px",minWidth:0,background:"#D4AF37",color:"#000",borderRadius:"12px",padding:"6px 8px",fontWeight:900,fontSize:"16px",border:"none",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",lineHeight:1.1,cursor:"pointer"}}><span>$ideLoad➡️</span><span style={{fontSize:"10px",fontWeight:700,marginTop:"3px"}}>$end Files</span></button><button onPointerDown={()=>startRotateHold("store", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle,flex:"0 0 60px",background:"#D4AF37",color:"black",border:"none"}}>↻</button></div>
+<div style={{display:"flex",alignItems:"center",gap:"8px",marginTop:"12px"}}><button onPointerDown={()=>startRotateHold("store", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onPointerCancel={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle,flex:"0 0 60px",background:"#222",color:"white",border:"2px solid #D4AF37"}}>↺</button><button onClick={()=>{const k=storeOrder[0];const target:any={buyers:["market","market"],sellers:["users","users"],shop:["shop","shop"],statement:["statement","statement"],forsale:["forsale","forsale"],worthhub:["worthhub","worthhub"],jobs:["jobs","jobs"],skills:["skills","skills"]};const v=target[k]||target.worthhub;setSearchTab(v[0]);setStorePage(v[1]);}} style={{flex:1,minWidth:0,background:"#D4AF37",color:"black",border:"none",borderRadius:"12px",padding:"12px 8px",fontWeight:"900",fontSize:"15px"}}>OPEN {String(storeOrder[0]||"worthhub").toUpperCase()}</button><button onPointerDown={()=>startRotateHold("store", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onPointerCancel={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle,flex:"0 0 60px",background:"#D4AF37",color:"black",border:"none"}}>↻</button></div>
 </>)}
 {searchTab==="shop" && (<>
 <input placeholder="🔍 Search items by name..." value={marketSearch} onChange={e=>setMarketSearch(e.target.value)} style={{width:"100%", background:"#111", border:"1px solid #D4AF37", color:"white", padding:"12px", borderRadius:"12px", marginTop:"12px", marginBottom:"12px"}}/>
@@ -6494,380 +7031,18 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 <div style={{padding:"15px", paddingBottom:"90px", overflowX:"clip", width:"100%", maxWidth:"100%", boxSizing:"border-box"}}>
 {circleTab==="hub" && (
 <div>
-<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>⭕ Circle</h2><div style={{color:"#888", fontSize:"12px"}}>8 Pages</div></div>
+<div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"12px"}}><h2 style={{color:"#D4AF37", margin:0, fontWeight:"900"}}>⭕ Circle</h2></div>
 
 <div key={spinKey} style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px", marginTop:"12px", marginBottom:"16px", ...smoothGridStyle}}>
 {circleOrder.map((k:string)=> k==="family" ? <button key="family" onClick={()=>setCircleTab("family")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>❤️<br/>FAMILY<br/><span style={{fontSize:"11px"}}>({circleFamilyAccepted.length})</span></button> : k==="friends" ? <button key="friends" onClick={()=>setCircleTab("friends")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>FRIEND$<br/><span style={{fontSize:"11px"}}>({circleFriendsAccepted.length})</span></button> : k==="leaders" ? <button key="leaders" onClick={()=>setCircleTab("leaders")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADER$<br/><span style={{fontSize:"11px"}}>({myLeaderFollowProfiles.length})</span></button> : k==="leading" ? <button key="leading" onClick={()=>setCircleTab("leading")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>👑<br/>LEADING<br/><span style={{fontSize:"11px"}}>({myLeadingProfiles.length})</span></button> : k==="myquads" ? <button key="myquads" onClick={()=>{setCircleTab("myquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>MY $QUAT$<br/><span style={{fontSize:"11px"}}>({myQuads.length}/10)</span></button> : k==="joinedquads" ? <button key="joinedquads" onClick={()=>{setCircleTab("joinedquads"); loadQuads();}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💬<br/>JOINED $QUAT$<br/><span style={{fontSize:"11px"}}>({joinedQuads.length})</span></button> : k==="supporters" ? <button key="supporters" onClick={()=>setCircleTab("supporters")} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>💚<br/>$UPPORTER$<br/><span style={{fontSize:"11px"}}>({mySupporterProfiles.length})</span></button> : <button key="page" onClick={()=>{loadMyPage(); setCircleTab("page");}} style={{background:"#111", color:"white", border:"1px solid #D4AF37", borderRadius:"16px", padding:"28px 10px", fontWeight:"900", fontSize:"16px", minHeight:"110px", ...smoothGridStyle}}>📄<br/>PAGE<br/><span style={{fontSize:"11px"}}>({pagePosts.filter((p:any)=>p.status==="approved").length})</span></button>)}
 </div>
 <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginBottom:"12px"}}>
   <button onPointerDown={()=>startRotateHold("circle", -1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#222", color:"white", border:"2px solid #D4AF37"}}>↺</button>
-  <button onClick={()=>setCircleTab("games")} style={{flex:1, background:"#D4AF37", color:"black", border:"none", borderRadius:"12px", padding:"12px 8px", fontWeight:"900", fontSize:"16px"}}>🎲 GAME$ 🎲<div style={{fontSize:"10px", fontWeight:"700"}}>Online or Offline</div></button>
+  <button onClick={()=>{const k=circleOrder[0];if(k==="family")setCircleTab("family");else if(k==="friends")setCircleTab("friends");else if(k==="leaders")setCircleTab("leaders");else if(k==="leading")setCircleTab("leading");else if(k==="myquads"){setCircleTab("myquads");loadQuads();}else if(k==="joinedquads"){setCircleTab("joinedquads");loadQuads();}else if(k==="supporters")setCircleTab("supporters");else{loadMyPage();setCircleTab("page");}}} style={{flex:1, background:"#D4AF37", color:"black", border:"none", borderRadius:"12px", padding:"12px 8px", fontWeight:"900", fontSize:"16px"}}>OPEN {String(circleOrder[0]||"family").toUpperCase()}</button>
   <button onPointerDown={()=>startRotateHold("circle", 1)} onPointerUp={stopRotateHold} onPointerLeave={stopRotateHold} onContextMenu={(e:any)=>e.preventDefault()} style={{...rotateBtnStyle, background:"#D4AF37", color:"black", border:"none"}}>↻</button>
 </div>
 </div>
 )}
-{circleTab==="games" && (<div>
-  {!(activeGame?.status==="playing"||activeGame?.status==="finished") && (<div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"14px"}}>
-    <button onClick={()=>setCircleTab("hub")} style={{background:"#222",color:"white",padding:"8px 12px",borderRadius:"8px",border:"1px solid #333",fontWeight:"900"}}>← Circle</button>
-    <div style={{fontWeight:"900",fontSize:"21px",color:"#D4AF37"}}>🎲 GAME$</div>
-    {(!activeGame||activeGame.status!=="playing")&&<div style={{display:"flex",gap:5,marginLeft:"auto",alignItems:"center",flexWrap:"wrap",justifyContent:"flex-end"}}>
-      <button onClick={()=>setGameMode("online")} style={{background:gameMode==="online"?"#00aa55":"#222",color:"white",padding:"6px 10px",borderRadius:20,border:"1px solid #00ff88",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>ONLINE</button>
-      <button onClick={()=>{setGameMode("offline");if(!isBluetoothEnabled)handleBluetoothToggle();}} style={{background:gameMode==="offline"?"#0a84ff":"#222",color:"white",padding:"6px 10px",borderRadius:20,border:"1px solid #0a84ff",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>WIRELE$$</button>
-      {!["poker","dominoes"].includes(gameTab)&&<button onClick={()=>{setGameMode("local");setGameBet("0");}} style={{background:gameMode==="local"?"#D4AF37":"#222",color:gameMode==="local"?"#000":"white",padding:"6px 10px",borderRadius:20,border:"1px solid #D4AF37",fontWeight:900,fontSize:11,whiteSpace:"nowrap"}}>OFFLINE</button>}
-    </div>}
-    {activeGame?.status==="playing" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#00ff88",fontWeight:"900"}}>LIVE</span> : activeGame?.status==="finished" ? <span style={{marginLeft:"auto",fontSize:"10px",color:"#D4AF37",fontWeight:"900"}}>FINISHED</span> : null}
-    {activeGame?.status==="playing"&&activeGame.game_mode!=="local"&&activeGame.type==="ludo"&&activeGame.host_handle===myHandle&&(activeGame.players||[]).length<4&&<button onClick={()=>{const h=prompt("Type @handle to add to this Ludo game");if(h)void inviteLudoPlayer(h);}} style={{background:"#17351f",color:"#00ff88",border:"1px solid #00aa55",borderRadius:7,padding:"5px 8px",fontSize:10,fontWeight:900}}>+ ADD</button>}
-  </div>)}
-  {(activeGame?.status==="playing"||activeGame?.status==="finished") ? (<div style={{width:"100%",maxWidth:"430px",height:"calc(100dvh - 155px)",minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column"}}>
-    <div style={{display:"flex",gap:4,overflowX:"auto",padding:"3px 2px",flex:"0 0 auto"}}>{(activeGame.players||[]).map((h:string)=><span key={`winner-strip-${h}`} style={{whiteSpace:"nowrap",fontSize:9,fontWeight:900,padding:"4px 7px",borderRadius:12,border:activeGame.winner_handle===h?"1px solid #FFD700":"1px solid #555",color:activeGame.winner_handle===h?"#FFD700":"#ddd",background:activeGame.winner_handle===h?"#332600":"#151515"}}>{displayGamePlayer(h)}{activeGame.winner_handle===h?" 💲 WINNER 💲":""}</span>)}</div>
-    {true && (
-      <div style={{width:"100%",height:34,flex:"0 0 34px",display:"flex",alignItems:"center",gap:4,padding:"3px 5px",marginBottom:3,boxSizing:"border-box",background:"#111",border:"1px solid #D4AF37",borderRadius:7,overflow:"hidden"}}>
-        <b style={{flex:"0 1 auto",minWidth:0,fontSize:10,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:"#D4AF37"}}>{String(activeGame.type||"GAME").toUpperCase()}</b>
-        {!isLocalGame&&<b style={{flex:"0 0 auto",fontSize:9,whiteSpace:"nowrap",color:"#D4AF37",background:"#241d08",border:"1px solid #8a7024",borderRadius:5,padding:"4px 5px"}}>{activeGame.status==="finished"?"POT LOCKED":"POT"} ${Number(gameResult?.pot||activeGame.pot||gamePot).toFixed(2)}</b>}
-        <span title={`Turn: ${isLocalGame?displayGamePlayer(gameTurn):(gameTurn||"—")}`} style={{minWidth:0,flex:"1 1 auto",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontSize:9,fontWeight:900,color:gameTurn===actingHandle?"#00ff88":"#bbb"}}>{isLocalGame?"Turn: "+displayGamePlayer(gameTurn):"Turn: "+(gameTurn||"—")}{gameTurn===actingHandle?" ✓":""} • {activeGame.type==="poker"?(gameBoard?.phase||"Draw"):activeGame.type==="dominoes"?(gameBoard?.firstMove?"Double Six":"Play"):activeGame.type==="morris"?(gameBoard?.phase||"Place / Slide"):activeGame.type==="ludo"?(gameDice!==null?"Move":"Roll") : "Play"}</span>
-        <span style={{flex:"0 0 auto",display:"flex",alignItems:"center",gap:2,fontSize:8,fontWeight:900,color:"#fff",whiteSpace:"nowrap"}}><span style={{color:activeGame.game_mode==="online"?"#00ff66":"#ff5555",fontSize:12,lineHeight:1}}>●</span>{activeGame.game_mode==="online"?"ONLINE":activeGame.game_mode==="local"?"OFFLINE":"WIRELE$$"}</span>
-        <button onClick={()=>quitGame()} disabled={!activeGame} style={{flex:"0 0 auto",background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:6,padding:"4px 6px",fontWeight:900,fontSize:10,whiteSpace:"nowrap"}}>Quit ✕</button>
-      </div>
-    )}
-    <style>{`@keyframes ludoDiceRoll{from{transform:translate(-50%,-50%) rotate(-12deg) scale(.9)}to{transform:translate(-50%,-50%) rotate(12deg) scale(1.08)}} @keyframes ludoBottomDiceRoll{from{transform:rotate(-12deg) scale(.9)}to{transform:rotate(12deg) scale(1.08)}} @keyframes ludoLegalPulse{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}} @keyframes ludoChipBounce{0%,100%{transform:scale(1.15) translateY(0)}50%{transform:scale(1.15) translateY(-5px)}}`}</style>
-    <div style={{width:"100%",maxWidth:"430px",flex:1,minHeight:0,margin:"0 auto",padding:0,boxSizing:"border-box",overflowX:"hidden",overflowY:"hidden",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:["poker","dominoes","checkers","chess","morris","ludo"].includes(activeGame.type)?"transparent":"radial-gradient(ellipse at center,#26372f 0%,#101a16 68%,#080b0a 100%)",border:0,borderRadius:0}}>
-    {activeGame.type==="ludo" ? (()=>{
-      const colors=["red","green","yellow","blue"];
-      const ludoPlayers=activeGame.players||[];
-      const activeColors=ludoPlayers.map((h:string,i:number)=>ludoPlayers.length===2?getLudoPlayerColor(i,2):(activeGame.player_colors?.[h]||getLudoPlayerColor(i,ludoPlayers.length))).filter((c:string)=>colors.includes(c));
-      const lanes:any={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],blue:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]]};
-      const homes:any={red:[[2,2],[2,4],[4,2],[4,4]],green:[[2,10],[2,12],[4,10],[4,12]],yellow:[[10,10],[10,12],[12,10],[12,12]],blue:[[10,2],[10,4],[12,2],[12,4]]};
-      const palette:any={
-        red:{bg:"radial-gradient(circle at 28% 22%,#FF6B6B 0%,#FF0000 58%,#8B0000 100%)",fg:"#fff",dollar:"#FFD700"},
-        green:{bg:"radial-gradient(circle at 28% 22%,#7CFC00 0%,#00AA00 58%,#006400 100%)",fg:"#fff",dollar:"#FFD700"},
-        yellow:{bg:"radial-gradient(circle at 28% 22%,#FFFF99 0%,#FFD700 58%,#B8860B 100%)",fg:"#111",dollar:"#111"},
-        blue:{bg:"radial-gradient(circle at 28% 22%,#87CEEB 0%,#0066FF 58%,#00008B 100%)",fg:"#fff",dollar:"#FFD700"},
-        gold:{bg:"radial-gradient(circle at 28% 22%,#FFF8DC 0%,#FFD700 58%,#8B6914 100%)",fg:"#111",dollar:"#111"},
-        silver:{bg:"radial-gradient(circle at 28% 22%,#FFFFFF 0%,#C0C0C0 58%,#707070 100%)",fg:"#111",dollar:"#111"}
-      };
-      const piecesByCell:any={};
-      Object.entries(gameBoard?.pieces||{}).filter(([col]:any)=>activeColors.includes(String(col))).forEach(([col,arr]:any)=>{
-        const ci=colors.indexOf(String(col));
-        (arr as number[]).forEach((pos:number,n:number)=>{
-          let cell:any=null;
-          if(pos===-1)cell=homes[col]?.[n];
-          else if(pos>=0&&pos<52)cell=GAME_TRACK[(pos+Math.max(0,ci)*13)%52];
-          else if(pos>=52&&pos<=56)cell=lanes[col]?.[pos-52];
-          else if(pos===57)cell=[7,7];
-          if(!cell)return;
-          const key=`${cell[0]}-${cell[1]}`;
-          (piecesByCell[key] ||= []).push({col:String(col),n,pos});
-        });
-      });
-      const myColor=ludoPlayers.length===2?getLudoPlayerColor(Math.max(0,ludoPlayers.indexOf(actingHandle)),2):(activeGame.player_colors?.[actingHandle]||getLudoPlayerColor(Math.max(0,ludoPlayers.indexOf(actingHandle)),ludoPlayers.length)||"red");
-       const localDiceDock=isLocalGame?myColor:"yellow";
-      const selectedPos=(gameBoard?.pieces?.[myColor]||[])[(gameSelectedPiece||1)-1];
-      let legalCell:any=null;
-      if(gameTurn===actingHandle&&gameDice&&gameSelectedPiece&&selectedPos!==undefined&&selectedPos>=-1){
-        const target=selectedPos===-1?0:selectedPos+gameDice;
-        if(target<=57){if(target<52)legalCell=GAME_TRACK[(target+Math.max(0,colors.indexOf(myColor))*13)%52];else if(target<=56)legalCell=lanes[myColor]?.[target-52];else legalCell=[7,7];}
-      }
-      const starCells=new Set(["2-6","6-1","6-2","8-1","1-8","6-13","13-6","8-13","13-8"]);
-      const inactiveQuadrant="#D9DDE1";
-      const activeColor=(color:string)=>true;
-      const getLudoCellColor=(r:number,c:number)=>{
-        if(r<=5&&c<=5)return r>=1&&r<=4&&c>=1&&c<=4?(activeColor("red")?"#FFFFFF":inactiveQuadrant):(activeColor("red")?"#FF4444":inactiveQuadrant);
-        if(r<=5&&c>=9)return r>=1&&r<=4&&c>=10&&c<=13?(activeColor("green")?"#FFFFFF":inactiveQuadrant):(activeColor("green")?"#00CC66":inactiveQuadrant);
-        if(r>=9&&c<=5)return r>=10&&r<=13&&c>=1&&c<=4?(activeColor("blue")?"#FFFFFF":inactiveQuadrant):(activeColor("blue")?"#3399FF":inactiveQuadrant);
-        if(r>=9&&c>=9)return r>=10&&r<=13&&c>=10&&c<=13?(activeColor("yellow")?"#FFFFFF":inactiveQuadrant):(activeColor("yellow")?"#FFD700":inactiveQuadrant);
-        if(r===7&&c>=1&&c<=5)return activeColor("red")?"#FF4444":inactiveQuadrant;
-        if(c===7&&r>=1&&r<=5)return activeColor("green")?"#00CC66":inactiveQuadrant;
-        if(c===7&&r>=9&&r<=13)return activeColor("blue")?"#3399FF":inactiveQuadrant;
-        if(r===7&&c>=9&&c<=13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
-        if(r===6&&c===1)return activeColor("red")?"#FF4444":inactiveQuadrant;
-        if(r===1&&c===8)return activeColor("green")?"#00CC66":inactiveQuadrant;
-        if(r===8&&c===13)return activeColor("yellow")?"#FFD700":inactiveQuadrant;
-        if(r===13&&c===6)return activeColor("blue")?"#3399FF":inactiveQuadrant;
-        return "#FFFFFF";
-      };
-      const renderToken=(token:any)=>{
-        const skin=palette[token.col]||palette.red;
-        const selected=gameSelectedPiece===token.n+1&&gameTurn===actingHandle&&myColor===token.col;
-        const placement=ludoPlacements(gameBoard).find((p:any)=>p.color===token.col);
-        return <button key={`${token.col}-${token.n}`} disabled={gameTurn!==actingHandle||myColor!==token.col||diceAnim==="rolling"||gameDiceRolling||ludoIsFinished(actingHandle,gameBoard)} onClick={()=>onLudoChipTap(token.col,token.n)} style={{width:"92%",height:"92%",minWidth:0,minHeight:0,borderRadius:"50%",border:"2px solid #fff",boxShadow:selected?"0 0 0 3px #FFD700,0 0 14px #FFD700,0 2px 4px #0008":"0 2px 4px rgba(0,0,0,.5)",background:skin.bg,color:skin.fg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:0,fontWeight:900,lineHeight:1,cursor:gameTurn===actingHandle&&myColor===token.col&&!ludoIsFinished(actingHandle,gameBoard)?"pointer":"default",transform:selected?"scale(1.15)":"scale(1)",animation:selected?"ludoChipBounce .45s ease-in-out infinite":undefined,zIndex:selected?5:2,position:"relative"}}><span style={{fontSize:"clamp(10px,3.1vw,18px)",lineHeight:1}}>{token.n+1}</span><span style={{fontSize:"clamp(7px,1.8vw,11px)",lineHeight:1,color:skin.dollar}}>$</span>{placement&&<span style={{position:"absolute",top:-7,right:-8,background:"#111",color:"#FFD700",border:"1px solid #FFD700",borderRadius:8,padding:"2px 4px",fontSize:8,fontWeight:1000,whiteSpace:"nowrap"}}>{["","1ST","2ND","3RD","4TH"][Number(placement.place)]||placement.place}</span>}</button>;
-      };
-      return <div style={{width:"min(96vw,calc(100dvh - 190px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"1 1 auto",minHeight:0,maxHeight:"100%",margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(15,minmax(0,1fr))",gridTemplateRows:"repeat(15,minmax(0,1fr))",border:"3px solid #000",borderRadius:"12px",overflow:"hidden",background:"#fff",boxSizing:"border-box",position:"relative"}}>
-        {Array.from({length:225},(_,idx)=>{
-          const r=Math.floor(idx/15),c=idx%15,key=`${r}-${c}`;
-          if(r>=6&&r<=8&&c>=6&&c<=8)return null;
-          const tokens=piecesByCell[key]||[];
-          const star=starCells.has(key);
-          return <div key={key} style={{gridRow:r+1,gridColumn:c+1,position:"relative",display:"flex",alignItems:"center",justifyContent:"center",background:getLudoCellColor(r,c),borderRight:c===14?0:"1px solid #000",borderBottom:r===14?0:"1px solid #000",boxSizing:"border-box",minWidth:0,minHeight:0}}>
-            {star&&<span style={{position:"absolute",fontSize:"14px",color:"#888",lineHeight:1,zIndex:1,pointerEvents:"none"}}>★</span>}
-            {legalCell&&legalCell[0]===r&&legalCell[1]===c&&<span style={{position:"absolute",width:"22%",height:"22%",borderRadius:"50%",background:"#FFD700",boxShadow:"0 0 8px #FFD700",animation:"ludoLegalPulse 1s infinite",zIndex:4,pointerEvents:"none"}}/>}
-            {tokens.length===1&&renderToken(tokens[0])}
-            {tokens.length>1&&<div style={{width:"100%",height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:"1%"}}>{tokens.map((token:any)=> <div key={`${token.col}-${token.n}`} style={{width:"48%",height:"92%",display:"flex",alignItems:"center",justifyContent:"center"}}>{renderToken(token)}</div>)}</div>}
-          </div>;
-        })}
-        <div style={{gridColumn:"7 / 10",gridRow:"7 / 10",position:"relative",overflow:"hidden",border:"1px solid #000",background:"#fff",boxSizing:"border-box"}}>
-          <div style={{position:"absolute",inset:0,background:activeColor("green")?"#00CC66":inactiveQuadrant,clipPath:"polygon(0 0,100% 0,50% 50%)"}}/>
-          <div style={{position:"absolute",inset:0,background:activeColor("yellow")?"#FFD700":inactiveQuadrant,clipPath:"polygon(100% 0,100% 100%,50% 50%)"}}/>
-          <div style={{position:"absolute",inset:0,background:activeColor("blue")?"#3399FF":inactiveQuadrant,clipPath:"polygon(0 100%,100% 100%,50% 50%)"}}/>
-          <div style={{position:"absolute",inset:0,background:activeColor("red")?"#FF4444":inactiveQuadrant,clipPath:"polygon(0 0,0 100%,50% 50%)"}}/>
-          {(piecesByCell["7-7"]||[]).length>0&&<div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"2%",zIndex:5,pointerEvents:"none"}}>{(piecesByCell["7-7"]||[]).map((token:any)=><div key={`${token.col}-${token.n}`} style={{width:"44%",height:"44%",display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"auto"}}>{renderToken(token)}</div>)}</div>}
-        </div>
-        <div aria-label={`Board dice showing ${syncedDice??"🎲"}`} style={{position:"absolute",left:diceAnim==="docked"&&isLocalGame&&(localDiceDock==="red"||localDiceDock==="blue")?6:diceAnim==="docked"&&!isLocalGame?undefined:"50%",top:diceAnim==="docked"&&isLocalGame&&(localDiceDock==="red"||localDiceDock==="green")?6:diceAnim==="docked"&&!isLocalGame?undefined:"50%",right:diceAnim==="docked"&&(!isLocalGame||localDiceDock==="yellow"||localDiceDock==="green")?6:undefined,bottom:diceAnim==="docked"&&(!isLocalGame||localDiceDock==="yellow"||localDiceDock==="blue")?6:undefined,transform:diceAnim==="docked"?"none":"translate(-50%,-50%)",transition:"left .45s ease, right .45s ease, top .45s ease, bottom .45s ease",zIndex:30,width:diceAnim==="docked"?76:92,height:diceAnim==="docked"?76:92,background:"#fff",border:"3px solid #000",borderRadius:diceAnim==="docked"?6:12,fontSize:diceAnim==="docked"?42:48,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 4px 12px rgba(0,0,0,.6)",animation:diceAnim==="rolling"?"ludoDiceRoll .12s infinite alternate":"none",pointerEvents:"none"}}>{syncedDice!==null&&ludoDicePips(syncedDice,16)}<span style={{position:"absolute",inset:0,display:"grid",placeItems:"center",fontSize:42,fontWeight:1000,color:"#111",textShadow:"0 1px 2px #fff",background:"#ffffff55"}}>{syncedDice??"🎲"}</span>{diceAnim==="showing"&&syncedDice!==null&&<span style={{position:"absolute",top:"calc(100% + 8px)",whiteSpace:"nowrap",fontSize:12,color:"#fff",fontWeight:900,textShadow:"0 1px 3px #000"}}>{diceRoller} rolled {syncedDice}</span>}</div>
-      </div>;
-    })() : (activeGame.type==="checkers"||activeGame.type==="chess") ? (<div style={{width:"min(96vw,calc(100dvh - 190px))",maxWidth:"100%",height:"100%",margin:"0 auto",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",minHeight:0,flex:"1 1 auto"}}>
-       <div style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:0}}>
-         <div style={{width:"100%",maxWidth:"100%",flex:"0 1 auto",minWidth:0,height:"auto",maxHeight:"100%",aspectRatio:"1 / 1",position:"relative",overflow:"hidden",border:"3px solid #D4AF37",borderRadius:10,boxShadow:"0 4px 14px #000a",boxSizing:"border-box",backgroundColor:"#F0D9B5",backgroundImage:activeGame.type==="chess"?"url('/chess-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)":"url('/checkers-board.png'),repeating-conic-gradient(#8B4513 0% 25%,#F0D9B5 0% 50%)",backgroundSize:"100% 100%,25% 25%",backgroundPosition:"center,top left",backgroundRepeat:"no-repeat,repeat"}}>
-           {Array.from({length:64},(_,idx)=>{
-             // The board state always remains in canonical coordinates. Only this
-             // player's view is rotated, and taps are mapped back before game logic.
-             const r=Math.floor(idx/8),c=idx%8;
-             const isFlipped=activeGame?.players?.[1]===myHandle;
-             const displayR=isFlipped?7-r:r,displayC=isFlipped?7-c:c;
-             const piece=gameBoard?.squares?.[displayR]?.[displayC]||"";
-             const selected=gameBoard?.selected?.[0]===displayR&&gameBoard?.selected?.[1]===displayC;
-             const legal=(gameBoard?.legal||[]).some((m:any)=>m[0]===displayR&&m[1]===displayC);
-             const checked=activeGame.type==="chess"&&piece.toLowerCase()==="k"&&(()=>{try{return chessInCheck(gameBoard.squares,piece===piece.toUpperCase()?"w":"b");}catch{return false;}})();
-             const last=activeGame.last_move||gameBoard?.last_move,lastCell=last&&((last.from?.[0]===displayR&&last.from?.[1]===displayC)||(last.to?.[0]===displayR&&last.to?.[1]===displayC));
-             const realR=displayR,realC=displayC;
-             const gold=activeGame.type==="chess"?piece===piece.toUpperCase():piece&&piece.toLowerCase()==="r";
-             const isKing=piece&&piece===piece.toUpperCase()&&activeGame.type==="checkers";
-             const handleSquareTap=()=>activeGame.type==="chess"?chessTapSquare(realR,realC):checkersTapSquare(realR,realC);
-             return <React.Fragment key={idx}>
-               {lastCell&&<div style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",background:"rgba(255,215,0,.28)",pointerEvents:"none"}}/>}
-               {legal&&<div style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"4%",height:"4%",borderRadius:"50%",background:"#D4AF37",boxShadow:"0 0 8px #FFD700",transform:"translate(-50%,-50%)",zIndex:8,pointerEvents:"none"}}/>}
-               {piece&&<button onClick={handleSquareTap} style={{position:"absolute",left:`${(c+.5)*12.5}%`,top:`${(r+.5)*12.5}%`,width:"12%",height:"12%",transform:`translate(-50%,-50%)${selected?" translateY(-4px) scale(1.1)":""}`,zIndex:checked?14:10,border:0,padding:0,background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",filter:selected?"drop-shadow(0 0 7px #FFD700)":checked?"drop-shadow(0 0 9px #f00)":"drop-shadow(0 2px 2px #000b)"}}>
-                 {activeGame.type==="chess"?renderChessMetalPiece(piece,selected,checked):renderGameCoin(gold?"gold":"silver","100%",!!isKing,selected)}
-               </button>}
-               {!piece&&<button aria-label={`Square ${r+1}-${c+1}`} onClick={handleSquareTap} style={{position:"absolute",left:`${c*12.5}%`,top:`${r*12.5}%`,width:"12.5%",height:"12.5%",border:0,padding:0,background:"transparent",zIndex:5,cursor:"pointer"}}/>}
-             </React.Fragment>;
-           })}
-         </div>
-       </div>
-     </div>) : activeGame.type==="morris" ? (()=> {
-       const players=activeGame.players||[];
-       const p0=players[0]||myHandle,p1=players[1]||"Opponent";
-       const localViewHandle=isLocalGame?actingHandle:myHandle; const opponentHandle=localViewHandle===p0?p1:p0;
-       const myProfile=profiles.find((p:any)=>p.handle===localViewHandle);
-       const opponentProfile=profiles.find((p:any)=>p.handle===opponentHandle);
-       const myAvatar=myProfile?.avatar_url||myProfile?.avatar||avatarPreview||"/avatar.png";
-       const opponentAvatar=opponentProfile?.avatar_url||opponentProfile?.avatar||"/avatar.png";
-       const markerPos=Number(gameBoard?.markerPos??3);
-       const visualMarkerPos=localViewHandle===p0?markerPos:6-markerPos;
-       const points=[{x:12,y:12},{x:50,y:12},{x:88,y:12},{x:12,y:50},{x:50,y:50},{x:88,y:50},{x:12,y:88},{x:50,y:88},{x:88,y:88}];
-       const edges=[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[3,6],[1,4],[4,7],[2,5],[5,8],[0,4],[4,8],[2,4],[4,6]];
-       const selected=Number.isInteger(gameBoard?.selected)?Number(gameBoard.selected):-1;
-       const round=Number(gameBoard?.roundNumber||1);
-       const endpoint=visualMarkerPos===1||visualMarkerPos===5;
-       return <div style={{width:"100%",flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"space-evenly",gap:3,overflow:"hidden",padding:"0 3px",boxSizing:"border-box"}}>
-         <style>{`@keyframes morrisCoinShine{0%{transform:translateX(-160%) rotate(20deg);opacity:0}35%{opacity:.95}100%{transform:translateX(160%) rotate(20deg);opacity:0}} @keyframes morrisFinalGlow{0%,100%{filter:drop-shadow(0 0 7px #FFD700);transform:scale(1)}50%{filter:drop-shadow(0 0 18px #FFF176) drop-shadow(0 0 11px #FFD700);transform:scale(1.13)}}`}</style>
-         {/* Five-circle tug track. Marker state is shared host-relative; the track is oriented to the local player. */}
-         <div style={{width:"100%",height:"clamp(58px,10vh,78px)",position:"relative",flex:"0 0 auto",boxSizing:"border-box",padding:"0 2px"}}>
-           <div style={{position:"absolute",left:"6%",right:"6%",top:23,height:5,borderRadius:9,background:"linear-gradient(90deg,#8B6914,#FFD700,#8B6914)",boxShadow:"0 1px 4px #000"}}/>
-           <div style={{position:"absolute",inset:"0 0 auto",display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
-             {[0,1,2,3,4].map((n)=>{
-               const endpointCircle=n===0||n===4;
-               const image=n===0?myAvatar:n===4?opponentAvatar:"";
-               const handle=n===0?(isLocalGame?"Player 1":myHandle):n===4?(isLocalGame?"Player 2":opponentHandle):"";
-               return <div key={n} style={{width:"12%",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",gap:4,position:"relative"}}>
-                 <div style={{width:44,height:44,borderRadius:"50%",boxSizing:"border-box",border:"3px solid #D4AF37",background:endpointCircle?"#17251a":"radial-gradient(circle at 30% 25%,#555,#111)",display:"grid",placeItems:"center",overflow:"hidden",boxShadow:"0 2px 5px #000b"}}>
-                   {endpointCircle?<img src={image} alt={handle} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:<span style={{width:20,height:20,borderRadius:"50%",border:"2px solid #aaa",opacity:.55}}/>}
-                 </div>
-                 {endpointCircle&&<span style={{fontSize:8,fontWeight:900,color:"#fff",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{handle}</span>}
-               </div>;
-             })}
-           </div>
-           <div style={{position:"absolute",top:-2,left:`${6+(visualMarkerPos-1)*22}%`,width:56,height:56,marginLeft:-28,borderRadius:"50%",zIndex:6,transition:"left .5s cubic-bezier(.22,.8,.25,1)",background:"radial-gradient(circle at 28% 20%,#FFFDE7 0%,#FFD700 34%,#D4AF37 68%,#8B6914 100%)",border:"2px solid #FFF1A8",boxShadow:"0 2px 7px #000c,inset 0 2px 5px #fff",display:"grid",placeItems:"center"}}>
-             <span style={{fontSize:39,lineHeight:1,fontWeight:1000,color:"#FFD700",WebkitTextStroke:"1px #251700",background:"linear-gradient(180deg,#FFF176 0%,#FFD700 42%,#D4AF37 78%,#FFF176 100%)",backgroundClip:"text",WebkitBackgroundClip:"text",textShadow:"1px 2px 1px #111,0 0 7px #fff9",position:"relative",animation:endpoint?"morrisFinalGlow .65s ease-in-out infinite":"none"}}>$</span>
-             <span style={{position:"absolute",top:7,left:10,width:20,height:8,borderRadius:"50%",background:"#fff",filter:"blur(3px)",opacity:.9}}/>
-             <span style={{position:"absolute",inset:0,borderRadius:"50%",overflow:"hidden",pointerEvents:"none"}}><i key={markerPos} style={{display:"block",width:"35%",height:"150%",background:"linear-gradient(90deg,transparent,#fff9,transparent)",transform:"rotate(20deg)",animation:"morrisCoinShine 1.1s ease-out"}}/></span>
-           </div>
-         </div>
-         {/* Morris board fills the remaining screen space. */}
-         <div style={{width:"min(96vw,430px,calc(100dvh - 205px))",maxWidth:"100%",aspectRatio:"1 / 1",flex:"1 1 auto",minHeight:0,maxHeight:"calc(100dvh - 205px)",position:"relative",border:"7px solid #6a3c18",borderRadius:8,boxSizing:"border-box",background:"linear-gradient(145deg,#245d36,#103c25 58%,#0b2b1c)",boxShadow:"inset 0 0 0 2px #d6ae57,0 5px 13px #000b"}}>
-           <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}>
-             {edges.map(([a,b],i)=><line key={i} x1={points[a].x} y1={points[a].y} x2={points[b].x} y2={points[b].y} stroke="#D4AF37" strokeWidth="2.2" strokeLinecap="round"/>)}
-           </svg>
-           {points.map((pt,i)=>{
-             const owner=gameBoard?.squares?.[i]||null;
-             const own=owner===(isLocalGame?actingHandle:myHandle);
-             const selectedHere=selected===i;
-             const enabled=gameTurn===actingHandle&&activeGame.status==="playing";
-             return <button key={i} aria-label={`Morris point ${i+1}${owner?` occupied by ${owner}`:" empty"}`} disabled={!enabled} onClick={()=>morrisTapPoint(i)} style={{position:"absolute",left:`${pt.x}%`,top:`${pt.y}%`,width:"15%",height:"15%",transform:"translate(-50%,-50%)",border:0,padding:0,background:"transparent",display:"grid",placeItems:"center",zIndex:3,cursor:enabled?"pointer":"default"}}>
-               {owner?<div style={{width:"78%",height:"78%",borderRadius:"50%",background:own?"radial-gradient(circle at 28% 22%,#FFF8DC,#FFD700 42%,#8B6914 100%)":"radial-gradient(circle at 28% 22%,#fff,#c0c0c0 48%,#606060)",border:`3px solid ${selectedHere?"#FFF176":own?"#8B6914":"#444"}`,boxShadow:selectedHere?"0 0 0 4px #FFD700,0 0 15px #FFD700":"0 3px 5px #000b,inset 0 2px 4px #fff9",display:"grid",placeItems:"center",color:own?"#3b2900":"#222",fontSize:"clamp(16px,5vw,30px)",fontWeight:1000,textShadow:"0 1px 1px #fff8"}}>{own?"₿":"$"}</div>:<span style={{width:"27%",height:"27%",borderRadius:"50%",background:"#d6b45b",boxShadow:"0 0 0 2px #35230c,0 1px 3px #000"}}/>}
-             </button>;
-           })}
-         </div>
-         <div style={{fontSize:10,lineHeight:1.1,color:"#fff2c2",fontWeight:900,textAlign:"center",flex:"0 0 auto"}}>Round {round} - Win 2 in a row to take it all</div>
-       </div>;
-     })() : null}
-    </div>
-    {activeGame.type==="poker" && <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"100%",minHeight:0,maxHeight:"100%",flex:"1 1 auto",margin:"0 auto",padding:"6px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,borderRadius:12,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",color:"white",overflow:"hidden"}}>
-      <div style={{display:"grid",gridTemplateColumns:(activeGame.players||[]).length===4?"repeat(2,minmax(0,1fr))":`repeat(${Math.max(2,(activeGame.players||[]).length)},minmax(0,1fr))`,gap:4,flex:"0 0 auto",minWidth:0}}>
-        {(activeGame.players||[]).map((h:string,i:number)=><div key={h} style={{minWidth:0,background:"#145323",border:gameTurn===h?"2px solid #FFD700":"1px solid #71ae79",borderRadius:5,padding:"4px 5px"}}>
-          <div style={{fontSize:10,fontWeight:900,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{i+1}. {h}{h===myHandle?" (YOU)":""}</div>
-          <div style={{fontSize:9,color:"#e2f3e5",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{(gameBoard?.hands?.[h]||[]).length} cards • {gameBoard?.status?.[h]||"Draw"}</div>
-        </div>)}
-      </div>
-      <div style={{flex:"1 1 auto",minHeight:100,position:"relative",display:"grid",placeItems:"center",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflow:"hidden"}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:14,padding:8,width:"100%"}}>
-          <button onClick={pokerTakeDeck} disabled={gameTurn!==myHandle||pokerPending!==null} style={{background:"transparent",border:0,color:"white",display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:5,cursor:gameTurn===myHandle&&pokerPending===null?"pointer":"not-allowed",opacity:gameTurn===myHandle&&pokerPending===null?1:.55}}>
-            <div style={{position:"relative",width:58,height:72}}><div style={{position:"absolute",left:0,top:7,width:45,height:60,background:"#102b4d",border:"2px solid #d9e6ef",borderRadius:4,transform:"rotate(-7deg)"}}/><div style={{position:"absolute",left:5,top:3,width:45,height:60,background:"#173e68",border:"2px solid #fff",borderRadius:4,transform:"rotate(-3deg)"}}/><div style={{position:"absolute",left:10,top:0,width:45,height:60,background:"#1f4d7b",border:"2px solid #fff",borderRadius:4,display:"grid",placeItems:"center",fontSize:23,color:"#fff"}}>♠</div></div>
-            <b style={{fontSize:10,letterSpacing:.4}}>DRAW DECK</b><span style={{fontSize:10,color:"#d7f0dc"}}>{gameBoard?.deck?.length??0} cards</span>
-          </button>
-          <button onClick={pokerTakeFaceup} disabled={gameTurn!==myHandle||pokerPending!==null||(gameBoard?.discards||[]).length===0} style={{background:"transparent",border:0,color:"white",display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:5,cursor:gameTurn===myHandle&&pokerPending===null?"pointer":"not-allowed",opacity:gameTurn===myHandle&&pokerPending===null?1:.55}}>
-            <div style={{width:54,height:72,display:"grid",placeItems:"center"}}>{(gameBoard?.discards||[]).length>0?(()=>{const c=gameBoard.discards[gameBoard.discards.length-1];return <div style={{width:48,height:66,background:"#fff",border:"2px solid #222",borderRadius:5,color:c.s==="♥"||c.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:22,fontWeight:900}}>{pokerCardLabel(c.r)}<br/>{c.s}</div>;})():<div style={{width:48,height:66,border:"1px dashed #b9d9bf",borderRadius:5,display:"grid",placeItems:"center",fontSize:11,color:"#d7f0dc"}}>Empty</div>}</div>
-            <b style={{fontSize:9}}>FACE-UP • {(gameBoard?.discards||[]).length}</b>
-          </button>
-        </div>
-        {pokerPending!==null&&<div style={{position:"absolute",inset:0,background:"#061b0ddd",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:7,zIndex:2}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12}}><div style={{width:68,height:94,background:"#fff",border:"2px solid #D4AF37",borderRadius:7,color:pokerPending.s==="♥"||pokerPending.s==="♦"?"#c11":"#111",display:"grid",placeItems:"center",fontSize:30,fontWeight:900,boxShadow:"0 4px 12px #0009"}}>{pokerCardLabel(pokerPending.r)}<br/>{pokerPending.s}</div><button onClick={pokerLeave} style={{background:"#8B0000",color:"#fff",border:"2px solid #ff7777",borderRadius:9,padding:"13px 17px",fontSize:16,fontWeight:1000}}>LEAVE ↩</button></div>
-          <b style={{fontSize:11}}>Your card - hidden from opponents</b><span style={{fontSize:9,textAlign:"center",padding:"0 8px"}}>{pokerDrawArmed?"Now tap 1 of your 5 cards to swap, or tap PA$$ to put this card face-up":"Tap DRAW to arm this card, or LEAVE to return it to its pile"}</span>
-        </div>}
-      </div>
-      {pokerReplaceMode&&pokerPending!==null&&<div style={{flex:"0 0 auto",textAlign:"center",fontSize:10,fontWeight:900,color:"#fff2a8"}}>Now tap 1 of your 5 cards to swap, or tap PA$$ to put this card face-up</div>}
-      <div style={{flex:"0 0 auto",display:"flex",gap:4,justifyContent:"space-between",alignItems:"stretch"}}>
-        <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle||pokerPending===null||!pokerDrawArmed||!pokerReplaceMode} onClick={pokerPass} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null&&pokerDrawArmed&&pokerReplaceMode?1:.55}}>PA$$</button>
-        <button disabled={activeGame?.status!=="playing"} onClick={()=>setPokerFlipped(v=>!v)} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:"#D4AF37",color:"#111"}}>FLIP</button>
-        <button disabled={activeGame?.status!=="playing"||gameTurn!==myHandle||pokerPending===null} onClick={pokerDraw} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:10,fontWeight:900,borderRadius:5,border:"1px solid #ddd",background:gameTurn===myHandle&&pokerPending!==null?"#D4AF37":"#777",color:gameTurn===myHandle&&pokerPending!==null?"#111":"#ccc",opacity:gameTurn===myHandle&&pokerPending!==null?1:.55}}>DRAW</button>
-      </div>
-      <div style={{flex:"0 0 auto",display:"flex",justifyContent:"center",gap:4,flexWrap:"nowrap",width:"100%",alignItems:"flex-end",paddingBottom:0}}>
-        {(gameBoard?.hands?.[myHandle]||[]).map((card:any,i:number)=>{const canSwap=gameTurn===myHandle&&pokerReplaceMode&&pokerDrawArmed&&pokerPending!==null&&currentCardGameCheck.ok;return <button key={`${card.s}-${card.r}`} disabled={!canSwap} onClick={()=>pokerSwapCard(i)} style={{flex:"1 1 0",minWidth:0,maxWidth:78,height:"clamp(100px,17vh,126px)",border:"1px solid #ddd",borderRadius:6,background:pokerFlipped?"linear-gradient(145deg,#173e68,#102b4d)":"#fff",color:pokerFlipped?"#fff":card.s==="♥"||card.s==="♦"?"#c11":"#111",fontSize:"clamp(17px,5vw,27px)",fontWeight:900,boxShadow:"0 2px 4px #0008",cursor:canSwap?"pointer":"default",opacity:canSwap?1:.96}}>{pokerFlipped?<span style={{fontSize:24}}>$IM<br/>♠</span>:<>{pokerCardLabel(card.r)}<br/>{card.s}</>}</button>;})}
-      </div>
-    </div>}
-    {activeGame.type==="dominoes" && (()=>{
-      const hand=gameBoard?.hands?.[myHandle]||[];
-      const turn=gameTurn===myHandle&&currentCardGameCheck.ok;
-      const canPlay=(t:any)=>gameBoard?.firstMove?(t?.a===6&&t?.b===6):(t?.a===gameBoard?.leftEnd||t?.b===gameBoard?.leftEnd||t?.a===gameBoard?.rightEnd||t?.b===gameBoard?.rightEnd);
-      const hasPlayable=hand.some((t:any)=>canPlay(t));
-      const selected=dominoSelected===null?null:hand[dominoSelected];
-      const firstHandSix=!!gameBoard?.firstMove&&selected?.a===6&&selected?.b===6;
-      const pendingMatchesTop=!!dominoPending&&(gameBoard?.firstMove?dominoPending.a===6&&dominoPending.b===6:(dominoPending.a===gameBoard?.leftEnd||dominoPending.b===gameBoard?.leftEnd));
-      const pendingMatchesBottom=!!dominoPending&&(gameBoard?.firstMove?dominoPending.a===6&&dominoPending.b===6:(dominoPending.a===gameBoard?.rightEnd||dominoPending.b===gameBoard?.rightEnd));
-      const canPlayTop=turn&&(firstHandSix||dominoPending!==null&&dominoDrawArmed&&dominoReplaceMode);
-      const canPlayBottom=turn&&(firstHandSix||dominoPending!==null&&dominoDrawArmed&&dominoReplaceMode);
-      const tiles=gameBoard?.chain||[];
-      const btn=(label:string,enabled:boolean,fn:()=>void)=><button key={label} disabled={!enabled} onClick={fn} style={{flex:"1 1 0",minWidth:0,padding:"9px 2px",fontSize:9,fontWeight:900,borderRadius:6,border:"1px solid #ddd",background:enabled?"#D4AF37":"#777",color:enabled?"#111":"#ccc",opacity:enabled?1:.55,cursor:enabled?"pointer":"not-allowed"}}>{label}</button>;
-      return <div style={{width:"min(96vw,430px)",maxWidth:"100%",height:"100%",minHeight:0,flex:"1 1 auto",margin:"0 auto",padding:"5px 7px 3px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:5,background:"linear-gradient(145deg,#2E7D32,#1B5E20 58%,#0D3B1A)",border:"3px solid #D4AF37",borderRadius:12,color:"white",overflow:"hidden"}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:7,flex:"0 0 auto",minHeight:70}}>
-          {dominoPending!==null?<><div style={{width:52,height:70,display:"flex",flexDirection:"column",background:"#fff",color:"#000",border:"3px solid #D4AF37",borderRadius:5,overflow:"hidden",boxShadow:"0 3px 9px #0009"}}>{dominoHalf(dominoPending.a,true)}<div style={{height:3,background:"#111"}}/>{dominoHalf(dominoPending.b,true)}</div><button onClick={dominoLeave} style={{background:"#8B0000",color:"#fff",border:"2px solid #ff7777",borderRadius:9,padding:"12px 17px",fontSize:15,fontWeight:1000}}>LEAVE ↩</button></>:<><button onClick={dominoDraw} disabled={!turn||!gameBoard?.boneyard?.length} style={{background:"#173e73",color:"#fff",border:"3px solid #fff",borderRadius:8,padding:"7px 12px",fontWeight:900,opacity:turn&&gameBoard?.boneyard?.length?1:.5,display:"flex",alignItems:"center",gap:8}}><span style={{width:30,height:42,display:"grid",placeItems:"center",background:"linear-gradient(145deg,#315d91,#102b4d)",border:"2px solid #fff",borderRadius:4,fontSize:22}}>▦</span><span>DRAW TILE<br/><small>{gameBoard?.boneyard?.length||0} LEFT</small></span></button>{gameBoard?.firstMove&&<span style={{fontSize:10,color:"#ffe08a",fontWeight:900}}>PLAY DOUBLE SIX FROM YOUR HAND</span>}</>}
-        </div>
-        <div style={{flex:"1 1 auto",minHeight:0,position:"relative",background:"#0D3B1A",border:"1px solid #5eaa65",borderRadius:8,overflowY:"auto",overflowX:"hidden",display:"flex",alignItems:"center",justifyContent:"center"}}>
-          {!tiles.length?<div style={{display:"flex",alignItems:"center",justifyContent:"center",width:"100%",height:"100%"}}><div style={{width:86,height:56,display:"flex",flexDirection:"row",background:"#fff",border:"3px solid #111",borderRadius:4,overflow:"hidden",boxShadow:"0 3px 8px #0009"}}><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(6,true)}</div><div style={{width:3,background:"#111"}}/><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(6,true)}</div></div></div>:
-            (()=>{
-              const centre=tiles.find((t:any)=>t.side==="centre")||tiles.find((t:any)=>t.a===6&&t.b===6)||tiles[0];
-              const topTiles=tiles.filter((t:any)=>t!==centre&&t.side==="left");
-              const bottomTiles=tiles.filter((t:any)=>t!==centre&&t.side==="right");
-              const renderChainTile=(t:any,key:string)=>{
-                const isDoubleSix=t===centre&&t.a===6&&t.b===6;
-                return <div key={key} style={{width:isDoubleSix?84:44,height:isDoubleSix?54:62,flex:`0 0 ${isDoubleSix?54:62}px`,display:"flex",flexDirection:isDoubleSix?"row":"column",background:"#fff",border:"2px solid #111",borderRadius:4,overflow:"hidden",boxShadow:"0 1px 3px #0008"}}>{isDoubleSix?<><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(t.flip?t.b:t.a,true)}</div><div style={{width:2,background:"#111"}}/><div style={{flex:1,display:"grid",placeItems:"center"}}>{dominoHalf(t.flip?t.a:t.b,true)}</div></>:<>{dominoHalf(t.flip?t.b:t.a,true)}<div style={{height:2,background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.flip?t.a:t.b,true)}</>}</div>;
-              };
-              return <div style={{width:"100%",height:"100%",minHeight:0,display:"grid",gridTemplateRows:"minmax(0,1fr) auto minmax(0,1fr)",alignItems:"stretch",justifyItems:"center",gap:2,padding:"4px 0",boxSizing:"border-box"}}>
-                <div style={{width:"100%",minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",gap:4}}>{topTiles.map((t:any,i:number)=>renderChainTile(t,`top-${i}-${dominoTileKey(t)}`))}</div>
-                <div style={{display:"flex",justifyContent:"center",alignItems:"center",minHeight:54}}>{renderChainTile(centre,`centre-${dominoTileKey(centre)}`)}</div>
-                <div style={{width:"100%",minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:4}}>{bottomTiles.map((t:any,i:number)=>renderChainTile(t,`bottom-${i}-${dominoTileKey(t)}`))}</div>
-              </div>;
-            })()}
-          {dominoPending!==null&&<div style={{position:"sticky",bottom:4,alignSelf:"flex-end",marginLeft:"auto",marginRight:5,fontSize:10,color:"#ffe08a",fontWeight:900,background:"#061b0ddd",padding:5,borderRadius:5}}>Pending tile held locally</div>}
-        </div>
-        <div style={{display:"flex",gap:4,flex:"0 0 auto"}}>
-          {btn("DRAW",turn&&dominoPending!==null&&!dominoDrawArmed,dominoArmDraw)}
-          {btn("PA$$ TOP TAIL",canPlayTop,()=>dominoMove("left"))}
-          {btn("PA$$ BOTTOM TAIL",canPlayBottom,()=>dominoMove("right"))}
-        </div>
-        <div style={{flex:"0 0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:3,alignItems:"end",paddingBottom:0}}>
-          {hand.map((t:any,i:number)=>{const playable=canPlay(t),enabled=turn&&(gameBoard?.firstMove?t.a===6&&t.b===6:!dominoPending);return <button key={`${dominoTileKey(t)}-${i}`} disabled={!enabled} onClick={()=>setDominoSelected(i)} style={{width:"100%",maxWidth:44,height:"clamp(55px,9vh,68px)",minWidth:0,justifySelf:"center",display:"flex",flexDirection:"column",justifyContent:"center",padding:0,background:"#fff",color:"#000",border:dominoSelected===i?"3px solid #FFD700":"2px solid #111",borderRadius:4,boxShadow:"0 2px 3px #0008",opacity:playable?1:.72,filter:playable?"none":"grayscale(.5)",overflow:"hidden",cursor:enabled?"pointer":"default",transform:dominoSelected===i?"translateY(-5px)":"none"}}>{dominoHalf(t.a,true)}<div style={{height:2,width:"100%",background:"#111",flex:"0 0 2px"}}/>{dominoHalf(t.b,true)}</button>;})}
-        </div>
-      </div>;
-    })()}
-    {activeGame.type==="ludo" && <div style={{width:"100%",maxWidth:"100%",margin:"0 auto",boxSizing:"border-box",flex:"0 0 auto"}}>
-      <div style={{display:"flex",justifyContent:"center",alignItems:"center",marginTop:8}}><button onClick={rollGameDice} disabled={gameTurn!==actingHandle||gameDice!==null||gameDiceRolling||ludoIsFinished(actingHandle,gameBoard)} aria-label="Roll dice" style={{width:80,height:80,flex:"0 0 80px",background:"#fff",color:"#000",border:"3px solid #000",borderRadius:12,boxShadow:gameTurn===actingHandle&&gameDice===null?"0 0 0 3px #FFD700,0 0 14px #D4AF37,0 4px 8px #0008":"0 4px 8px rgba(0,0,0,.5)",display:"flex",alignItems:"center",justifyContent:"center",position:"relative",fontSize:48,fontWeight:900,cursor:gameTurn===actingHandle&&gameDice===null?"pointer":"default",opacity:gameTurn===actingHandle&&gameDice===null?1:.65,animation:diceAnim==="rolling"?"ludoBottomDiceRoll .12s infinite alternate":gameTurn===actingHandle&&gameDice===null?"ludoLegalPulse 1s infinite":"none"}}><span style={{position:"absolute",inset:0}}>{syncedDice!==null&&ludoDicePips(syncedDice,14)}</span><span style={{position:"relative",fontSize:34,fontWeight:1000,color:"#111",textShadow:"0 1px 2px #fff"}}>{syncedDice??"🎲"}</span></button></div>
-      {gameTurn===actingHandle&&gameDice!==null&&!gameDiceRolling&&diceAnim!=="rolling"&&!canAnyChipMove(getMyLudoColor(),gameDice,gameBoard)&&<button onClick={()=>void passLudoTurn("Manual pass — no legal chip can move",gameBoard,gameDice)} style={{alignSelf:"center",marginTop:6,background:"#8B0000",color:"#fff",border:"1px solid #ff7777",borderRadius:8,padding:"8px 18px",fontWeight:900,fontSize:12}}>PASS TURN</button>}
-      <div style={{fontSize:10,color:"#999",textAlign:"center",marginTop:5,whiteSpace:"nowrap"}}>Tap dice → Tap your chip → Tap again to MOVE</div>
-    </div>}
-    {gameResult && activeGame?.status==="finished" && <div onClick={e=>e.stopPropagation()} style={{position:"fixed",inset:0,zIndex:999,background:"rgba(0,0,0,0.88)",display:"flex",alignItems:"center",justifyContent:"center",padding:12,boxSizing:"border-box",overflow:"hidden"}}>
-      <style>{`@keyframes dollarFall{from{transform:translateY(-20vh) rotate(-20deg);opacity:1}to{transform:translateY(110vh) rotate(20deg);opacity:0}}`}</style>
-      {!isLocalGame&&Array.from({length:gameResult.winner===myHandle?28:12},(_,i)=><span key={`dollar-${i}`} style={{position:"absolute",top:"-8vh",left:`${(i*37)%100}%`,fontSize:(gameResult.winner===myHandle?18:14)+(i*7)%(gameResult.winner===myHandle?16:9),color:i%2?"#00FF66":"#FFD700",animation:`dollarFall ${2.5+(i%4)*0.5}s ${(i%5)*0.4}s linear infinite`,pointerEvents:"none",zIndex:0}}>{["$","💲","💵"][i%3]}</span>)}
-      <div style={{position:"relative",zIndex:1,width:"100%",maxWidth:430,maxHeight:"94dvh",overflowY:"auto",background:"linear-gradient(145deg,#17130a,#050505)",border:"2px solid #D4AF37",borderRadius:18,padding:16,boxShadow:"0 0 35px rgba(212,175,55,.35)",textAlign:"center"}}>
-        <div style={{fontSize:27,fontWeight:900,color:"#FFD700"}}>🏆 WINNER 🏆</div>
-        <div style={{fontSize:28,fontWeight:900,color:"#FFD700",marginTop:8}}>💲💲 {displayGamePlayer(gameResult.winner)} 💲💲</div>
-        <span style={{display:"inline-block",marginTop:5,padding:"4px 12px",border:"1px solid #FFD700",borderRadius:20,color:"#FFD700",fontWeight:900,letterSpacing:2}}>WINNER</span>
-        <div style={{fontSize:20,fontWeight:900,color:"#00FF88",marginTop:12}}>{isLocalGame?`${displayGamePlayer(gameResult.winner)} WON`:gameResult.winner===myHandle?"YOU WON BRO 💰":`${gameResult.winner} WON`}</div>
-        {!isLocalGame&&<div style={{fontSize:18,fontWeight:900,color:"#FFD700",marginTop:6}}>Pot Locked: ${Number(gameResult.pot||activeGame.pot||gamePot).toFixed(2)}</div>}{isLocalGame&&<div style={{fontSize:14,fontWeight:900,color:"#00FF88",marginTop:6}}>LOCAL GAME • NO BETS • NO PAYOUT</div>}
-        {!isLocalGame&&<div style={{fontSize:13,color:"#eee",marginTop:5}}>{payoutPending?"Payout pending — retry when the server is available.":gameResult.winner===myHandle?"Payout sent to your $IM Banc":"Better luck next game bro"}</div>}
-        <div style={{color:"#bbb",fontSize:11,marginTop:10}}>{String(gameResult.gameType||activeGame.type).toUpperCase()} • Reason: {String(gameResult.reason||"finished")}{!isLocalGame?` • Pot: $${Number(gameResult.pot||activeGame.pot||gamePot).toFixed(2)}`:" • LOCAL"}</div>
-        <div style={{color:"#aaa",fontSize:10,marginTop:8}}>Players: {(gameResult.players||activeGame.players||[]).map((h:string)=>displayGamePlayer(h)).join(" • ")}</div>
-        {String(gameResult.gameType||activeGame.type)==="ludo"&&<div style={{marginTop:12,padding:9,border:"1px solid #80651f",borderRadius:10,background:"#0c0b08",textAlign:"left"}}>
-          <div style={{color:"#FFD700",fontWeight:1000,fontSize:13,textAlign:"center",marginBottom:7}}>FINAL LUDO PLACEMENTS</div>
-          {[...(gameResult.placements||gameBoard?.placements||[])].sort((a:any,b:any)=>Number(a.place)-Number(b.place)).map((p:any)=><div key={`${p.handle}-${p.place}`} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 2px",borderBottom:"1px solid #332a16",color:"#fff",fontSize:12}}><span style={{width:38,color:"#FFD700",fontWeight:1000}}>{["","1ST","2ND","3RD","4TH"][Number(p.place)]||p.place}</span><span style={{width:10,height:10,borderRadius:"50%",background:({red:"#FF3333",green:"#00CC66",yellow:"#FFD700",blue:"#3399FF"} as any)[p.color]||"#aaa"}}/><span>{displayGamePlayer(p.handle)}</span></div>)}
-        </div>}
-        {payoutPending&&<div style={{marginTop:10,color:"#ffb36b",fontWeight:900,fontSize:13}}>Payout pending — the game is finished.</div>}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:15}}>
-          {String(gameResult.gameType||activeGame.type)==="ludo"&&<button onClick={replayFinishedGame} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:10,padding:12,fontWeight:1000}}>↻ REPLAY</button>}
-          {String(gameResult.gameType||activeGame.type)!=="ludo"&&!isLocalGame&&<button onClick={()=>castRematchVote(Number(gameResult.bet)||0)} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:10,padding:12,fontWeight:900}}>🔁 REMATCH</button>}
-          {payoutPending&&<button disabled={payoutRetrying} onClick={retryGamePayout} style={{background:payoutRetrying?"#555":"#174d2b",color:"#fff",border:"1px solid #55cc77",borderRadius:10,padding:12,fontWeight:900,opacity:payoutRetrying?.6:1}}>{payoutRetrying?"RETRYING…":"RETRY PAYOUT"}</button>}
-          <button onClick={leaveFinishedGame} style={{background:"#641414",color:"#fff",border:"1px solid #ff5555",borderRadius:10,padding:12,fontWeight:900}}>✕ LEAVE / CLOSE</button>
-        </div>
-        {!isLocalGame&&<><div style={{marginTop:9,color:"#ffcc55",fontSize:12,fontWeight:900}}>{Object.keys(rematchVotes).length?`Waiting for rematch votes... ${Object.keys(rematchVotes).length}/${(gameResult.players||activeGame.players||[]).length}`:"Vote the same bet to start the rematch."}</div>
-        <div style={{display:"flex",gap:7,marginTop:8}}>
-          <input type="number" min="0" step="0.01" value={rematchBetInput} onChange={e=>setRematchBetInput(e.target.value)} placeholder="Rematch bet" style={{flex:1,minWidth:0,background:"#222",color:"#fff",border:"1px solid #555",borderRadius:8,padding:10}}/>
-          <button onClick={()=>castRematchVote(Number(rematchBetInput))} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:8,padding:"8px 10px",fontWeight:900}}>VOTE</button>
-        </div></>}
-        {!isLocalGame&&Object.keys(rematchVotes).length>0&&<div style={{color:"#ffcc55",fontSize:11,marginTop:6}}>Votes: {Object.entries(rematchVotes).map(([h,b])=>`${h}: $${Number(b).toFixed(2)}`).join(" • ")}</div>}
-        {!isLocalGame&&(<div style={{marginTop:14,borderTop:"1px solid #55451c",paddingTop:12}}>
-          <div style={{color:"#FFD700",fontWeight:900,fontSize:13}}>INVITE NEW HANDLES</div>
-          <div style={{display:"flex",gap:7,marginTop:8}}>
-            <input value={addPlayerHandle} onChange={e=>setAddPlayerHandle(e.target.value)} placeholder="Enter @handle to invite" style={{flex:1,minWidth:0,background:"#222",color:"#fff",border:"1px solid #555",borderRadius:8,padding:10}}/>
-            <button onClick={async()=>{await createSpecialGameInvite(addPlayerHandle,"rematch",activeGame,Number(gameResult.bet)||0);setAddPlayerHandle("");}} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:8,padding:"8px 12px",fontWeight:900}}>INVITE</button>
-          </div>
-          <div style={{textAlign:"left",fontSize:11,color:"#ddd",marginTop:8}}>Current players: {(gameResult.players||activeGame.players||[]).map((h:string)=>displayGamePlayer(h)).join(", ")||"—"}</div>
-          <div style={{textAlign:"left",fontSize:11,color:"#9f9",marginTop:5}}>Invites: {gameInvites.filter((x:any)=>x.game_id===activeGame.id||specialGameInvites?.[x.id]?.gameId===activeGame.id).map((x:any)=>`${x.to_handle} ${x.status==="accepted"?"✓":x.status==="declined"?"declined":"⏳"}`).join(", ")||"None sent yet"}</div>
-        </div>)}
-      </div>
-    </div>}
-  </div>) : (<div>
-    {pendingLobbyGame && pendingLobbyGame.status==="playing" && (
-      <div style={{background:"#241d08",border:"1px solid #D4AF37",borderRadius:"12px",padding:"12px",marginBottom:"12px"}}>
-        <div style={{color:"#D4AF37",fontWeight:"900",marginBottom:"8px"}}>You have a playing {String(pendingLobbyGame.type||pendingLobbyGame.game_type||"game").toUpperCase()} game.</div>
-        <div style={{display:"flex",gap:"8px"}}>
-          <button onClick={()=>{const g=pendingLobbyGame;setActiveGame(g);setGameMode("online");setGameTab(g.type||g.game_type||"ludo");setGameBoard(g.board_state);setGamePlayers(g.players||[]);setGamePot(Number(g.pot)||0);setGameTurn(g.turn_handle||"");setGameLastSeen(Object.fromEntries((g.players||[]).map((h:string)=>[h,Date.now()])));setPendingLobbyGame(null);setShowGameLobby(false);addGameLog(`Resumed ${String(g.type||g.game_type).toUpperCase()} game • Pot $${Number(g.pot||0).toFixed(2)}`);}} style={{flex:1,background:"#00aa55",color:"#fff",border:"none",borderRadius:"8px",padding:"10px",fontWeight:"900"}}>Resume</button>
-          <button onClick={()=>quitGame(pendingLobbyGame)} style={{flex:1,background:"#8B0000",color:"#fff",border:"1px solid #FF4444",borderRadius:"8px",padding:"10px",fontWeight:"900"}}>Quit &amp; Forfeit - Lose Bet</button>
-        </div>
-      </div>
-    )}
-
-    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gridTemplateRows:"repeat(3,minmax(70px,auto))",gap:"10px",width:"100%",marginBottom:"12px"}}>
-      {([{id:"ludo",label:"🎲 LUDO",sub:"Up to 4 players"},{id:"chess",label:"♟️ CHESS",sub:"2 players"},{id:"checkers",label:"🔴 CHECKERS",sub:"2 players"},{id:"poker",label:"♠️ POKER",sub:"Up to 4 players"},{id:"dominoes",label:"🁢 DOMINOES",sub:"Up to 4 players"},{id:"morris",label:"🟡 MORRIS",sub:"2 players"}] as any[]).map((g:any)=><button key={g.id} onClick={()=>{setGameTab(g.id);if(gameMode==="local"&&["poker","dominoes"].includes(g.id))setGameMode("online");}} style={{minHeight:70,background:gameTab===g.id?"#332900":"#111",color:"white",border:gameTab===g.id?"2px solid #D4AF37":"1px solid #333",borderRadius:"12px",padding:"10px 6px",fontWeight:"900",fontSize:"12px"}}>{g.label}<div style={{fontSize:"9px",color:"#aaa",marginTop:"4px"}}>{g.sub}</div></button>)}
-    </div>
-    {gameMode==="local" ? <div style={{background:"#111",border:"1px solid #D4AF37",borderRadius:12,padding:14,marginBottom:12,textAlign:"center"}}>
-      <div style={{color:"#D4AF37",fontWeight:900,fontSize:16}}>ONE PHONE • {gameTab==="ludo"?localLudoPlayerCount:2} PLAYERS</div>
-      {gameTab==="ludo"&&<div style={{display:"flex",justifyContent:"center",gap:8,margin:"9px 0"}}>
-        {[2,3,4].map((n:number)=><button key={n} onClick={()=>setLocalLudoPlayerCount(n)} style={{background:localLudoPlayerCount===n?"#D4AF37":"#222",color:localLudoPlayerCount===n?"#000":"#fff",border:"1px solid #D4AF37",borderRadius:8,padding:"8px 16px",fontWeight:900}}>{n} PLAYERS</button>)}
-      </div>}
-      <div style={{color:"#ddd",fontSize:12,margin:"9px 0"}}>{gameTab==="ludo"?`Player 1 to Player ${localLudoPlayerCount} take turns on this phone.`:"Player 1 and Player 2 take turns on this phone."} No internet, Bluetooth, invites, bets or pot.</div>
-      <button onClick={()=>void startGame()} disabled={!["ludo","chess","checkers","morris"].includes(gameTab)} style={{width:"100%",background:"#D4AF37",color:"#000",border:0,borderRadius:10,padding:13,fontWeight:900}}>▶ START LOCAL GAME</button>
-    </div> :     <div style={{background:"#111",border:"1px solid #333",borderRadius:"12px",padding:"12px",marginBottom:"12px"}}>
-      <div style={{fontWeight:"900",color:"#D4AF37",marginBottom:"8px"}}>CREATE GAME GROUP • {gameName}</div>
-      <div style={{fontSize:"11px",color:"#aaa",marginBottom:"8px"}}>Your balance: ${gameBalance.toFixed(2)} • Max players: {gameMaxPlayers} including you</div>
-      <label style={{fontSize:"12px",color:"#ddd"}}>Bet $ <input value={gameBet} onChange={(e)=>setGameBet(e.target.value)} type="number" min="0" step="0.01" style={{width:"120px",marginLeft:"8px",background:"#222",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"8px"}}/></label>
-      <div style={{fontSize:"12px",color:"#00ff88",fontWeight:"900",marginTop:"8px"}}>Pot = ${(Math.max(0,Number(gameBet)||0)*(1+gameInvitesAccepted.length)).toFixed(2)} • Winner takes ALL</div>
-      <div style={{fontSize:"11px",color:"#888",marginTop:"10px"}}>Pick from Friends / Family:</div>
-      <div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"6px"}}>{Array.from(new Set([...circleFriendsAccepted,...circleFamilyAccepted])).map((h:string)=><button key={h} onClick={()=>sendGameInvite(h)} style={{background:"#222",color:"#D4AF37",border:"1px solid #665522",borderRadius:"20px",padding:"6px 10px",fontSize:"10px"}}>+ {h}</button>)}</div>
-      <button onClick={()=>{const h=prompt("Type @handle to invite");if(h)sendGameInvite(h);}} style={{width:"100%",background:"#222",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"10px",marginTop:"8px",fontWeight:"900"}}>+ TYPE @HANDLE</button>
-      <div style={{marginTop:"10px",fontSize:"11px",color:"#aaa"}}>Invites:</div>
-      {gameInvites.filter((x:any)=>x.from_handle===myHandle).map((inv:any)=><div key={inv.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",padding:"7px",background:"#090909",borderRadius:"8px",marginTop:"5px",fontSize:"11px"}}><span>{inv.to_handle}</span><b style={{color:inv.status==="accepted"?"#00ff88":inv.status==="declined"?"#ff5555":"#ffcc55"}}>{inv.status==="accepted"?"✓ Accepted":inv.status==="declined"?"✕ Declined":"⏳ Waiting"}</b><button onClick={()=>cancelGameInvite(inv)} style={{background:"#441111",color:"#ff7777",border:"1px solid #773333",borderRadius:"8px",padding:"5px 8px",fontWeight:"900"}}>✕ Cancel</button></div>)} 
-      {gameInvites.some((x:any)=>x.from_handle===myHandle) && <button onClick={clearAllOutgoingGameInvites} style={{width:"100%",marginTop:"7px",background:"#222",color:"#ff9999",border:"1px solid #773333",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>Clear All</button>}
-      {["ludo","poker","dominoes"].includes(gameTab) && <div style={{marginTop:8}}>
-        {gameInvitesAccepted.length+1>=4 ? <div style={{color:"#ffcc55",fontWeight:900}}>Full - 4/4</div> : <button onClick={()=>setShowAddPlayer(v=>!v)} style={{width:"100%",background:"#17351f",color:"#00ff88",border:"1px solid #00aa55",borderRadius:8,padding:9,fontWeight:900}}>+ ADD PLAYER</button>}
-        {showAddPlayer && <div style={{display:"flex",gap:6,marginTop:7}}>
-          <input value={addPlayerHandle} onChange={e=>setAddPlayerHandle(e.target.value)} placeholder="@handle" style={{flex:1,minWidth:0,background:"#222",color:"white",border:"1px solid #555",borderRadius:8,padding:9}}/>
-          <button onClick={()=>{if(gameInvitesAccepted.length+1>=4)return alert("Full bro - 4 max");void sendGameInvite(addPlayerHandle);setAddPlayerHandle("");setShowAddPlayer(false);}} style={{background:"#D4AF37",color:"#000",border:0,borderRadius:8,padding:"8px 10px",fontWeight:900}}>Invite</button>
-        </div>}
-      </div>}
-      {gameInvites.filter((x:any)=>x.to_handle===myHandle&&x.status==="pending").map((inv:any)=><div key={inv.id} style={{padding:"9px",background:"#101010",border:"1px solid #665522",borderRadius:"8px",marginTop:"7px",fontSize:"11px"}}><div>{getGameInviteText(inv)}</div><div style={{display:"flex",gap:"8px",marginTop:"7px"}}><button onClick={()=>respondGameInvite(inv,"accepted")} style={{flex:1,background:"#00aa55",color:"white",border:"none",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✓ Accept</button><button onClick={()=>respondGameInvite(inv,"declined")} style={{flex:1,background:"#333",color:"white",border:"1px solid #555",borderRadius:"8px",padding:"8px",fontWeight:"900"}}>✕ Decline</button></div></div>)}
-      <button onClick={startGame} disabled={gameInvitesAccepted.length<1||Number(gameBet)<0||Number(gameBet)>gameBalance||gameInvites.some((x:any)=>x.from_handle===myHandle&&x.status==="pending")} style={{width:"100%",background:"#D4AF37",color:"black",border:"none",borderRadius:"12px",padding:"13px",marginTop:"12px",fontWeight:"900",opacity:gameInvitesAccepted.length<1||Number(gameBet)>gameBalance?0.45:1}}>▶ START GAME — LOCK BETS</button>
-    </div>}
-
-  </div>)}
-</div>)}
 {circleTab==="leaders" && (<div>
 <div style={{position:"sticky", top:0, zIndex:20, margin:"-15px -15px 12px -15px", height:"150px", backgroundImage: circleCover.leaders ? `url(${circleCover.leaders})` : "linear-gradient(135deg,#111,#D4AF37)", backgroundSize:"cover", backgroundPosition:"center", borderRadius:"0 0 16px 16px", overflow:"hidden"}}>
 <div style={{position:"absolute", inset:0, background:"rgba(0,0,0,0.55)"}}></div>
@@ -7363,7 +7538,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 
 
 <div style={{position:"fixed", bottom:0, left:0, right:0, width:"100%", maxWidth:"100%", margin:"0 auto", background: theme.navBg, borderTop:"2px solid #0a84ff", display:"flex", justifyContent:"space-around", padding:"10px", zIndex:5000, boxSizing:"border-box"}}>
-<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)){navStack.current=["feed","offers"];setView("offers");} }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
+<div onClick={()=>{ if(askPinForRoom("$IM", lockSim)){navStack.current=["feed","offers"];setSimBlock("hub");setView("offers");} }} style={{color: view==="offers" ? "#0a84ff" : "#888", cursor:"pointer", position:"relative", fontWeight: view==="offers" ? "900" : "400", background: view==="offers" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="offers" ? "1px solid #0a84ff" : "none"}}>💬 $IM {lockSim ? "🔒" : ""} {myOffersCount>0 && <span style={{position:"absolute", top:"-6px", right:"-8px", background:"red", color:"white", fontSize:"9px", padding:"2px 5px", borderRadius:"10px"}}>{myOffersCount}</span>} {isOfflineMode && <span style={{position:"absolute", top:"-6px", left:"-8px", background:"#0a84ff", color:"white", fontSize:"8px", padding:"2px 4px", borderRadius:"10px"}}>BT</span>}</div>
 <div onClick={()=>{ if(askPinForRoom("Worth", lockWorth)){navStack.current=[];setView("feed");} }} style={{color: view==="feed" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="feed" ? "900" : "400", background: view==="feed" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="feed" ? "1px solid #0a84ff" : "none"}}>👑 Worth {lockWorth ? "🔒" : ""}</div>
 <div onClick={()=>{ if(askPinForRoom("$tore", lockShop)){navStack.current=["feed","accounts"];setView("accounts");} }} style={{color: view==="accounts" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="accounts" ? "900" : "400", background: view==="accounts" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="accounts" ? "1px solid #0a84ff" : "none"}}>📦 $tore {lockShop ? "🔒" : ""} {isMarketRefreshing && "↻"}</div>
     <div onClick={()=>{ setCircleTab("hub"); navStack.current=["feed","circle"]; setView("circle"); }} style={{color: view==="circle" ? "#0a84ff" : "#888", cursor:"pointer", fontWeight: view==="circle" ? "900" : "400", background: view==="circle" ? (isLightMode ? "#e3f2fd" : "#0a1a2a") : "transparent", padding:"6px 12px", borderRadius:"20px", border: view==="circle" ? "1px solid #0a84ff" : "none"}}>⭕ Circle</div>
@@ -7399,7 +7574,7 @@ myBuyerFollowProfiles.filter((u:any)=> (u.handle?.toLowerCase().includes(search.
 </div>
 </div>
 )}
-{showSideloadOpen && <SideloadApp myHandle={myHandle} displayName={displayNameOf(myHandle)} avatar={avatarPreview} isBluetoothEnabled={isBluetoothEnabled} gameMode={gameMode} onBack={()=>{setShowSideloadOpen(false);setStorePage(null);setSearchTab("");}}/>}
+{showSideloadOpen && <SideloadApp myHandle={myHandle} displayName={displayNameOf(myHandle)} avatar={avatarPreview} isBluetoothEnabled={isBluetoothEnabled} gameMode={gameMode} onBack={()=>{setShowSideloadOpen(false);setStorePage(null);setSearchTab("");setSimBlock("hub");}}/>}
 {showSplash && (
   <div style={{ height: '100vh', width: '100vw', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', position: 'fixed', top: 0, left: 0, zIndex: 9999 }}>
     <img src="/splash.png" style={{ width: '100vw', height: '100vh', objectFit: 'cover' }} alt="splash" />
